@@ -1,10 +1,17 @@
 import {Link, useMatchRoute} from '@tanstack/react-router';
+import type {ScreenKind} from '@watchclub/api';
 import {type Remote, useRemote} from '@watchclub/core/playback-sessions/remote';
-import {CastIcon, MonitorIcon} from 'lucide-react';
+import {CastIcon, type LucideIcon, MonitorIcon, SmartphoneIcon} from 'lucide-react';
 import {useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {toast} from 'sonner';
 import {RemotePicture, SeekBar, TransportButtons} from '@/components/playback-sessions/tv-controls';
+
+const SCREEN_ICONS: Record<ScreenKind, LucideIcon> = {
+  browser: MonitorIcon,
+  phone: SmartphoneIcon,
+  tv: CastIcon,
+};
 
 /**
  * The bar docked at the bottom of every page while the Remote has a Screen to control, but the
@@ -28,7 +35,8 @@ export function TvBar() {
 function NowPlayingBar({remote}: {remote: Remote}) {
   const {t} = useTranslation('core');
   const [draggedTo, setDraggedTo] = useState<number | null>(null);
-  const {screenName, isOnTv, isPaused, titles, positionSeconds, durationSeconds} = remote;
+  const {screen, isPaused, titles, positionSeconds, durationSeconds} = remote;
+  const ScreenIcon = SCREEN_ICONS[screen.kind];
   return (
     <section
       data-tv-bar=""
@@ -50,13 +58,11 @@ function NowPlayingBar({remote}: {remote: Remote}) {
           <span className="flex min-w-0 flex-col">
             <span className="truncate text-sm font-semibold">{titles.oneLine}</span>
             <span className="flex min-w-0 items-center gap-tight text-xs text-muted-foreground">
-              {isOnTv ? (
-                <CastIcon className="size-icon-sm shrink-0" />
-              ) : (
-                <MonitorIcon className="size-icon-sm shrink-0" />
-              )}
+              <ScreenIcon className="size-icon-sm shrink-0" />
               <span className="truncate">
-                {isPaused ? t($ => $.core.remote.pausedOnScreen, {screen: screenName}) : screenName}
+                {isPaused
+                  ? t($ => $.core.remote.pausedOnScreen, {screen: screen.name})
+                  : screen.name}
               </span>
             </span>
             <span className="sr-only">{t($ => $.core.remote.open)}</span>

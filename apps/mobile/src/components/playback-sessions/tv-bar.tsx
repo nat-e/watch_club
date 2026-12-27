@@ -1,12 +1,19 @@
+import type {ScreenKind} from '@watchclub/api';
 import {useRemote} from '@watchclub/core/playback-sessions/remote';
 import {router} from 'expo-router';
-import {SymbolView} from 'expo-symbols';
+import {SymbolView, type SymbolViewProps} from 'expo-symbols';
 import {useTranslation} from 'react-i18next';
 import {Pressable, Text, View} from 'react-native';
 import {toast} from 'sonner-native';
 import {useCSSVariable} from 'uniwind';
 import {PositionLine} from '@/components/playback/position-line';
 import {PlayOrPauseButton, VideoPicture} from '@/components/playback-sessions/tv-controls';
+
+const SCREEN_SYMBOLS: Record<ScreenKind, SymbolViewProps['name']> = {
+  browser: {ios: 'desktopcomputer', android: 'computer'},
+  phone: {ios: 'iphone', android: 'smartphone'},
+  tv: {ios: 'tv', android: 'cast'},
+};
 
 /**
  * The TV bar: what the Screen that the Remote controls plays, with Play or Pause, over every tab. It
@@ -22,10 +29,10 @@ export function TvBar() {
     return null;
   }
 
-  const {screenName, isOnTv, isPaused, titles, image} = remote;
+  const {screen, isPaused, titles, image} = remote;
   const screenLine = isPaused
-    ? t($ => $.core.remote.pausedOnScreen, {screen: screenName})
-    : screenName;
+    ? t($ => $.core.remote.pausedOnScreen, {screen: screen.name})
+    : screen.name;
   return (
     <View className="flex-row items-center gap-related px-group">
       <Pressable
@@ -51,15 +58,7 @@ export function TvBar() {
             {titles.oneLine}
           </Text>
           <View className="flex-row items-center gap-tight">
-            <SymbolView
-              name={
-                isOnTv
-                  ? {ios: 'tv', android: 'cast'}
-                  : {ios: 'desktopcomputer', android: 'computer'}
-              }
-              tintColor={mutedForeground}
-              size={14}
-            />
+            <SymbolView name={SCREEN_SYMBOLS[screen.kind]} tintColor={mutedForeground} size={14} />
             <Text numberOfLines={1} className="shrink text-xs text-muted-foreground">
               {screenLine}
             </Text>

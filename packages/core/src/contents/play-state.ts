@@ -4,10 +4,11 @@
  */
 import {AsyncBatcher} from '@tanstack/pacer';
 import {type QueryClient, queryOptions, useQuery} from '@tanstack/react-query';
+import type {Screen} from '@watchclub/api';
 import * as api from '@watchclub/api';
 import type {TFunction} from 'i18next';
 import {useTranslation} from 'react-i18next';
-import {useIsOnTv} from '../playback-sessions/playback-session';
+import {useActiveScreen} from '../playback-sessions/playback-session';
 import {episodeCode} from './episode-code';
 
 /**
@@ -46,18 +47,19 @@ interface PlayLabels {
   episode: string | null;
   /**
    * The action: "Play", or "Play S01E04" for a TV Show, "Resume" in place of "Play" when the User
-   * stopped in the middle, each with "on TV" while they're on one
+   * stopped in the middle, each with "on iPhone" while that Screen is connected
    */
   label: string;
   /** The action and the Content's title, for a button that shows only its icon */
   labelWithTitle: string;
 }
 
-/** Returns the label of a button that plays a video already chosen: "Play", or "Play on TV". */
+/** Returns the label of a button that plays a video already chosen: "Play", or "Play on iPhone". */
 export function usePlayLabel(): string {
   const {t} = useTranslation('core');
-  const isOnTv = useIsOnTv();
-  return t($ => $.core.contents.play, {context: isOnTv ? 'onTv' : undefined});
+  const activeScreen = useActiveScreen();
+  const context = activeScreen === null ? undefined : 'onScreen';
+  return t($ => $.core.contents.play, {context, screen: activeScreen?.name});
 }
 
 /** What a Content's main button offers once it's in the Library. */
@@ -98,15 +100,15 @@ export function useLibraryOffer(
   nextMedia: api.NextMedia | null,
 ): LibraryOffer {
   const {t} = useTranslation('core');
-  const isOnTv = useIsOnTv();
-  return buildLibraryOffer(content, nextMedia, isOnTv, t);
+  const activeScreen = useActiveScreen();
+  return buildLibraryOffer(content, nextMedia, activeScreen, t);
 }
 
 /** Returns the offer of the button that plays `nextMedia`, which the User watches next. */
 export function usePlayOffer(content: PlayableContent, nextMedia: api.NextMedia | null): PlayOffer {
   const {t} = useTranslation('core');
-  const isOnTv = useIsOnTv();
-  return buildPlayOffer(content, nextMedia, isOnTv, t);
+  const activeScreen = useActiveScreen();
+  return buildPlayOffer(content, nextMedia, activeScreen, t);
 }
 
 /**
@@ -121,17 +123,17 @@ export function useReadyOffer(content: PlayableContent): LibraryOffer | null {
 
 /**
  * Returns the offer of a Content in the Library: Download for a Book, or Play for another, on the
- * User's TV when they're on one.
+ * connected Screen if any.
  */
 export function buildLibraryOffer(
   content: PlayableContent,
   nextMedia: api.NextMedia | null,
-  isOnTv: boolean,
+  activeScreen: Screen | null,
   t: TFunction<'core'>,
 ): LibraryOffer {
   return content.content_type === 'book'
     ? buildDownloadOffer(content, nextMedia, t)
-    : buildPlayOffer(content, nextMedia, isOnTv, t);
+    : buildPlayOffer(content, nextMedia, activeScreen, t);
 }
 
 /** Returns the offer of the button that downloads the Book, whose `nextMedia` is its Ebook. */
@@ -148,14 +150,14 @@ function buildDownloadOffer(
   };
 }
 
-/** Returns the offer of the button that plays `nextMedia`, on the User's TV when they're on one. */
+/** Returns the offer of the button that plays `nextMedia`, on the connected Screen if any. */
 function buildPlayOffer(
   content: PlayableContent,
   nextMedia: api.NextMedia | null,
-  isOnTv: boolean,
+  activeScreen: Screen | null,
   t: TFunction<'core'>,
 ): PlayOffer {
-  const labels = playLabels(content, nextMedia, isOnTv, t);
+  const labels = playLabels(content, nextMedia, activeScreen, t);
   const isInLibrary = nextMedia?.is_in_library === true;
   return {
     kind: 'play',
@@ -189,35 +191,46 @@ function missingMessage(
 function playLabels(
   {title}: PlayableContent,
   nextMedia: api.NextMedia | null,
-  isOnTv: boolean,
+  activeScreen: Screen | null,
   t: TFunction<'core'>,
 ): PlayLabels {
-  const context = isOnTv ? 'onTv' : undefined;
+  const context = activeScreen === null ? undefined : 'onScreen';
+  const screen = activeScreen?.name;
   const canResume = nextMedia?.can_resume === true;
   if (nextMedia && nextMedia.number_in_group !== null) {
     const episode = episodeCode(nextMedia);
     return canResume
       ? {
           episode,
-          label: t($ => $.core.contents.resumeEpisode, {context, episode}),
-          labelWithTitle: t($ => $.core.contents.resumeEpisodeOfContent, {context, episode, title}),
+          label: t($ => $.core.contents.resumeEpisode, {context, screen, episode}),
+          labelWithTitle: t($ => $.core.contents.resumeEpisodeOfContent, {
+            context,
+            screen,
+            episode,
+            title,
+          }),
         }
       : {
           episode,
-          label: t($ => $.core.contents.playNextEpisode, {context, episode}),
-          labelWithTitle: t($ => $.core.contents.playEpisodeOfContent, {context, episode, title}),
+          label: t($ => $.core.contents.playNextEpisode, {context, screen, episode}),
+          labelWithTitle: t($ => $.core.contents.playEpisodeOfContent, {
+            context,
+            screen,
+            episode,
+            title,
+          }),
         };
   }
   return canResume
     ? {
         episode: null,
-        label: t($ => $.core.contents.resume, {context}),
-        labelWithTitle: t($ => $.core.contents.resumeContent, {context, title}),
+        label: t($ => $.core.contents.resume, {context, screen}),
+        labelWithTitle: t($ => $.core.contents.resumeContent, {context, screen, title}),
       }
     : {
         episode: null,
-        label: t($ => $.core.contents.play, {context}),
-        labelWithTitle: t($ => $.core.contents.playContent, {context, title}),
+        label: t($ => $.core.contents.play, {context, screen}),
+        labelWithTitle: t($ => $.core.contents.playContent, {context, screen, title}),
       };
 }
 

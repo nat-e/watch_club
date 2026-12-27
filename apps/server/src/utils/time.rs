@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use serde::{Deserialize, Deserializer, Serializer, de::Error as _};
+use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error as _};
 
 /// Returns a duration in minutes in seconds, or `i32::MAX` for one too long to fit.
 pub(crate) fn minutes_to_seconds(minutes: i32) -> i32 {
@@ -26,6 +26,18 @@ where
     S: Serializer,
 {
     serializer.serialize_f64(duration.as_secs_f64())
+}
+
+/// Does what `serialize_seconds` does, for a duration that can be missing.
+#[expect(clippy::ref_option, reason = "serde passes a reference to the field")]
+pub(crate) fn serialize_optional_seconds<S>(
+    duration: &Option<Duration>,
+    serializer: S,
+) -> Result<S::Ok, S::Error>
+where
+    S: Serializer,
+{
+    duration.map(|it| it.as_secs_f64()).serialize(serializer)
 }
 
 /// Does what `deserialize_seconds` does, for a number of seconds that can be null. With serde's

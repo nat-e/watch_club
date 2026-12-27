@@ -4,8 +4,11 @@
 //!
 //! Players send neither with the files of a stream, nor does a phone's browser with a download, so
 //! their URLs carry a stream token instead: the session's ID and the Media File's, sealed with the
-//! Instance's encryption key. A TV isn't
-//! signed in either: it connects with a TV token, which seals the ticket the cast gave it.
+//! Instance's encryption key.
+//!
+//! A Screen, such as a Player or a Chromecast, has a token of its own for the few requests it makes as
+//! one, which seals a `ScreenTicket`. Those requests never read the cookie, so any origin can send
+//! them, such as the page that Google Cast opens on a TV. No other request takes the token.
 
 use std::{convert::Infallible, future};
 
@@ -32,7 +35,7 @@ use crate::{
             users::CurrentUser,
         },
         library::media_files::MediaFileId,
-        playback_sessions::TvTicket,
+        playback_sessions::ScreenTicket,
     },
     error::ApiError,
     utils::encryption::{EncryptionKey, SealedAs},
@@ -213,16 +216,49 @@ fn read_stream_token(key: &EncryptionKey, token: &str) -> Option<(SessionId, Med
     ))
 }
 
-/// Returns a TV token, which holds the ticket sealed with the encryption key.
-pub(crate) fn mint_tv_token(key: &EncryptionKey, ticket: &TvTicket) -> String {
-    let ticket = serde_json::to_vec(ticket).expect("a ticket is JSON");
-    URL_SAFE_NO_PAD.encode(key.seal(SealedAs::TvToken, &ticket))
+/// A request of a Screen, which its Screen token signs in the `Authorization` header: the User it acts
+/// for, and the Screen that the token was minted for.
+///
+/// A request without a valid token, or whose device signed out, fails with a 401.
+pub(crate) struct ScreenRequest {
+    pub(crate) user: CurrentUser,
+    pub(crate) ticket: ScreenTicket,
 }
 
-/// Returns the ticket that a TV token holds, or None when another key sealed it, or nothing did.
-pub(crate) fn read_tv_token(key: &EncryptionKey, token: &str) -> Option<TvTicket> {
+impl<S: Send + Sync> FromRequestParts<S> for ScreenRequest
+where
+    Pool: FromRef<S>,
+    EncryptionKey: FromRef<S>,
+{
+    type Rejection = Response;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Response> {
+        let unauthorized = || ApiError::Unauthorized.into_response();
+
+        let authorization = parts
+            .headers
+            .typed_get::<Authorization<Bearer>>()
+            .ok_or_else(unauthorized)?;
+        let ticket = read_screen_token(&EncryptionKey::from_ref(state), authorization.token())
+            .ok_or_else(unauthorized)?;
+        let user = sessions::get_current_user_by_id(&Pool::from_ref(state), &ticket.session_id)
+            .await
+            .map_err(|error| ApiError::from(error).into_response())?
+            .ok_or_else(unauthorized)?;
+        Ok(Self { user, ticket })
+    }
+}
+
+/// Returns a Screen token, which holds the ticket sealed with the encryption key.
+pub(crate) fn mint_screen_token(key: &EncryptionKey, ticket: &ScreenTicket) -> String {
+    let ticket = serde_json::to_vec(ticket).expect("a ticket is JSON");
+    URL_SAFE_NO_PAD.encode(key.seal(SealedAs::ScreenToken, &ticket))
+}
+
+/// Returns the ticket that a Screen token holds, or None when another key sealed it, or nothing did.
+pub(crate) fn read_screen_token(key: &EncryptionKey, token: &str) -> Option<ScreenTicket> {
     let sealed = URL_SAFE_NO_PAD.decode(token).ok()?;
-    let ticket = key.open(SealedAs::TvToken, &sealed).ok()?;
+    let ticket = key.open(SealedAs::ScreenToken, &sealed).ok()?;
     serde_json::from_slice(&ticket).ok()
 }
 

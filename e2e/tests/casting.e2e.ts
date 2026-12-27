@@ -46,7 +46,7 @@ test('The Remote controls the TV that the User casts to', async ({
   await openSection('Browse');
   await expect(screenTitle('Browse')).toBeVisible();
   await screen.getByRole('link', /Open the Remote/).tap();
-  await screen.getByRole('button', /^Stop casting/).tap();
+  await screen.getByRole('button', /^Stop on/).tap();
   await expect(screenTitle('Home')).toBeVisible();
   await expect(screen.getByRole('link', /Open the Remote/)).not.toBeVisible();
 });

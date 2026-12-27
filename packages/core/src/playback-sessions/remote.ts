@@ -1,6 +1,6 @@
 /**
- * The Remote: what the User's TV, or their Player in a browser, plays, and controlling it from any of
- * their devices. The TV bar shows the same, on every other screen.
+ * The Remote: what the User's connected Screen plays, and controlling it from any of their devices. The
+ * bar shows the same, on every other page.
  */
 import {
   keepPreviousData,
@@ -18,7 +18,9 @@ import {
   listUpNextQueryKey,
   type PlaybackMedia,
   type PlaybackPart,
-  type RemoteCommand,
+  type PlaybackSession,
+  type Screen,
+  type ScreenCommand,
   type ScreenPlayback,
 } from '@watchclub/api';
 import type {TFunction} from 'i18next';
@@ -28,22 +30,14 @@ import {useFormatRuntime} from '../contents/content';
 import {episodeCode, episodesCode} from '../contents/episode-code';
 import {type Thumbnail, useThumbnails} from '../playback/thumbnails';
 import {mediaSubtitle} from '../playback/titles';
-import {
-  playbackSessionQuery,
-  reloadPlaybackSession,
-  remotePlayback,
-  remotePlaybackQuery,
-  useIsOnTv,
-} from './playback-session';
+import {playbackSessionQuery, reloadPlaybackSession} from './playback-session';
 
-/** The Remote and the TV bar's view of what the Screen plays, and its controls. */
+/** The Remote and the bar's view of what the Screen plays, and its controls. */
 export interface Remote {
   /** The one the Screen plays */
   mediaFileId: string;
-  /** The TV's name, such as Living Room, or the browser's, such as Chrome on Mac */
-  screenName: string;
-  /** Whether the Screen is a TV, which the User can stop casting to, rather than a Player in a browser */
-  isOnTv: boolean;
+  /** The one it controls */
+  screen: Screen;
   isPaused: boolean;
   titles: PlayingTitles;
   /** The Media's picture, else its Content's */
@@ -52,20 +46,18 @@ export interface Remote {
   thumbnails: Thumbnail[];
   /** The Screen's position in the video, every second: it moves on by itself between its reports */
   positionSeconds: number;
-  /** Returns its position at this instant, for a Player of this device to go on from */
-  currentPosition: () => number;
   durationSeconds: number;
   /** Null for a video without sound */
   audio: RemoteChoices | null;
   subtitles: RemoteChoices;
-  /** Null for a Player in a browser, where only its own menu picks one */
+  /** Null when the Screen offers none, as a phone */
   quality: RemoteChoices | null;
   playOrPause: () => void;
   /** Moves the Screen by some seconds, back when they're negative */
   skip: (seconds: number) => void;
   seek: (positionSeconds: number) => void;
-  /** Returns the message that says the cast stopped, or null when that failed */
-  stopCasting: () => Promise<string | null>;
+  /** Stops the Screen, and returns the message that says so, or null when that failed */
+  stop: () => Promise<string | null>;
 }
 
 /** The titles of what a Screen plays. */
@@ -80,7 +72,7 @@ interface PlayingTitles {
    * Content
    */
   subtitle: string | null;
-  /** Both in the one line of the TV bar: the subtitle, else the title */
+  /** Both in the one line of the bar: the subtitle, else the title */
   oneLine: string;
 }
 
@@ -124,12 +116,7 @@ export const remoteCommandMutation = mutationOptions({
       const moved = {position_seconds: command.position_seconds};
       client.setQueryData(
         playbackSessionQuery.queryKey,
-        session =>
-          session && {
-            ...session,
-            tv: session.tv && {...session.tv, ...moved},
-            player: session.player && {...session.player, ...moved},
-          },
+        session => session && {...session, playing: {...session.playing, ...moved}},
       );
     }
   },
@@ -140,22 +127,21 @@ export const remoteCommandMutation = mutationOptions({
 });
 
 /**
- * Returns the Remote of the TV that the User is on, or of their Player in a browser, null without
- * either, or undefined until the API says. `onFailed` gets the message to show when a command didn't
- * reach the Screen.
+ * Returns the Remote of the User's connected Screen, null without one, or undefined until the API says.
+ * `onFailed` gets the message to show when a command didn't reach the Screen.
  */
 export function useRemote(onFailed: (message: string) => void): Remote | null | undefined {
   const {t} = useTranslation('core');
   const queryClient = useQueryClient();
-  const {data: playing, dataUpdatedAt: positionAt, isPending} = useQuery(remotePlaybackQuery);
-  const isOnTv = useIsOnTv();
+  const {data: session, dataUpdatedAt: positionAt, isPending} = useQuery(playbackSessionQuery);
   const send = useSendCommand(onFailed);
-  const thumbnails = useThumbnails(playing?.media_file_id);
-  const now = useNow(playing?.is_paused === false);
+  const thumbnails = useThumbnails(session?.playing.media_file_id);
+  const now = useNow(session?.playing.is_paused === false);
 
-  if (!playing) {
+  if (!session) {
     return isPending ? undefined : null;
   }
+  const {screen, playing} = session;
 
   const seek = (seconds: number) => {
     const position = Math.min(Math.max(seconds, 0), playing.duration_seconds);
@@ -166,16 +152,14 @@ export function useRemote(onFailed: (message: string) => void): Remote | null | 
   // From the cache, as the last press may not be drawn yet
   const currentPosition = () => {
     const latest = queryClient.getQueryState(playbackSessionQuery.queryKey);
-    const latestPlaying = remotePlayback(latest?.data ?? null);
-    return latest && latestPlaying
-      ? positionNow(latestPlaying, latest.dataUpdatedAt, Date.now())
+    return latest?.data
+      ? positionNow(latest.data.playing, latest.dataUpdatedAt, Date.now())
       : positionNow(playing, positionAt, Date.now());
   };
 
   return {
     mediaFileId: playing.media_file_id,
-    screenName: playing.screen_name,
-    isOnTv,
+    screen,
     isPaused: playing.is_paused,
     titles: playingTitles(playing.content.title, playing, number =>
       t($ => $.core.player.part, {number}),
@@ -183,11 +167,10 @@ export function useRemote(onFailed: (message: string) => void): Remote | null | 
     image: playing.image,
     thumbnails,
     positionSeconds: positionNow(playing, positionAt, now),
-    currentPosition,
     durationSeconds: playing.duration_seconds,
     audio: playing.audio_tracks.length === 0 ? null : audioChoices(playing, send),
     subtitles: subtitlesChoices(playing, send, t),
-    quality: isOnTv ? qualityChoices(playing, send, t) : null,
+    quality: playing.qualities.length === 0 ? null : qualityChoices(playing, send, t),
     playOrPause: () => {
       void send({kind: playing.is_paused ? 'play' : 'pause'});
     },
@@ -195,15 +178,15 @@ export function useRemote(onFailed: (message: string) => void): Remote | null | 
       seek(currentPosition() + seconds);
     },
     seek,
-    stopCasting: async () => {
-      const hasStopped = await send({kind: 'stop_casting'});
-      return hasStopped ? t($ => $.core.remote.stoppedCasting, {tv: playing.screen_name}) : null;
+    stop: async () => {
+      const hasStopped = await send({kind: 'stop'});
+      return hasStopped ? t($ => $.core.remote.stopped, {screen: screen.name}) : null;
     },
   };
 }
 
 /** Sends a command to the Screen, and resolves with whether it reached it. */
-type SendCommand = (command: RemoteCommand) => Promise<boolean>;
+type SendCommand = (command: ScreenCommand) => Promise<boolean>;
 
 /**
  * Returns what sends commands to the Screen. Nothing says that one came too late, as once it stopped:
@@ -218,7 +201,7 @@ function useSendCommand(onFailed: (message: string) => void): SendCommand {
       await mutateAsync({body: command});
       return true;
     } catch (error) {
-      if (!hasCode(error, 'no_screen') && !hasCode(error, 'not_available')) {
+      if (!hasCode(error, 'no_screen')) {
         onFailed(t($ => $.core.errors.somethingWentWrong));
       }
       return false;
@@ -276,7 +259,7 @@ function subtitlesChoices(
   };
 }
 
-/** Returns the Qualities, after Auto unless there's only one, which the TV then plays. */
+/** Returns the Qualities, after Auto unless there's only one, which the Screen then plays. */
 export function qualityChoices(
   playing: ScreenPlayback,
   send: SendCommand,
@@ -351,11 +334,15 @@ export interface UpNextVideo {
   play: () => void;
 }
 
+function playbackOf(session: PlaybackSession | null): ScreenPlayback | null {
+  return session?.playing ?? null;
+}
+
 /** Returns what plays after the video on the Screen: none when it stops there, and while it loads. */
 export function useUpNext(onFailed: (message: string) => void): UpNextVideo[] {
   const {t} = useTranslation('core');
   const formatRuntime = useFormatRuntime();
-  const {data: playing} = useQuery(remotePlaybackQuery);
+  const {data: playing} = useQuery({...playbackSessionQuery, select: playbackOf});
   const {data: upNext} = useQuery(upNextQuery(playing?.media_file_id));
   const send = useSendCommand(onFailed);
   if (!playing || upNext === undefined) {
@@ -375,8 +362,16 @@ export function useUpNext(onFailed: (message: string) => void): UpNextVideo[] {
         .join(' · '),
       image: item.image,
       play: () => {
-        // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
-        void send({kind: 'play_media_file', media_file_id: item.media_file_id});
+        void send({
+          kind: 'open',
+          // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
+          media_file_id: item.media_file_id,
+          position_seconds: 0,
+          is_paused: false,
+          // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
+          tracks: null,
+          quality: null,
+        });
       },
     };
   });

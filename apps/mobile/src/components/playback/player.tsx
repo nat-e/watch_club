@@ -1,5 +1,5 @@
 import {Button} from '@expo/ui';
-import type {PlayingTracks, ProblemCategory} from '@watchclub/api';
+import type {ProblemCategory} from '@watchclub/api';
 import {useAutomaticNext} from '@watchclub/core/playback/next-countdown';
 import {
   type PlaybackMove,
@@ -7,58 +7,59 @@ import {
   usePlayerPlayback,
   useStreamPlayback,
 } from '@watchclub/core/playback/player';
-import {type CastingPlayer, useCasting} from '@watchclub/core/playback-sessions/casting';
+import {useCasting} from '@watchclub/core/playback-sessions/casting';
 import {NOTHING_SHOWN, type ShownChoices} from '@watchclub/core/problem-reports/problem-reports';
-import {useEventListener} from 'expo';
+import {useReleasingSharedObject} from 'expo';
 import {Redirect, router} from 'expo-router';
-import {
-  type SubtitleTrack,
-  useVideoPlayer,
-  type VideoPlayer,
-  type VideoPlayerStatus,
-  VideoView,
-} from 'expo-video';
+import {createVideoPlayer, type VideoPlayer, VideoView} from 'expo-video';
 import type {TFunction} from 'i18next';
-import {useEffect, useEffectEvent, useRef, useState} from 'react';
+import {useEffect, useEffectEvent, useMemo, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {ActivityIndicator, AppState, Platform, Text, View} from 'react-native';
 import {toast} from 'sonner-native';
 import {Host} from '@/components/host';
 import {StatusScreen} from '@/components/layouts/status-screen';
+import {createExpoPlayer} from '@/components/playback/expo-player';
 import {PlayerControls, PlayerCover} from '@/components/playback/player-controls';
-import {playingTrackNames, playingTracksOfLoad} from '@/components/playback/tracks';
+import {playingTrackNames} from '@/components/playback/tracks';
 import {NATIVE_CAST_SENDER} from '@/components/playback-sessions/cast-sender';
 import {deviceDescription} from '@/components/problem-reports/device-description';
 import {openReportProblem} from '@/components/problem-reports/report-problem-route';
 import {useAnnouncement} from '@/components/text';
+import {THIS_SCREEN} from '@/this-screen';
 
 /**
  * The Player, where a User watches a Media File from where they stopped: the video under our
  * own controls on a phone, and the system's on a TV. When an error stops it, it reloads the stream
- * once from where it stopped, then shows the error. Once the User plays in
- * another Player, it stops and says so. It opens the Remote once they cast to a TV, or when they're
- * already on one.
+ * once from where it stopped, then shows the error. Once the User plays on another Screen, it stops
+ * and says so. It opens the Remote once they cast to a TV, or when another Screen plays the video
+ * instead. The Remote on their other devices controls it, while the app is in front of them.
  */
 export function Player({
   mediaFileId,
   startAt,
+  takesOver,
   onOpenMediaFile,
   onClose,
 }: {
   mediaFileId: string;
   /** The second to start at, rather than where the User stopped */
   startAt?: number;
+  /** Whether to play here even when another Screen is connected, which then stops */
+  takesOver?: boolean;
   /** Opens another Media File in the Player, such as the next TV Show Episode's */
   onOpenMediaFile: (mediaFileId: string) => void;
   /** Leaves the Player, such as when nothing follows the video */
   onClose: () => void;
 }) {
   const {t} = useTranslation('core');
-  const playback = usePlayerPlayback(
-    mediaFileId,
-    {openMediaFile: onOpenMediaFile, close: onClose},
+  const playback = usePlayerPlayback(mediaFileId, {
+    screen: THIS_SCREEN,
     startAt,
-  );
+    takesOver,
+    openMediaFile: onOpenMediaFile,
+    close: onClose,
+  });
 
   if (playback.status === 'ready') {
     return (
@@ -80,7 +81,7 @@ export function Player({
     return <PlayingElsewhere />;
   }
 
-  if (playback.status === 'onTv') {
+  if (playback.status === 'onActiveScreen') {
     // Replaces the Player's screen: Back would play here again
     return <Redirect href="/remote" />;
   }
@@ -96,7 +97,7 @@ export function Player({
   );
 }
 
-/** The screen in place of the video once the User plays in another Player, with a way back home. */
+/** The screen in place of the video once the User plays on another Screen, with a way back home. */
 function PlayingElsewhere() {
   const {t} = useTranslation('core');
 
@@ -138,12 +139,8 @@ function Stream({
   onClose: () => void;
   onEnded: () => void;
 }) {
-  const player = useVideoPlayer(stream.url, video => {
-    // Says where the video is every second, which it only does when asked for an interval
-    video.timeUpdateEventInterval = 1;
-  });
-  // The last load of this stream whose subtitles the Player picked, by its `reloadCount`
-  const pickedSubtitlesForReload = useRef<number | null>(null);
+  const {t} = useTranslation('core');
+  const playback = useStreamPlayback(stream);
   const {
     reloadCount,
     startAt,
@@ -152,13 +149,7 @@ function Stream({
     handleTimeUpdate,
     savePosition,
     handleError,
-  } = useStreamPlayback(stream, (): PlayingTracks | null =>
-    playingTracksOfLoad(stream, player, {
-      reloadCount,
-      pickedReload: pickedSubtitlesForReload.current,
-    }),
-  );
-  const {t} = useTranslation('core');
+  } = playback;
   // Here rather than in the prompt, so that Cancel survives a reload and a cast that fails
   const automaticNext = useAutomaticNext({
     next,
@@ -170,129 +161,90 @@ function Stream({
   const [hasEnded, setHasEnded] = useState(false);
   // The position the controls show, every second
   const [positionSeconds, setPositionSeconds] = useState(startAt);
-
-  // The second the Player moved the video to, until it's there: it can first say where it still is
-  const movingTo = useRef<number | null>(null);
-
-  // Each load starts once the video is ready: on Android, a jump while the video decoder starts can
-  // leave a black screen that never plays. It takes the status, as the iPhone's player can send
-  // `statusChange` just before its own `status` changes
-  const startedReload = useRef<number | null>(null);
   // Whether any load of the stream got to the video, from when on its position means something
   const hasLoaded = useRef(false);
   // Whether the video stays paused since the User reported a problem, even one that loads meanwhile
   const staysPaused = useRef(false);
-  const startWhenReady = useEffectEvent((status: VideoPlayerStatus) => {
-    if (status !== 'readyToPlay' || startedReload.current === reloadCount) {
-      return;
-    }
-    startedReload.current = reloadCount;
-    hasLoaded.current = true;
-    movingTo.current = startAt;
-    player.currentTime = startAt;
-    if (!staysPaused.current) {
-      player.play();
-    }
-  });
 
-  useEventListener(player, 'statusChange', ({status}) => {
-    // Before a load starts below, which moves the video again
-    if (status === 'readyToPlay') {
-      movingTo.current = null;
-    }
-    if (status === 'error') {
-      handleError();
-    }
-    startWhenReady(status);
-  });
+  // A new one for each load: after an error, neither platform's player plays another stream reliably
+  const video = useReleasingSharedObject(() => {
+    const newVideo = createVideoPlayer(stream.url);
+    // Says where the video is every second, which it only does when asked for an interval
+    newVideo.timeUpdateEventInterval = 1;
+    return newVideo;
+  }, [stream.url, reloadCount]);
 
-  // Android's player starts on the stream's default Audio Track but not on its default subtitles,
-  // so the Player picks them itself
-  const pickDefaultSubtitles = useEffectEvent((subtitleTracks: SubtitleTrack[]) => {
-    pickedSubtitlesForReload.current = reloadCount;
-    player.subtitleTrack = subtitleTracks.find(track => track.isDefault) ?? null;
-  });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: one for each video, which is one load of the stream
+  const player = useMemo(
+    () => createExpoPlayer(video, {stream, startAt, startsPaused: staysPaused.current}),
+    [video],
+  );
 
-  // The video can load, and be ready, before the Player listens to it. The iPhone's player can be
-  // ready before it knows the subtitles: the event below then comes later
-  const catchUpWithPlayer = useEffectEvent(() => {
-    const subtitleTracks = player.availableSubtitleTracks;
-    const knowsSubtitles = subtitleTracks.length > 0 || stream.textTracks.length === 0;
-    if (player.status === 'readyToPlay' && knowsSubtitles) {
-      pickDefaultSubtitles(subtitleTracks);
-    }
-    startWhenReady(player.status);
-  });
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once for each player, not each render
-  useEffect(() => {
-    catchUpWithPlayer();
-  }, [player]);
-
-  // The event comes once per load, even for a video without subtitles: what the User picks then
-  // stays, while a reload starts on the default again. The iPhone's player also sends it for a load
-  // that failed, without a duration, once its reload has started
-  useEventListener(player, 'sourceLoad', ({availableSubtitleTracks, duration}) => {
-    if (duration > 0) {
-      pickDefaultSubtitles(availableSubtitleTracks);
-    }
-  });
-
-  useEventListener(player, 'timeUpdate', ({currentTime}) => {
-    const isMoving = movingTo.current !== null && Math.abs(currentTime - movingTo.current) > 2;
-    // Until a load starts, the video isn't where the User stopped, which this would lose
-    if (startedReload.current === reloadCount && !isMoving) {
-      movingTo.current = null;
-      handleTimeUpdate(currentTime);
-      setPositionSeconds(currentTime);
-    }
-  });
-
-  useEventListener(player, 'playingChange', ({isPlaying}) => {
+  const handlePosition = (seconds: number) => {
+    handleTimeUpdate(seconds);
+    setPositionSeconds(seconds);
+  };
+  const handleSeek = (seconds: number) => {
+    // The User moves a video that ended back, unless it's to its end again
+    setHasEnded(last => last && seconds >= video.duration);
+    handlePosition(seconds);
+  };
+  const handlePlayingChange = (isPlaying: boolean) => {
     if (isPlaying) {
       staysPaused.current = false;
     } else {
       savePosition();
     }
+  };
+  // The latest one, as the User can have canceled what comes next since the video started
+  const handleEnded = useEffectEvent(() => {
+    if (automaticNext.handleEnded()) {
+      // Android's player still wants to play, and would after a jump back
+      video.pause();
+      setHasEnded(true);
+    }
   });
+  const startPlayer = useEffectEvent(() =>
+    player.start({
+      onReady: () => {
+        hasLoaded.current = true;
+      },
+      onTimeUpdate: handlePosition,
+      onSeek: handleSeek,
+      onPlayingChange: handlePlayingChange,
+      onEnded: () => {
+        handleEnded();
+      },
+      onFailed: handleError,
+    }),
+  );
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once for each player
+  useEffect(() => startPlayer(), [player]);
 
-  // The system can end a hidden app without telling it
+  const {link} = stream.screen;
+  useEffect(() => link.control(player), [link, player]);
+
   useEffect(() => {
     const subscription = AppState.addEventListener('change', state => {
       if (state !== 'active') {
+        // The system can end a hidden app without telling it
         savePosition();
+      }
+      // A phone that's locked, or shows another app, can't be controlled
+      if (state === 'background') {
+        link.disconnect();
+      } else if (state === 'active') {
+        link.connect();
       }
     });
     return () => {
       subscription.remove();
     };
-  }, [savePosition]);
+  }, [savePosition, link]);
 
-  useEventListener(player, 'playToEnd', () => {
-    if (automaticNext.handleEnded()) {
-      // Android's player still wants to play, and would after a jump back
-      player.pause();
-      setHasEnded(true);
-    }
+  const casting = useCasting(NATIVE_CAST_SENDER, {stream, playback, player}, message => {
+    toast.error(message);
   });
-
-  // A reload plays the stream again from where it stopped, which an error gets one of
-  useEffect(() => {
-    if (reloadCount === 0) {
-      return;
-    }
-    // Android's player still wants to play after an error, and would play from 0 until the jump
-    player.pause();
-    player.replaceAsync(stream.url).catch(handleError);
-  }, [player, stream.url, reloadCount, handleError]);
-
-  const casting = useCasting(
-    NATIVE_CAST_SENDER,
-    stream,
-    castingPlayer(player, position, hasEnded),
-    message => {
-      toast.error(message);
-    },
-  );
 
   const reportProblem = (shown: ShownChoices, initialCategory: ProblemCategory | null = null) => {
     staysPaused.current = true;
@@ -332,7 +284,7 @@ function Stream({
   return (
     <View className="flex-1 bg-black">
       <VideoView
-        player={player}
+        player={video}
         style={{flex: 1}}
         // Those of a TV work with its remote, but the phone's can't show Thumbnails
         nativeControls={Platform.isTV}
@@ -353,6 +305,7 @@ function Stream({
           <PlayerControls
             // Afresh for each load, which a drag of the last one mustn't move
             key={reloadCount}
+            video={video}
             player={player}
             mediaFileId={stream.mediaFileId}
             markers={stream.markers}
@@ -363,20 +316,9 @@ function Stream({
             positionSeconds={positionSeconds}
             hasEnded={hasEnded}
             automaticNext={automaticNext}
-            onSeek={seconds => {
-              // Forward stops at the end, where the video still has nothing left to play
-              if (seconds < player.duration) {
-                setHasEnded(false);
-              }
-              movingTo.current = seconds;
-              player.currentTime = seconds;
-              // At once, as the video only says so once it plays from there
-              handleTimeUpdate(seconds);
-              setPositionSeconds(seconds);
-            }}
             onCast={casting.cast}
             onReportProblem={() => {
-              reportProblem(hasLoaded.current ? shownChoices(player, t) : NOTHING_SHOWN);
+              reportProblem(hasLoaded.current ? shownChoices(video, t) : NOTHING_SHOWN);
             }}
             onClose={onClose}
           />
@@ -387,9 +329,9 @@ function Stream({
 }
 
 /** Returns the names of what plays, as the track sheet shows them. It always plays in Auto. */
-function shownChoices(player: VideoPlayer, t: TFunction<'core'>): ShownChoices {
-  const {audio, subtitles} = playingTrackNames(player);
-  const height = player.videoTrack?.size.height;
+function shownChoices(video: VideoPlayer, t: TFunction<'core'>): ShownChoices {
+  const {audio, subtitles} = playingTrackNames(video);
+  const height = video.videoTrack?.size.height;
   return {
     audio,
     subtitles: subtitles ?? t($ => $.core.player.subtitlesOff),
@@ -411,29 +353,4 @@ function CastConnecting({label, onCancel}: {label: string; onCancel: () => void}
       </Host>
     </View>
   );
-}
-
-/** Returns the video for casting to control it, and to read what it shows. */
-function castingPlayer(
-  player: VideoPlayer,
-  position: () => number,
-  hasEnded: boolean,
-): CastingPlayer {
-  return {
-    snapshot: () => ({
-      positionSeconds: position(),
-      // While the video loads, it isn't playing, even when the User didn't pause it
-      isPaused: hasEnded || (player.status === 'readyToPlay' && !player.playing),
-      // The TV starts with the User's preferred tracks, not with those that play here. The phone
-      // always plays in Auto
-      tracks: null,
-      quality: null,
-    }),
-    pause: () => {
-      player.pause();
-    },
-    play: () => {
-      player.play();
-    },
-  };
 }

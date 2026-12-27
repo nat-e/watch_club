@@ -1,9 +1,10 @@
 /**
  * The position reporter: saves how far the User is in the Media File they're playing, so that they
- * can resume it, on any device. The Player tells it what its video does, and it decides what to
- * save.
+ * can resume it, on any device. The Screen tells it what its video does, and it decides what to
+ * save. Without React, as the TV's code uses it too.
  */
-import {hasCode, type PlayerPosition, recordPosition} from '@watchclub/api';
+import {hasCode, type Marker, recordPosition, type ScreenPosition} from '@watchclub/api';
+import {creditsStartOf} from '../playback/credits';
 
 /** The seconds the video moves between two reports: at most what a crash loses. */
 const REPORT_EVERY_SECONDS = 10;
@@ -22,30 +23,42 @@ export interface PositionReporter {
   handleTimeUpdate: (seconds: number) => void;
   /** Saves the position unless it barely moved, and resolves once it reached the API, or failed */
   savePosition: () => Promise<void>;
+  /**
+   * Saves the position even when it didn't move, and resolves with whether this Screen still has the
+   * User's Playback Session: it does when the API can't say
+   */
+  hasSession: () => Promise<boolean>;
 }
 
 /** The video whose position a reporter saves. */
 interface ReportedVideo {
-  /** The ID of the Player that plays it, whose reports the API refuses once the User plays elsewhere */
-  screenId: string;
+  /** The token of the Screen that plays it, whose reports the API refuses once the User plays elsewhere */
+  screenToken: string;
   mediaFileId: string;
   /** The second it starts at */
   startAt: number;
-  /** The second its Credits start at, or undefined when WatchClub didn't find them */
-  creditsStart?: number;
+  /** The parts of it that WatchClub found, such as its Credits */
+  markers: Marker[];
+  /**
+   * Whether the last report has to finish once the page is closed, as for a tab. Not on a TV: Chrome
+   * before version 81 refuses `keepalive` for a request to another origin
+   */
+  keepalive: boolean;
 }
 
 /**
  * Returns the reporter of the video of a Media File. It calls `onPlayingElsewhere` when the API
- * refuses a report because the User plays in another Player.
+ * refuses a report because the User plays on another Screen, and then reports nothing more.
  */
 export function createPositionReporter(
-  {screenId, mediaFileId, startAt, creditsStart = Infinity}: ReportedVideo,
+  {screenToken, mediaFileId, startAt, markers, keepalive}: ReportedVideo,
   onPlayingElsewhere: () => void,
 ): PositionReporter {
+  const creditsStart = creditsStartOf(markers) ?? Infinity;
   let position = startAt;
   let reportedPosition = startAt;
   let sending: Promise<void> | null = null;
+  let isRefused = false;
 
   function hasMovedBy(seconds: number): boolean {
     return Math.abs(position - reportedPosition) >= seconds;
@@ -68,30 +81,24 @@ export function createPositionReporter(
   async function sendLatestPosition(): Promise<void> {
     do {
       reportedPosition = position;
-      const body: PlayerPosition = {
+      const body: ScreenPosition = {
         // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
-        screen_id: screenId,
         media_file_id: mediaFileId,
         position_seconds: position,
         // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
       };
       // Resolves when it fails too: other failures stay silent, as the next report replaces it
-      const {error} = await recordPosition({
-        body,
-        // Lets the last report finish once the tab is closed
-        keepalive: true,
-      });
+      const {error} = await recordPosition({auth: screenToken, body, keepalive});
       if (hasCode(error, 'playing_elsewhere')) {
-        // Reporting again at once would only restart what it reloads
+        isRefused = true;
         onPlayingElsewhere();
-        break;
       }
-    } while (isWorthReporting());
+    } while (!isRefused && isWorthReporting());
     sending = null;
   }
 
   function savePosition(): Promise<void> {
-    if (sending === null && isWorthReporting()) {
+    if (sending === null && !isRefused && isWorthReporting()) {
       sending = sendLatestPosition();
     }
     return sending ?? Promise.resolve();
@@ -109,5 +116,14 @@ export function createPositionReporter(
       }
     },
     savePosition,
+    hasSession: async () => {
+      // One on its way can be from before another Screen took the session
+      await sending;
+      if (!isRefused) {
+        sending ??= sendLatestPosition();
+        await sending;
+      }
+      return !isRefused;
+    },
   };
 }

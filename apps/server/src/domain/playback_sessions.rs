@@ -1,35 +1,30 @@
-//! Playback Sessions: what a User is watching now, on one Screen at a time: a Player or a TV.
+//! Playback Sessions: what a User is watching now, on one Screen at a time: a Player in a browser or
+//! on a phone, or a TV.
 //!
-//! Every Player plays through `play`, which makes it the Screen, unless the User is on a TV: it then
-//! plays there. A Player that is no longer the Screen hears of it over the changes stream and stops.
-//! Until it does, `record_position` refuses what it reports, so that it can't move the User's Watch
-//! Progress.
+//! Each Screen drives itself: it plays, pauses and picks tracks, and moves on to the next Media File.
+//! This domain says which one has the session, passes on what the Remote asks, and refuses what the
+//! others do. It never decides what a Screen shows.
 //!
-//! Both play one Media File at a time. A Player moves to the next one by itself. For a TV, the server
-//! does: `prepare_cast` gives the
-//! ticket that a `TvConnection` opens with, and takes the session over. The connection then tells
-//! the TV what to play, and follows what it reports.
+//! - `play` is a User who presses Play. It gives the session to their Screen, unless another one is
+//!   connected, which then plays instead.
+//! - `open_media_file` and `record_position` are the Screen itself, which moves to another Media File
+//!   and says where it is. Both do nothing for a Screen that lost the session.
+//! - `ScreenConnection` is the Screen's live connection, which it says what it shows on, and hears the
+//!   Remote's commands from. A Screen plays as well without it.
+//! - `prepare_cast` lets a TV take over from the Player.
+//! - `get_playback_session` and `control_screen` are the Remote's side.
 //!
-//! A Player in a browser can connect too, with a `PlayerConnection`: it still drives itself, but says
-//! what it shows, and follows what the Remote asks. `control_screen` is the Remote's side, for both.
+//! `Screens`, in memory, has the active Screen of each User, with what it shows. The Users whose Screen
+//! is connected and isn't paused are Watching Now.
 //!
-//! The table says what plays on a TV, and `ConnectedScreens`, in memory, which Screens are there, with
-//! what the Players show. A User is on a TV when one holds their session and is connected.
-//!
-//! `WatchingNow`, also in memory, says who is watching something, from the positions that the Screens
-//! save.
-//!
-//! `playback` knows what a Media File holds, what follows it, and what a position in it means: this
-//! domain only says which Screen plays it.
+//! `playback` knows what a Media File holds, what follows it, and what a position in it means.
 
 mod casting;
-mod connected_screens;
 mod observability;
-mod player_connection;
 mod remote;
+mod screen_connection;
 mod screen_playback;
-mod store;
-mod tv_connection;
+mod screens;
 mod watching_now;
 
 use std::time::Duration;
@@ -38,22 +33,19 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use self::screen_playback::{ControlledScreen, StartOutcome};
 pub use self::{
-    casting::{PlayerSnapshot, TvTicket, prepare_cast},
-    connected_screens::{ConnectedScreens, PlayerSignal, TvSignal},
-    player_connection::{PlayerConnection, PlayerReport},
-    remote::{ControlScreenError, RemoteCommand, UpNextItem, control_screen, list_up_next},
+    casting::{PlayerSnapshot, prepare_cast},
+    remote::{NoScreen, ScreenCommand, UpNextItem, control_screen, list_up_next},
+    screen_connection::{ScreenConnection, ScreenMessage, ScreenReport, ShownPlayback},
     screen_playback::ScreenPlayback,
-    tv_connection::{OpenTvError, TvConnection, TvReport, TvState},
-    watching_now::{UserWatchingNow, WatchingNow, WatchingNowContent, list_watching_now},
+    screens::Screens,
+    watching_now::{UserWatchingNow, WatchingNowContent, list_watching_now},
 };
 use crate::{
     AppContext,
-    changes::{Audience, Change},
     domain::{
         accounts::{
-            preferences::UserPreferences,
+            sessions::SessionId,
             users::{CurrentUser, UserId},
         },
         library::media_files::MediaFileId,
@@ -61,48 +53,72 @@ use crate::{
     },
 };
 
-/// The unique ID of a Screen. A Player gives itself one when it opens and keeps it until it closes,
-/// and a cast gives one to its TV.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, sqlx::Type, ToSchema)]
-#[sqlx(transparent)]
+/// The unique ID of a Screen. A Player's app makes one up and keeps it for as long as it runs, and a
+/// cast gives one to its TV.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
 pub struct ScreenId(Uuid);
 
-/// What a User is watching now, on one Screen.
+/// An app that plays a User's videos.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct Screen {
+    pub id: ScreenId,
+    pub kind: ScreenKind,
+    /// The browser, such as Chrome on Mac, the phone, such as iPhone, or the TV as Google Cast names
+    /// it, such as Living Room
+    pub name: String,
+}
+
+/// What a Screen runs on, which the apps show as an icon.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ScreenKind {
+    Browser,
+    Phone,
+    /// A Chromecast, or the app on a TV
+    Tv,
+}
+
+/// What a Screen token seals: the Screen, and the sign-in that it acts for. It lets it do nothing but
+/// what a Screen does, and only while the Screen has the User's Playback Session.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ScreenTicket {
+    pub session_id: SessionId,
+    pub screen: Screen,
+    /// Whether it's a Chromecast, which can't play every Quality
+    pub is_chromecast: bool,
+}
+
+/// What a User is watching now, on their connected Screen.
 #[derive(Clone, Debug, PartialEq, Serialize, ToSchema)]
 pub struct PlaybackSession {
-    /// The Screen it plays on. Any other Player of the User stops
-    pub screen_id: ScreenId,
-    /// What plays on the TV, or null while the User isn't on one: it plays in a Player, or the TV
-    /// lost its connection
-    #[schema(required = true)]
-    pub tv: Option<ScreenPlayback>,
-    /// What plays in a Player that the Remote controls, or null for a TV, or for a Player that isn't
-    /// connected, such as the mobile app's
-    #[schema(required = true)]
-    pub player: Option<ScreenPlayback>,
+    pub screen: Screen,
+    pub playing: ScreenPlayback,
 }
 
-/// What plays, and where: in the Player that asked, or on the TV the User is on.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PlayedOn {
-    pub screen_id: ScreenId,
-    pub playback: Playback,
+/// Where a Media File plays once its User presses Play.
+#[derive(Clone, Debug)]
+pub enum PlayOutcome {
+    /// On the Screen that asked, with what its Screen token seals
+    Here(Box<Playback>, ScreenTicket),
+    /// On another Screen, which was already connected
+    OnActiveScreen,
 }
 
-/// The reason the server refuses what a Player says it plays, whether it saves its position or casts.
+/// The reason the server refuses what a Screen asks: to play another Media File, to save its position
+/// or to cast.
 #[derive(Debug, thiserror::Error)]
-pub enum PlayerReportError {
+pub enum ScreenRequestError {
     /// There's no such video, or it holds no Media
     #[error("no such video in the Library")]
     NotFound,
-    /// The User's Playback Session isn't on this Screen, such as once they played in another Player
+    /// Another Screen has the User's Playback Session, or the User stopped this one
     #[error("the User's Playback Session plays on another Screen")]
     PlayingElsewhere,
     #[error(transparent)]
     Internal(#[from] anyhow::Error),
 }
 
-impl From<playback::RecordPositionError> for PlayerReportError {
+impl From<playback::RecordPositionError> for ScreenRequestError {
     fn from(error: playback::RecordPositionError) -> Self {
         match error {
             playback::RecordPositionError::NotFound => Self::NotFound,
@@ -111,137 +127,123 @@ impl From<playback::RecordPositionError> for PlayerReportError {
     }
 }
 
-/// Plays the Media File on the TV the User is on, else in their Player with this ID, and returns
-/// which.
+impl From<GetPlaybackError> for ScreenRequestError {
+    fn from(error: GetPlaybackError) -> Self {
+        match error {
+            GetPlaybackError::NotInLibrary => Self::NotFound,
+            GetPlaybackError::Internal(error) => Self::Internal(error),
+        }
+    }
+}
+
+/// Plays the Media File as its User presses Play on this Screen: on the other Screen that's connected,
+/// if any, which nothing changes on when it already plays it, else here, from where they stopped.
 ///
-/// That Player becomes the Screen of their Playback Session, so the one that was stops. Playing
-/// again on the same Screen takes nothing from anyone, and playing what the TV already plays changes
-/// nothing, wherever it's asked to start.
+/// With `take_over`, it always plays here, and the other Screen stops. When that one plays the same
+/// Media File, this one goes on from the same position, with the same tracks.
 #[tracing::instrument(skip_all, fields(media_file.id = %media_file_id))]
 pub async fn play(
     context: &AppContext,
     user: &CurrentUser,
-    screen_id: ScreenId,
+    session_id: SessionId,
+    screen: Screen,
     media_file_id: MediaFileId,
-    start_from: StartFrom,
-    last_playing: Option<LastPlaying>,
-) -> Result<PlayedOn, GetPlaybackError> {
-    // First, so that a Media File that can't play stops nothing
-    let playback = playback::get_playback(
-        &context.db,
+    take_over: bool,
+) -> Result<PlayOutcome, GetPlaybackError> {
+    let AppContext { db, screens, .. } = context;
+
+    if !take_over && screens.is_another_connected(user.id, screen.id) {
+        // First, so that a Media File that can't play stops nothing
+        if !playback::can_play(db, media_file_id).await? {
+            return Err(GetPlaybackError::NotInLibrary);
+        }
+        if screens.open_on_active_screen(user.id, media_file_id) {
+            return Ok(PlayOutcome::OnActiveScreen);
+        }
+    }
+
+    let other_shown = screens
+        .active_screen(user.id)
+        .map(|(_, shown)| shown.snapshot)
+        .filter(|snapshot| take_over && snapshot.media_file_id == media_file_id);
+    let mut playback = playback::get_playback(
+        db,
         user,
         MediaFileToOpen {
             media_file_id,
-            start_from,
-            last_playing,
+            start_from: StartFrom::LastPosition,
+            last_playing: other_shown.as_ref().map(|snapshot| LastPlaying {
+                media_file_id,
+                tracks: snapshot.tracks,
+            }),
             is_for_chromecast: false,
         },
     )
     .await?;
-
-    if let Some(tv) = screen_playback::read_connected_tv(context, user.id).await? {
-        let on_tv = PlayedOn {
-            screen_id: tv.screen_id,
-            playback: playback.clone(),
-        };
-        if tv.playing.media_file_id == media_file_id {
-            return Ok(on_tv);
-        }
-        let start = playback.start;
-        match screen_playback::start_on_tv(&context.db, user, &tv, None, media_file_id, start)
-            .await?
-        {
-            StartOutcome::Started => {
-                announce_change(context, user.id);
-                return Ok(on_tv);
-            }
-            StartOutcome::NotAvailable => return Err(GetPlaybackError::NotInLibrary),
-            // This Player takes the session
-            StartOutcome::SessionLost => {}
-        }
+    if let Some(snapshot) = other_shown {
+        playback.start = snapshot.position.min(playback.playing.duration);
     }
 
-    // A TV that connects meanwhile finds that it lost the session: see `TvConnection::open`
-    if store::move_to_player(&context.db, user.id, screen_id).await? {
-        announce_change(context, user.id);
-    }
-    Ok(PlayedOn {
-        screen_id,
-        playback,
-    })
+    screens.play_on(user.id, screen.clone());
+    let ticket = ScreenTicket {
+        session_id,
+        screen,
+        is_chromecast: false,
+    };
+    Ok(PlayOutcome::Here(Box::new(playback), ticket))
 }
 
-/// Saves where the User is in the Media File that this Player plays, in their Watch Progress, as
-/// long as their Playback Session is on this Screen. They're then Watching Now.
+/// Returns the Media File as the Screen plays it, as it moves to it by itself: at the end of another
+/// one, or once it's told to open it.
+#[tracing::instrument(skip_all, fields(media_file.id = %media_file_id))]
+pub async fn open_media_file(
+    context: &AppContext,
+    user: &CurrentUser,
+    ticket: &ScreenTicket,
+    media_file_id: MediaFileId,
+    start_from: StartFrom,
+    last_playing: Option<LastPlaying>,
+) -> Result<Playback, ScreenRequestError> {
+    if !context.screens.claim(user.id, &ticket.screen) {
+        return Err(ScreenRequestError::PlayingElsewhere);
+    }
+
+    let opened = MediaFileToOpen {
+        media_file_id,
+        start_from,
+        last_playing,
+        is_for_chromecast: ticket.is_chromecast,
+    };
+    Ok(playback::get_playback(&context.db, user, opened).await?)
+}
+
+/// Saves where the User is in the Media File that the Screen plays, in their Watch Progress. A Screen
+/// that they just stopped still can.
 #[tracing::instrument(skip_all, fields(media_file.id = %media_file_id))]
 pub async fn record_position(
     context: &AppContext,
     user_id: UserId,
-    screen_id: ScreenId,
+    ticket: &ScreenTicket,
     media_file_id: MediaFileId,
     position: Duration,
-) -> Result<(), PlayerReportError> {
+) -> Result<(), ScreenRequestError> {
     // Another Screen can take the session just after this. The position is then saved all the same,
     // as if it had come a moment earlier
-    if !store::is_on_player(&context.db, user_id, screen_id).await? {
-        return Err(PlayerReportError::PlayingElsewhere);
+    if !context.screens.can_save_position(user_id, &ticket.screen) {
+        return Err(ScreenRequestError::PlayingElsewhere);
     }
-
-    playback::record_position(context, user_id, media_file_id, position).await?;
-    context.watching_now.report(user_id, media_file_id);
-    Ok(())
+    Ok(playback::record_position(context, user_id, media_file_id, position).await?)
 }
 
-/// Returns the User's Playback Session, or None when they have none.
+/// Returns what the User's connected Screen plays, or None without one.
 #[tracing::instrument(skip_all)]
 pub async fn get_playback_session(
     context: &AppContext,
     user: &CurrentUser,
 ) -> anyhow::Result<Option<PlaybackSession>> {
-    let Some(session) = store::read_session(&context.db, user.id).await? else {
+    let Some((screen, shown)) = context.screens.active_screen(user.id) else {
         return Ok(None);
     };
-
-    let db = &context.db;
-    let screen_id = session.screen_id();
-    let (tv, player) = match screen_playback::controlled_screen(context, user.id, session) {
-        None => (None, None),
-        Some(ControlledScreen::Tv(tv)) => (
-            screen_playback::describe(db, user, tv.tv_name, tv.playing).await?,
-            None,
-        ),
-        Some(ControlledScreen::Player(player)) => (
-            None,
-            screen_playback::describe(db, user, player.screen_name, player.playing).await?,
-        ),
-    };
-    Ok(Some(PlaybackSession {
-        screen_id,
-        tv,
-        player,
-    }))
-}
-
-/// Has the User's TV and Remote, if any, follow their new preferences. Call it once the change is
-/// committed.
-pub fn announce_preferences_changed(
-    context: &AppContext,
-    user_id: UserId,
-    previous: &UserPreferences,
-    current: &UserPreferences,
-) {
-    // They change the names and the Text Track Choices of what plays. The other preferences only
-    // matter when a Media File starts
-    if previous.locale != current.locale || previous.prefers_sdh != current.prefers_sdh {
-        announce_change(context, user_id);
-    }
-}
-
-/// Tells the User's apps, and their connected Screens, if any, that their Playback Session changed.
-/// Each reads it again. Call it once the change is committed.
-fn announce_change(context: &AppContext, user_id: UserId) {
-    context
-        .changes
-        .publish(Change::PlaybackSession, Audience::User(user_id));
-    context.connected_screens.tell_of_change(user_id);
+    let playing = screen_playback::describe(&context.db, user.preferences.locale, shown).await?;
+    Ok(playing.map(|playing| PlaybackSession { screen, playing }))
 }

@@ -26,7 +26,8 @@ pub fn document() -> openapi::OpenApi {
     document
 }
 
-/// Adds both ways of signing requests in, for the endpoints that list them in `security`.
+/// Adds both ways of signing requests in, and the Screens' own token, for the endpoints that list them
+/// in `security`.
 fn add_security_schemes(document: &mut openapi::OpenApi) {
     let components = document.components.get_or_insert_default();
     components.add_security_scheme(
@@ -37,12 +38,16 @@ fn add_security_schemes(document: &mut openapi::OpenApi) {
         "session_token",
         SecurityScheme::Http(Http::new(HttpAuthScheme::Bearer)),
     );
+    components.add_security_scheme(
+        "screen_token",
+        SecurityScheme::Http(Http::new(HttpAuthScheme::Bearer)),
+    );
 }
 
 /// Adds the responses of `ApiError` to the endpoints that can send them.
 ///
 /// A 400 goes to those that take a body or parameters, a 413 to those that take a body, a 415
-/// to those that take JSON, a 401 to those that need a session, a 403 to those that need the
+/// to those that take JSON, a 401 to those that need a session or a Screen token, a 403 to those that need the
 /// `instance_administrator` role, and a 500 to all of them, so that each `#[utoipa::path]` lists only
 /// the failures specific to its endpoint. The 404 of unknown paths and the 405 of other methods belong to no endpoint.
 fn add_error_responses(document: &mut openapi::OpenApi) {
@@ -52,7 +57,7 @@ fn add_error_responses(document: &mut openapi::OpenApi) {
         for operation in operations(item) {
             let requirements = operation.security.as_deref().unwrap_or_default();
             // Unless one of its requirements is the empty one, which makes the session optional
-            let needs_session =
+            let needs_token =
                 !requirements.is_empty() && !requirements.contains(&SecurityRequirement::default());
             let needs_instance_administrator = requirements.contains(&instance_administrator);
             let takes_body = operation.request_body.is_some();
@@ -67,7 +72,7 @@ fn add_error_responses(document: &mut openapi::OpenApi) {
                 ),
                 (takes_body, ApiErrorKind::PayloadTooLarge),
                 (takes_json, ApiErrorKind::UnsupportedMediaType),
-                (needs_session, ApiErrorKind::Unauthorized),
+                (needs_token, ApiErrorKind::Unauthorized),
                 (needs_instance_administrator, ApiErrorKind::Forbidden),
                 (true, ApiErrorKind::Internal),
             ];

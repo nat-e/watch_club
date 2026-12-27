@@ -25,7 +25,6 @@
     "./conversations/words": "./src/conversations/words.ts",
     "./home/for-you": "./src/home/for-you.ts",
     "./instance": "./src/instance.ts",
-    "./keep-connected": "./src/keep-connected.ts",
     "./l10n": "./src/l10n.ts",
     "./library/browse": "./src/library/browse.ts",
     "./library/downloads": "./src/library/downloads.ts",
@@ -44,6 +43,7 @@
     "./playback-sessions/casting": "./src/playback-sessions/casting.ts",
     "./playback-sessions/playback-session": "./src/playback-sessions/playback-session.ts",
     "./playback-sessions/remote": "./src/playback-sessions/remote.ts",
+    "./playback-sessions/screen": "./src/playback-sessions/screen.ts",
     "./playback-sessions/watching-now": "./src/playback-sessions/watching-now.ts",
     "./playlists/playlists": "./src/playlists/playlists.ts",
     "./playlists/words": "./src/playlists/words.ts",
@@ -52,6 +52,7 @@
     "./requests/requests": "./src/requests/requests.ts",
     "./sources/sources": "./src/sources/sources.ts",
     "./theme.css": "./src/theme.css",
+    "./watch-progress/position-reporter": "./src/watch-progress/position-reporter.ts",
     "./watch-progress/watch-progress": "./src/watch-progress/watch-progress.ts"
   },
   "scripts": {

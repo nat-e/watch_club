@@ -100,16 +100,12 @@ mod routes {
         mod stream;
         mod thumbnails;
     }
-    mod player {
-        mod connect;
-    }
     mod playback_sessions {
         mod cast;
         mod control_screen;
         mod get;
         mod list_watching_now;
         mod play;
-        mod record_position;
     }
     mod password_reset {
         mod check;
@@ -135,11 +131,13 @@ mod routes {
         mod stop_getting_notified;
         mod unseen;
     }
+    mod screen {
+        mod connect;
+        mod open_media_file;
+        mod record_position;
+    }
     mod search {
         mod get;
-    }
-    mod tv {
-        mod connect;
     }
     mod sources {
         mod create;

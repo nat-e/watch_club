@@ -1,7 +1,7 @@
 //! The tracks a Media File offers in the Player: its Audio Tracks and its Text Track Choices,
 //! which ones it starts with, and how the master playlist names them in the User's Locale.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use icu_locale::{
     LanguageIdentifier,
@@ -334,30 +334,6 @@ pub(super) fn find_streamable_text_track(
         .text_tracks
         .iter()
         .find(|saved| saved.id == track_id && is_streamable(&saved.track, original_language))
-}
-
-/// Returns, for each Text Track of the video that the Player can stream, the Text Track Choice that
-/// shows in its place: itself when it's one, else the one of the same kind, forced or not, in the
-/// exact same language and region.
-pub(super) fn text_track_choice_by_track(
-    video: &SavedVideo,
-    preferences: &UserPreferences,
-) -> HashMap<TrackId, TrackId> {
-    let original_language = video.original_language.as_deref();
-    let choices = text_track_choices(&video.text_tracks, original_language, preferences);
-
-    video
-        .text_tracks
-        .iter()
-        .filter(|saved| is_streamable(&saved.track, original_language))
-        .filter_map(|saved| {
-            let choice = choices.iter().find(|choice| {
-                choice.track.language == saved.track.language
-                    && choice.track.is_forced == saved.track.is_forced
-            })?;
-            Some((saved.id, choice.id))
-        })
-        .collect()
 }
 
 /// Returns the Text Track a Media File starts with for the User: the Text Track Choice in their
@@ -942,48 +918,6 @@ mod tests {
         assert_eq!(
             default_subtitles(&film, &preferences).as_deref(),
             Some("French (forced)"),
-        );
-    }
-
-    #[test]
-    fn shows_the_choice_in_place_of_each_track_it_can_stream() {
-        let mut pictures = text_track(6, "en");
-        pictures.track.codec = "hdmv_pgs_subtitle".to_owned();
-        let film = video(
-            vec![
-                text_track(1, "en"),
-                sdh(2, "en"),
-                forced(3, "en"),
-                // Another region, which has no SDH track
-                text_track(4, "en-GB"),
-                text_track(5, "es"),
-                pictures,
-            ],
-            "en",
-        );
-        let id = |stream_index: usize| film.text_tracks[stream_index - 1].id;
-
-        let regular_first = text_track_choice_by_track(&film, &subtitle_preferences(None, &[]));
-        let sdh_first =
-            text_track_choice_by_track(&film, &prefers_sdh(subtitle_preferences(None, &[])));
-
-        assert_eq!(
-            regular_first,
-            HashMap::from([
-                (id(1), id(1)),
-                (id(2), id(1)),
-                (id(3), id(3)),
-                (id(4), id(4)),
-            ]),
-        );
-        assert_eq!(
-            sdh_first,
-            HashMap::from([
-                (id(1), id(2)),
-                (id(2), id(2)),
-                (id(3), id(3)),
-                (id(4), id(4)),
-            ]),
         );
     }
 

@@ -1,6 +1,6 @@
 import {useQuery} from '@tanstack/react-query';
 import {unreadCountQuery} from '@watchclub/core/conversations/conversations';
-import {useHasRemote} from '@watchclub/core/playback-sessions/playback-session';
+import {useActiveScreen} from '@watchclub/core/playback-sessions/playback-session';
 import {sharedUnseenCountQuery} from '@watchclub/core/playlists/playlists';
 import {unseenCountQuery} from '@watchclub/core/requests/requests';
 import {NativeTabs} from 'expo-router/native-tabs';
@@ -32,8 +32,8 @@ export default function SignedInLayout() {
     '--color-selected',
   ]).map(value => String(value));
   const [isTabBarHidden, setIsTabBarHidden] = useState(false);
-  const hasRemote = useHasRemote();
-  const hasTvBar = hasRemote && !isTabBarHidden;
+  const activeScreen = useActiveScreen();
+  const hasTvBar = activeScreen !== null && !isTabBarHidden;
   const hasDockedTvBar = hasTvBar && !HAS_TAB_BAR_ACCESSORY;
   const tabBar = useMemo(
     () => ({setIsHidden: setIsTabBarHidden, hasDockedTvBar}),

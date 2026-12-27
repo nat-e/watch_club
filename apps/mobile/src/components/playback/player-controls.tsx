@@ -3,6 +3,7 @@ import type {Marker} from '@watchclub/api';
 import type {AutomaticNext} from '@watchclub/core/playback/next-countdown';
 import {formatPosition, type PlaybackMove, SKIP_SECONDS} from '@watchclub/core/playback/player';
 import {type Thumbnail, thumbnailAt, useThumbnails} from '@watchclub/core/playback/thumbnails';
+import type {ScreenPlayer} from '@watchclub/core/playback-sessions/screen';
 import {useEvent} from 'expo';
 import {SymbolView, type SymbolViewProps} from 'expo-symbols';
 import {VideoAirPlayButton, type VideoPlayer} from 'expo-video';
@@ -46,6 +47,7 @@ const TRACK_COLOR = 'rgba(255, 255, 255, 0.3)';
  * video play, and only the seek bar stays while they look for a scene. They stay once it ended.
  */
 export function PlayerControls({
+  video,
   player,
   mediaFileId,
   markers,
@@ -56,12 +58,13 @@ export function PlayerControls({
   positionSeconds,
   hasEnded,
   automaticNext,
-  onSeek,
   onCast,
   onReportProblem,
   onClose,
 }: {
-  player: VideoPlayer;
+  video: VideoPlayer;
+  /** Drives the video */
+  player: Pick<ScreenPlayer, 'play' | 'pause' | 'seek'>;
   mediaFileId: string;
   /** The parts of the video that WatchClub found, such as its Intro */
   markers: Marker[];
@@ -73,8 +76,6 @@ export function PlayerControls({
   /** Whether the video stays on its last picture, as the User canceled what comes next */
   hasEnded: boolean;
   automaticNext: AutomaticNext;
-  /** Moves the video to a second of it */
-  onSeek: (seconds: number) => void;
   /** Casts to a TV, or null where the phone can't */
   onCast: (() => void) | null;
   onReportProblem: () => void;
@@ -82,8 +83,8 @@ export function PlayerControls({
 }) {
   const {t} = useTranslation(['core', 'mobile']);
   const padding = useControlsPadding();
-  const {isPlaying} = useEvent(player, 'playingChange', {isPlaying: player.playing});
-  const {status} = useEvent(player, 'statusChange', {status: player.status});
+  const {isPlaying} = useEvent(video, 'playingChange', {isPlaying: video.playing});
+  const {status} = useEvent(video, 'statusChange', {status: video.status});
   const [isDragging, setIsDragging] = useState(false);
   const [isTrackSheetOpen, setIsTrackSheetOpen] = useState(false);
   const [isAirPlayListOpen, setIsAirPlayListOpen] = useState(false);
@@ -101,13 +102,13 @@ export function PlayerControls({
   });
 
   // Not known before the video loads
-  const durationSeconds = Number.isFinite(player.duration) ? player.duration : 0;
+  const durationSeconds = Number.isFinite(video.duration) ? video.duration : 0;
   const skip = (seconds: number) => {
     // The position would become 0, and the User would lose where they stopped
     if (durationSeconds === 0) {
       return;
     }
-    onSeek(Math.min(Math.max(positionSeconds + seconds, 0), durationSeconds));
+    player.seek(Math.min(Math.max(positionSeconds + seconds, 0), durationSeconds));
   };
   // Hidden rather than gone, as the seek bar would move
   const restStyle = {opacity: isDragging ? 0 : 1};
@@ -166,10 +167,6 @@ export function PlayerControls({
                   if (isPlaying) {
                     player.pause();
                   } else {
-                    if (hasEnded) {
-                      // A finished video doesn't start over by itself
-                      onSeek(0);
-                    }
                     player.play();
                   }
                 }}
@@ -227,7 +224,7 @@ export function PlayerControls({
               positionSeconds={positionSeconds}
               durationSeconds={durationSeconds}
               onDraggingChange={setIsDragging}
-              onSeek={onSeek}
+              onSeek={player.seek}
               onSkip={skip}
             />
             <View
@@ -272,13 +269,13 @@ export function PlayerControls({
           positionSeconds={positionSeconds}
           durationSeconds={durationSeconds}
           isHidden={isDragging || isTrackSheetOpen || isAirPlayListOpen}
-          onSeek={onSeek}
+          onSeek={player.seek}
         />
       </View>
 
       {isTrackSheetOpen && (
         <TrackSheet
-          player={player}
+          player={video}
           onClose={() => {
             setIsTrackSheetOpen(false);
           }}

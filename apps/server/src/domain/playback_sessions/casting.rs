@@ -1,16 +1,14 @@
-//! Casting: the ticket that lets a TV take the User's Playback Session over from their Player.
+//! Casting: the Screen token that lets a TV take the User's Playback Session over from their Player.
 
 use std::time::Duration;
 
-use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
 use super::{
-    PlayerReportError, ScreenId,
+    Screen, ScreenId, ScreenKind, ScreenRequestError, ScreenTicket,
     observability::{self, CastStep},
-    store::{self, NowPlaying},
 };
 use crate::{
     AppContext,
@@ -19,102 +17,62 @@ use crate::{
         library::media_files::MediaFileId,
         playback::{self, PlayingTracks},
     },
-    utils::time::deserialize_seconds,
+    utils::time::{deserialize_seconds, serialize_seconds},
 };
 
-/// What a Player shows: as its User casts, for the TV to go on from there, or each time that a Player
-/// in a browser reports to the Remote.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize, ToSchema)]
+/// What a Screen shows: each time it says so, or as its User casts, for the TV to go on from there.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct PlayerSnapshot {
-    /// The one the Player plays
+    /// The one the Screen plays
     pub media_file_id: MediaFileId,
     /// From the beginning of the Media File
-    #[serde(rename = "position_seconds", deserialize_with = "deserialize_seconds")]
+    #[serde(
+        rename = "position_seconds",
+        deserialize_with = "deserialize_seconds",
+        serialize_with = "serialize_seconds"
+    )]
     #[schema(value_type = f64, minimum = 0)]
     pub position: Duration,
+    /// A video that loads isn't paused
     pub is_paused: bool,
-    /// Null when the Player can't tell them. The TV then starts on the User's preferred ones, while the
-    /// Remote shows none as picked
-    #[schema(required = true)]
-    pub tracks: Option<PlayingTracks>,
-    /// The name of the Quality the User picked, such as `720p`, or null for Auto. The TV goes on in it.
-    /// The Remote doesn't offer it for a Player
+    pub tracks: PlayingTracks,
+    /// The name of the Quality the User picked, such as `720p`, or null for Auto
     #[schema(required = true)]
     pub quality: Option<String>,
 }
 
-/// What lets a TV take a Playback Session over from the Player that cast to it, then come back when
-/// it loses its connection. The TV gets it sealed, as a TV token.
-///
-/// It holds what the Player showed, so that a cast changes nothing until the TV is there.
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct TvTicket {
-    /// The sign-in of the device that cast, which the TV acts for
-    pub(super) session_id: SessionId,
-    pub(super) from_screen_id: ScreenId,
-    pub(super) tv_screen_id: ScreenId,
-    pub(super) tv_name: String,
-    pub issued_at: Timestamp,
-    pub(super) playing: NowPlaying,
-}
-
-/// Returns the ticket that lets a TV of this name go on with what the Player shows. The Player keeps
-/// the User's Playback Session until the TV connects, so a cast that fails changes nothing.
-///
-/// The User's Preferred Audio Track replaces one that the TV isn't offered, and the Text Track Choice
-/// in the same language a Text Track shown before the User changed Prefer SDH. Other subtitles or a
-/// Quality it isn't offered are left out.
+/// Lets a TV of this name go on with what the Player shows, and returns what its Screen token seals.
+/// The Player keeps the User's Playback Session until the TV connects, within 30 seconds, so a cast
+/// that fails changes nothing.
 #[tracing::instrument(skip_all, fields(media_file.id = %shown.media_file_id))]
 pub async fn prepare_cast(
     context: &AppContext,
     user: &CurrentUser,
     session_id: SessionId,
-    screen_id: ScreenId,
+    player_id: ScreenId,
     tv_name: String,
     shown: PlayerSnapshot,
-) -> Result<TvTicket, PlayerReportError> {
-    let db = &context.db;
-    let PlayerSnapshot {
-        media_file_id,
-        position,
-        is_paused,
-        tracks,
-        quality,
-    } = shown;
-
-    if !store::is_on_player(db, user.id, screen_id).await? {
-        return Err(PlayerReportError::PlayingElsewhere);
+) -> Result<ScreenTicket, ScreenRequestError> {
+    if !playback::can_play(&context.db, shown.media_file_id).await? {
+        return Err(ScreenRequestError::NotFound);
     }
-    let choices = playback::get_stream_choices(db, media_file_id, &user.preferences)
-        .await?
-        .ok_or(PlayerReportError::NotFound)?;
 
-    let tracks = match tracks {
-        Some(shown) => PlayingTracks {
-            audio_track_id: shown
-                .audio_track_id
-                .filter(|&track_id| choices.has_audio_track(track_id))
-                .or(choices.preferred_tracks.audio_track_id),
-            text_track_id: shown
-                .text_track_id
-                .and_then(|track_id| choices.text_track_choice(track_id)),
-        },
-        None => choices.preferred_tracks,
+    let tv = Screen {
+        id: ScreenId(Uuid::new_v4()),
+        kind: ScreenKind::Tv,
+        name: tv_name,
     };
+    if !context
+        .screens
+        .wait_for_cast(user.id, player_id, tv.id, shown)
+    {
+        return Err(ScreenRequestError::PlayingElsewhere);
+    }
 
     observability::cast_stepped(CastStep::Started);
-    Ok(TvTicket {
+    Ok(ScreenTicket {
         session_id,
-        from_screen_id: screen_id,
-        tv_screen_id: ScreenId(Uuid::new_v4()),
-        tv_name,
-        issued_at: Timestamp::now(),
-        playing: NowPlaying {
-            media_file_id,
-            tracks,
-            quality: quality.filter(|name| choices.has_quality(name)),
-            position,
-            is_paused,
-        },
+        screen: tv,
+        is_chromecast: true,
     })
 }

@@ -13,7 +13,7 @@ import {
   reportedPlaybackOnScreen,
 } from '@watchclub/core/problem-reports/problem-reports';
 import {cn} from 'cn';
-import {CastIcon, ChevronDownIcon, CircleStopIcon, FlagIcon, MonitorPlayIcon} from 'lucide-react';
+import {ChevronDownIcon, CircleStopIcon, FlagIcon, MonitorPlayIcon} from 'lucide-react';
 import {type ReactNode, useId, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {toast} from 'sonner';
@@ -36,8 +36,7 @@ import {
 import {toggleVariants} from '@/components/ui/toggle';
 
 /**
- * The Remote, which controls what the User's TV, or their Player in a browser, plays: the main
- * controls, then Up next and the settings, the audio, the subtitles and the Quality. They're side by
+ * The Remote, which controls what the User's connected Screen plays: the main controls, then Up next and the settings, the audio, the subtitles and the Quality. They're side by
  * side where the page is wide, and behind a switch elsewhere. Empty without a Screen to control.
  */
 export function RemoteControl({
@@ -46,10 +45,10 @@ export function RemoteControl({
   onWatchHere,
 }: {
   onClose: () => void;
-  /** Leaves the Remote once the User stopped casting */
+  /** Leaves the Remote once the User stopped the Screen */
   onStopped: () => void;
-  /** Plays the Media File in this browser, from this second */
-  onWatchHere: (mediaFileId: string, positionSeconds: number) => void;
+  /** Goes on with the Media File in this browser */
+  onWatchHere: (mediaFileId: string) => void;
 }) {
   const {t} = useTranslation('core');
   const remote = useRemote(showError);
@@ -79,7 +78,7 @@ export function RemoteControl({
               </span>
             )}
             <span className="max-w-full truncate text-sm font-semibold">
-              {remote?.screenName ?? t($ => $.core.remote.title)}
+              {remote?.screen.name ?? t($ => $.core.remote.title)}
             </span>
           </h1>
         </div>
@@ -125,7 +124,7 @@ function NothingPlaying() {
       <Empty>
         <EmptyHeader>
           <EmptyMedia variant="icon">
-            <CastIcon />
+            <MonitorPlayIcon />
           </EmptyMedia>
           <EmptyTitle>{t($ => $.core.remote.nothingPlaying)}</EmptyTitle>
           <EmptyDescription>{t($ => $.core.remote.nothingPlayingDescription)}</EmptyDescription>
@@ -141,8 +140,8 @@ function NothingPlaying() {
 }
 
 /**
- * The picture and titles of what the Screen plays, its main controls, Stop casting on a TV or Watch
- * here for a Player, and Report a problem, which doesn't pause the Screen.
+ * The picture and titles of what the Screen plays, its main controls, Watch here, Stop, and Report a
+ * problem, which doesn't pause the Screen.
  */
 function NowPlaying({
   remote,
@@ -152,11 +151,11 @@ function NowPlaying({
 }: {
   remote: Remote;
   onStopped: () => void;
-  onWatchHere: (mediaFileId: string, positionSeconds: number) => void;
+  onWatchHere: (mediaFileId: string) => void;
   onReportProblem: () => void;
 }) {
   const {t} = useTranslation('core');
-  const {screenName, titles, stopCasting} = remote;
+  const {screen, titles, stop} = remote;
   const [draggedTo, setDraggedTo] = useState<number | null>(null);
 
   return (
@@ -185,37 +184,34 @@ function NowPlaying({
         <TransportButtons remote={remote} size="large" />
       </div>
       <div className="flex flex-wrap justify-center gap-related">
-        {remote.isOnTv ? (
-          <Button
-            variant="secondary"
-            size="sm"
-            aria-label={t($ => $.core.remote.stopCastingTo, {tv: screenName})}
-            onClick={() => {
-              void stopCasting().then(message => {
-                if (message !== null) {
-                  toast.success(message);
-                  onStopped();
-                }
-              });
-            }}
-            className="pointer-coarse:min-h-touch-target"
-          >
-            <CircleStopIcon />
-            {t($ => $.core.remote.stopCasting)}
-          </Button>
-        ) : (
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => {
-              onWatchHere(remote.mediaFileId, remote.currentPosition());
-            }}
-            className="pointer-coarse:min-h-touch-target"
-          >
-            <MonitorPlayIcon />
-            {t($ => $.core.remote.watchHere)}
-          </Button>
-        )}
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={() => {
+            onWatchHere(remote.mediaFileId);
+          }}
+          className="pointer-coarse:min-h-touch-target"
+        >
+          <MonitorPlayIcon />
+          {t($ => $.core.remote.watchHere)}
+        </Button>
+        <Button
+          variant="secondary"
+          size="sm"
+          aria-label={t($ => $.core.remote.stopOn, {screen: screen.name})}
+          onClick={() => {
+            void stop().then(message => {
+              if (message !== null) {
+                toast.success(message);
+                onStopped();
+              }
+            });
+          }}
+          className="pointer-coarse:min-h-touch-target"
+        >
+          <CircleStopIcon />
+          {t($ => $.core.remote.stop)}
+        </Button>
         <Button
           variant="secondary"
           size="sm"

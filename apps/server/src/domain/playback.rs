@@ -1,11 +1,9 @@
 //! Playback: Users play Media in the Player, which streams their Media Files in HLS.
 //!
-//! `list_versions` says which Media Files Play can start a Media with. A Player and a TV then play one
-//! Media File at a time: `get_playback` gives the Player where to start it, from the position that
-//! `record_position` saves as it plays, and the ones before and after it, as `versions` has the
-//! rules. `get_media_file_to_play` and `list_next_media_files` describe what a TV plays, and
-//! `get_next_media_file_id` says what it moves to. `stream_choices` gives the tracks and Qualities to
-//! pick from, and the tracks that a file starts with.
+//! `list_versions` says which Media Files Play can start a Media with. A Screen then plays one Media
+//! File at a time: `get_playback` gives where to start it, from the position that `record_position`
+//! saves as it plays, on which tracks, and the ones before and after it, as `versions` has the rules.
+//! `get_media_file_to_play` and `list_next_media_files` describe what a Screen plays to the Remote.
 //! `titles_by_media_file` names Media Files that don't play, such as those of Problem Reports.
 //!
 //! A player reads the file's streams: `get_master_playlist` gives the User the Qualities, Audio
@@ -46,12 +44,10 @@ pub use self::{
     markers::{Marker, MarkerKind, MarkerSearch},
     media_file_to_play::{
         MediaFileTitles, MediaFileToOpen, MediaFileToPlay, NeighboringFile, Playback,
-        PlaybackContent, PlaybackMedia, PlaybackPart, StartFrom, get_media_file_to_play,
-        get_next_media_file_id, get_playback, list_next_media_files, titles_by_media_file,
+        PlaybackContent, PlaybackMedia, PlaybackPart, StartFrom, can_play, get_media_file_to_play,
+        get_playback, list_next_media_files, titles_by_media_file,
     },
-    stream_choices::{
-        LastPlaying, QualityChoice, StreamChoices, TrackChoice, choose_tracks, get_stream_choices,
-    },
+    stream_choices::{LastPlaying, QualityChoice, TrackChoice},
     streams::Streams,
     thumbnails::{ThumbnailLayout, Thumbnails},
     tracks::PlayingTracks,

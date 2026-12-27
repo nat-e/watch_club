@@ -51,34 +51,24 @@ export async function watchMovieAsNewUser(movieTmdbId: string, username: string)
   await markMovie(movieTmdbId, /* isWatched= */ true, await createUser(username));
 }
 
-/** An Episode that another User is playing. */
-interface PlayingEpisode {
-  /** Plays it to its end */
-  finish: () => Promise<void>;
-}
-
 /**
- * Creates a User with this username, who starts playing an Episode of season 1 of the TV Show with
- * this TMDB ID.
+ * Plays an Episode of season 1 of the TV Show with this TMDB ID to its end, as the User whose session's
+ * token it is.
  */
-export async function playEpisodeAsNewUser(
+export async function finishEpisodeAs(
+  token: string,
   tvShowTmdbId: string,
   episodeNumber: number,
-  username: string,
-): Promise<PlayingEpisode> {
-  const token = await createUser(username);
+): Promise<void> {
   const {episodeId} = await findEpisode(tvShowTmdbId, episodeNumber, token);
   const version = await suggestedVersion(episodeId, token);
+  // A second into it first, as it only counts as finished by playing
   await stopAt(version, /* seconds= */ 1, token);
-  return {
-    finish: async () => {
-      await stopAt(version, /* seconds= */ 86_400, token);
-    },
-  };
+  await stopAt(version, /* seconds= */ 86_400, token);
 }
 
 /** Creates a User with this username, and returns their session's token. */
-async function createUser(username: string): Promise<string> {
+export async function createUser(username: string): Promise<string> {
   const adminToken = await signIn(ADMIN);
   // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
   const invitation = await call('POST', '/api/invitations', {max_uses: 1}, adminToken);
@@ -168,65 +158,29 @@ export async function suggestedFile(tvShowTmdbId: string, episodeNumber: number)
   return (await suggestedVersion(episodeId, token)).fileName;
 }
 
-/**
- * Plays an Episode of season 1 of the TV Show with this TMDB ID as the Instance Administrator, on
- * another of their devices.
- */
-export async function playElsewhere(tvShowTmdbId: string, episodeNumber: number): Promise<void> {
-  const token = await signIn(ADMIN);
-  const {episodeId} = await findEpisode(tvShowTmdbId, episodeNumber, token);
-  await playInNewPlayer(await suggestedVersion(episodeId, token), token);
+/** What a Screen runs on, as the API names it. */
+export type ScreenKind = 'browser' | 'phone' | 'tv';
+
+/** What a Screen plays, once its User pressed Play on it. */
+export interface PlayedOnScreen {
+  mediaFileId: string;
+  /** Signs what the Screen asks */
+  screenToken: string;
 }
 
 /**
- * Plays an Episode of season 1 of the TV Show with this TMDB ID as the Instance Administrator, on
- * another of their devices, then casts it. Returns the token that lets the TV take over.
+ * Plays an Episode of season 1 of the TV Show with this TMDB ID on a new Screen of the User whose
+ * session's token it is, which takes over from the one that plays.
  */
-export async function prepareCast(
-  tvName: string,
+export async function playOnNewScreen(
   tvShowTmdbId: string,
   episodeNumber: number,
-): Promise<string> {
-  const token = await signIn(ADMIN);
+  screen: {kind: ScreenKind; name: string},
+  token: string,
+): Promise<PlayedOnScreen> {
   const {episodeId} = await findEpisode(tvShowTmdbId, episodeNumber, token);
   const version = await suggestedVersion(episodeId, token);
-  const screenId = await playInNewPlayer(version, token);
-
-  // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
-  const shown = {
-    screen_id: screenId,
-    tv_name: tvName,
-    media_file_id: version.mediaFileId,
-    position_seconds: 0,
-    is_paused: false,
-    tracks: null,
-    quality: null,
-  };
-  // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
-  return tokenOf(await call('POST', '/api/me/playback-session/cast', shown, token));
-}
-
-/** A Player of the Instance Administrator that just opened, on another of their devices. */
-export interface OpenPlayer {
-  screenId: string;
-  mediaFileId: string;
-  /** The token of the session it's signed in with */
-  token: string;
-}
-
-/**
- * Plays an Episode of season 1 of the TV Show with this TMDB ID in a new Player of the Instance
- * Administrator, on another of their devices.
- */
-export async function openPlayer(tvShowTmdbId: string, episodeNumber: number): Promise<OpenPlayer> {
-  const token = await signIn(ADMIN);
-  const {episodeId} = await findEpisode(tvShowTmdbId, episodeNumber, token);
-  const version = await suggestedVersion(episodeId, token);
-  return {
-    screenId: await playInNewPlayer(version, token),
-    mediaFileId: version.mediaFileId,
-    token,
-  };
+  return playVersion(version, screen, token);
 }
 
 /** Creates a Playlist of the Instance Administrator, with this name. */
@@ -270,26 +224,42 @@ interface Version {
   fileName: string;
 }
 
-/** Plays a Version up to this second, or to its end, as a Player that just opened. */
+/** Plays a Version up to this second, or to its end, on a new Screen that then leaves. */
 async function stopAt(version: Version, seconds: number, token: string): Promise<void> {
-  const screenId = await playInNewPlayer(version, token);
-  const position = {
-    // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
-    screen_id: screenId,
-    media_file_id: version.mediaFileId,
-    position_seconds: seconds,
-    // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
-  };
-  await call('PUT', '/api/me/playback-session/position', position, token);
+  const screen = {kind: 'browser', name: 'Firefox on Linux'} as const;
+  const {screenToken} = await playVersion(version, screen, token);
+  await savePosition(version.mediaFileId, seconds, screenToken);
 }
 
-/** Plays a Media File as a Player that just opened, and returns the Player's ID. */
-async function playInNewPlayer({mediaFileId}: Version, token: string): Promise<string> {
-  const screenId = randomUUID();
+/** Saves that the User is at this second of the Media File, as the Screen that plays it. */
+export async function savePosition(
+  mediaFileId: string,
+  seconds: number,
+  screenToken: string,
+): Promise<void> {
   // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
-  const toPlay = {screen_id: screenId, media_file_id: mediaFileId, start_from: 'last_position'};
-  await call('PUT', '/api/me/playback-session', toPlay, token);
-  return screenId;
+  const position = {media_file_id: mediaFileId, position_seconds: seconds};
+  await call('PUT', '/api/screen/position', position, screenToken);
+}
+
+/** Plays a Version on a new Screen, in place of the one that plays. */
+async function playVersion(
+  {mediaFileId}: Version,
+  screen: {kind: ScreenKind; name: string},
+  token: string,
+): Promise<PlayedOnScreen> {
+  const toPlay = {
+    screen: {id: randomUUID(), ...screen},
+    // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
+    media_file_id: mediaFileId,
+    take_over: true,
+    // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
+  };
+  const played = await call('PUT', '/api/me/playback-session', toPlay, token);
+  if (!hasProperty(played, 'screen_token') || typeof played.screen_token !== 'string') {
+    throw new Error('the API answered without a Screen token');
+  }
+  return {mediaFileId, screenToken: played.screen_token};
 }
 
 /** Returns the Version of the Media that Play suggests. */
@@ -348,7 +318,7 @@ async function findEpisode(
 }
 
 /** Signs a User in, and returns their session's token. */
-async function signIn(credentials: {username: string; password: string}): Promise<string> {
+export async function signIn(credentials: {username: string; password: string}): Promise<string> {
   return tokenOf(await call('POST', '/api/auth/login/token', credentials));
 }
 

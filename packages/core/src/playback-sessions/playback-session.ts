@@ -1,6 +1,6 @@
 /**
  * The Playback Session: what the User is watching now, on one Screen at a time. Each Player plays
- * through it, and stops once the User plays in another one, or on a TV.
+ * through it: it's a Screen, until the User plays on another one.
  */
 import {
   mutationOptions,
@@ -8,70 +8,50 @@ import {
   queryOptions,
   useMutation,
   useQuery,
+  useQueryClient,
 } from '@tanstack/react-query';
 import {
   getPlaybackSessionOptions,
+  hasCode,
   type LastPlaying,
+  openMediaFile,
   type Playback,
-  type PlaybackSession,
-  playMutation,
-  type ScreenPlayback,
+  type PlayOutcome,
+  play,
+  type Screen,
+  type StartFrom,
 } from '@watchclub/api';
-import {useEffect, useEffectEvent, useRef, useState} from 'react';
+import {useCallback, useEffect, useEffectEvent, useRef, useState} from 'react';
+import {connectScreen, lastPlaying, type OpenCommand, type ScreenLink} from './screen';
 
 /**
- * The query of the User's Playback Session, or null when they have none. The changes stream says
- * when it's old.
+ * The query of the User's connected Screen and what it plays, or null without one. The changes stream
+ * says when it's old.
  */
 export const playbackSessionQuery = queryOptions({
   ...getPlaybackSessionOptions(),
   staleTime: Number.POSITIVE_INFINITY,
 });
 
-/**
- * The query of what the Screen that the Remote controls plays, a TV or a Player in a browser, or null
- * without one.
- */
-export const remotePlaybackQuery = queryOptions({
-  ...playbackSessionQuery,
-  select: remotePlayback,
-});
-
-/** Returns what the Screen that the Remote controls plays, or null without one. */
-export function remotePlayback(session: PlaybackSession | null): ScreenPlayback | null {
-  return session?.tv ?? session?.player ?? null;
-}
-
-/** Returns whether the Remote has a Screen to control. */
-export function useHasRemote(): boolean {
-  const {data: hasRemote} = useQuery({
+/** Returns the User's connected Screen, where Play plays and which the Remote controls, or null without one. */
+export function useActiveScreen(): Screen | null {
+  const {data: screen} = useQuery({
     ...playbackSessionQuery,
-    select: session => remotePlayback(session) !== null,
+    select: session => session?.screen ?? null,
   });
-  return hasRemote ?? false;
-}
-
-/** Returns whether the User is on a TV, where Play then plays. */
-export function useIsOnTv(): boolean {
-  const {data: isOnTv} = useQuery({
-    ...playbackSessionQuery,
-    select: session => session !== null && session.tv !== null,
-  });
-  return isOnTv ?? false;
+  return screen ?? null;
 }
 
 /**
- * Forgets what a Player of this app shows as it closes, so that the page under it doesn't offer to
- * control it. The changes stream then says that it's gone.
+ * Forgets this Screen as its Player closes, so that the page under it doesn't offer to control it. The
+ * changes stream then says that it's gone.
  */
-export function forgetClosedPlayer(queryClient: QueryClient, screenId: string): void {
+function forgetClosedScreen(queryClient: QueryClient, screenId: string): void {
   const {queryKey} = playbackSessionQuery;
-  const session = queryClient.getQueryData(queryKey);
-  if (session?.screen_id === screenId && session.player !== null) {
+  if (queryClient.getQueryData(queryKey)?.screen.id === screenId) {
     // An answer on its way may still have it
     void queryClient.cancelQueries({queryKey});
-    const withoutPlayer: PlaybackSession = {...session, player: null};
-    queryClient.setQueryData(queryKey, withoutPlayer);
+    queryClient.setQueryData(queryKey, null);
   }
 }
 
@@ -80,114 +60,296 @@ export async function reloadPlaybackSession(queryClient: QueryClient): Promise<v
   await queryClient.invalidateQueries({queryKey: playbackSessionQuery.queryKey});
 }
 
-/**
- * The mutation that plays a Media File in a Player, which takes the Playback Session from the User's
- * other Player.
- */
-export const playMediaFileMutation = mutationOptions({
-  ...playMutation(),
-  // Fails at once when the device is offline, rather than play once it's back
-  networkMode: 'always',
-  // TanStack Query runs it before the mutation succeeds, so the Player never finds an answer from
-  // before it played, whether it's in the cache or on its way, and the Remote opens on the TV
-  onSuccess: async ({screen_id: playingScreenId}, {body}, _onMutateResult, {client}) => {
-    const {queryKey} = playbackSessionQuery;
-    await client.cancelQueries({queryKey});
-    if (playingScreenId !== body.screen_id) {
-      await reloadPlaybackSession(client);
-      return;
+/** A Media File that this Screen is about to play. */
+type MediaFileToPlay = {
+  mediaFileId: string;
+  /** The second to start at, or null for the one that the API says */
+  startAt: number | null;
+} & (
+  | {
+      /** The User pressed Play, or Watch here when it takes over from the Screen that plays */
+      kind: 'pressedPlay';
+      screen: Screen;
+      takesOver: boolean;
+    }
+  | {
+      /** The Screen moves on by itself, or as a command told it to */
+      kind: 'moves';
+      screenToken: string;
+      startFrom: StartFrom;
+      /** What the Screen played before, or null when it didn't load */
+      lastPlaying: LastPlaying | null;
+    }
+);
+
+/** The mutation that plays a Media File on this Screen, or on the one that's already connected. */
+const playMediaFileMutation = mutationOptions({
+  mutationFn: async (toPlay: MediaFileToPlay): Promise<PlayOutcome> => {
+    // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
+    if (toPlay.kind === 'moves') {
+      const {mediaFileId, screenToken, startFrom} = toPlay;
+      const {data: playback} = await openMediaFile({
+        auth: screenToken,
+        body: {
+          media_file_id: mediaFileId,
+          start_from: startFrom,
+          last_playing: toPlay.lastPlaying,
+        },
+        throwOnError: true,
+      });
+      return {kind: 'here', playback, screen_token: screenToken};
     }
 
-    // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
-    const inThisPlayer: PlaybackSession = {screen_id: playingScreenId, tv: null, player: null};
-    client.setQueryData(queryKey, inThisPlayer);
-    // The User may have played elsewhere since, and the changes stream already said so
-    void reloadPlaybackSession(client);
+    const {mediaFileId, screen, takesOver} = toPlay;
+    const {data: outcome} = await play({
+      body: {screen, media_file_id: mediaFileId, take_over: takesOver},
+      throwOnError: true,
+    });
+    return outcome;
+    // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
+  },
+  // Fails at once when the device is offline, rather than play once it's back
+  networkMode: 'always',
+  onSuccess: async ({kind}, _toPlay, _onMutateResult, {client}) => {
+    if (kind === 'on_active_screen') {
+      // First, so that the Remote opens on that Screen
+      await reloadPlaybackSession(client);
+    }
   },
 });
 
+/** The Playback Session of a Player that has it, whose Screen is this one. */
+export interface PlayingScreen {
+  id: string;
+  /** Signs what the Screen asks: see `createPositionReporter` */
+  token: string;
+  link: ScreenLink;
+  /** Stops the Player for good, as another Screen has the session: call it when the API says so */
+  loseSession: () => void;
+  /**
+   * Says whether a TV is taking over from the Player, which then opens the Remote as it loses the session
+   */
+  setIsCasting: (isCasting: boolean) => void;
+}
+
 /** The state of a Media File that a Player plays. */
-export type PlayedMediaFile = {
-  /** The Player's own ID, which it reports the position with */
-  screenId: string;
-} & (
+export type PlayedMediaFile =
   | {status: 'loading'}
   | {status: 'failed'; error: unknown}
-  | {status: 'playing'; playback: Playback}
-  /** The User is on a TV, which plays the Media File, or that this Player cast to */
-  | {status: 'onTv'}
-  /** The User played in another Player since, so this one stops */
-  | {status: 'playingElsewhere'}
-);
+  | {
+      status: 'playing';
+      playback: Playback;
+      /** The second it starts at */
+      startAt: number;
+      screen: PlayingScreen;
+    }
+  /** Another Screen plays it, which the Remote controls: the one that was already connected, or the TV this
+   * Player cast to */
+  | {status: 'onActiveScreen'}
+  /** The User played on another Screen since, so this one stops */
+  | {status: 'playingElsewhere'};
+
+/** How the User opened a Player, and where the app moves it. */
+export interface PlayerOpening {
+  /** The Screen that this app is */
+  screen: Screen;
+  /** Whether to play here even when another Screen is connected, which then stops */
+  takesOver: boolean;
+  /** The second to start the first Media File at, rather than where the User stopped */
+  startAt?: number;
+  /** Opens another Media File in the Player */
+  openMediaFile: (mediaFileId: string) => void;
+  /** Leaves the Player, as the User stopped it from the Remote */
+  close: () => void;
+}
+
+/** A move of the Player to another Media File. */
+type Move = Omit<Extract<MediaFileToPlay, {kind: 'moves'}>, 'kind'>;
 
 /**
- * Plays the Media File in this Player, or on the TV the User is on, and returns what became of it.
- * The Player stays the same Screen for as long as the calling component is mounted, whichever Media
- * File it moves to. The first one starts where the User stopped in it, and those it moves to at their
- * beginning.
+ * Plays the Media File on this Screen, or on the one that's already connected, and returns what became
+ * of it. `mediaFileId` then changes as the Player moves to another one, which `move` opens.
  *
- * Playing takes the Playback Session from the User's other Player. It's then a mutation, sent once
- * for each Media File, and never again by itself: a Player that lost the session would take it back when
- * the device wakes up.
- *
- * `readLastPlaying` returns what the Player played before it moved, whose languages the Media File goes
- * on in, or null when it didn't move.
+ * Playing is a mutation, sent once for each Media File, and never again by itself. A Screen that lost the
+ * session can't get it back: only the User's Play can.
  */
 export function usePlayMediaFile(
   mediaFileId: string,
-  readLastPlaying?: () => LastPlaying | null,
-): PlayedMediaFile {
-  const [screenId] = useState(createScreenId);
+  opening: PlayerOpening,
+): {
+  played: PlayedMediaFile;
+  /** Moves the Player to the beginning of another Media File, which goes on in the languages of this one */
+  move: (mediaFileId: string) => void;
+} {
+  const queryClient = useQueryClient();
+  const {id: screenId} = opening.screen;
   const {mutate, ...play} = useMutation(playMediaFileMutation);
+  const [screenToken, setScreenToken] = useState<string | null>(null);
+  const [link, setLink] = useState<ScreenLink | null>(null);
+  const [lostStatus, setLostStatus] = useState<'onActiveScreen' | 'playingElsewhere' | null>(null);
+  const isCasting = useRef(false);
 
-  // The effect can run twice for the first Media File, as with StrictMode, which isn't a move. Once the
-  // Player moved, going back to that one is a move too
-  const startState = useRef({initialMediaFileId: mediaFileId, hasMoved: false});
-
-  // Out of the effect's dependencies: a new function mustn't play the Media File again
-  const readLastPlayingNow = useEffectEvent(() => readLastPlaying?.() ?? null);
-
-  useEffect(() => {
-    if (mediaFileId !== startState.current.initialMediaFileId) {
-      startState.current.hasMoved = true;
-    }
-    mutate({
-      body: {
-        // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
-        screen_id: screenId,
-        media_file_id: mediaFileId,
-        start_from: startState.current.hasMoved ? 'beginning' : 'last_position',
-        last_playing: readLastPlayingNow(),
-        // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
-      },
-    });
-  }, [mutate, screenId, mediaFileId]);
+  /** The next move, until the app opened its Media File */
+  const nextMove = useRef<Move | null>(null);
 
   // Until the effect runs, the mutation still has the answer about the last Media File
-  const isAboutThisFile = play.variables?.body.media_file_id === mediaFileId;
-  const hasPlayed = isAboutThisFile && play.isSuccess;
-  const {data: session} = useQuery(playbackSessionQuery);
+  const isAboutThisFile = play.variables?.mediaFileId === mediaFileId;
+  const outcome = isAboutThisFile ? play.data : undefined;
 
-  if (isAboutThisFile && play.isError) {
-    return {screenId, status: 'failed', error: play.error};
-  }
-  if (!hasPlayed) {
-    return {screenId, status: 'loading'};
-  }
-  if (play.data.screen_id !== screenId || session?.tv) {
-    return {screenId, status: 'onTv'};
-  }
-  if (session?.screen_id !== screenId) {
-    return {screenId, status: 'playingElsewhere'};
-  }
-  return {screenId, status: 'playing', playback: play.data.playback};
+  const loseSession = useCallback(() => {
+    void reloadPlaybackSession(queryClient);
+    setLostStatus(last => last ?? (isCasting.current ? 'onActiveScreen' : 'playingElsewhere'));
+  }, [queryClient]);
+  const setIsCasting = useCallback((isCastingNow: boolean) => {
+    isCasting.current = isCastingNow;
+  }, []);
+
+  const moveTo = (next: Pick<Move, 'mediaFileId' | 'startFrom' | 'startAt'>) => {
+    // It has one since the first Media File plays, and nothing moves it before
+    if (screenToken !== null) {
+      nextMove.current = {...next, screenToken, lastPlaying: readLastPlaying()};
+      opening.openMediaFile(next.mediaFileId);
+    }
+  };
+
+  /** Returns what the Player plays, for the next Media File to go on in its languages. */
+  const readLastPlaying = (): LastPlaying | null => {
+    const shown = link?.shown() ?? null;
+    if (shown !== null) {
+      return lastPlaying(shown);
+    }
+    // Without the video, as when the User moves on before it loads, it's on the tracks it starts on
+    return outcome?.kind === 'here'
+      ? // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+        {media_file_id: mediaFileId, tracks: outcome.playback.starting_tracks}
+      : null;
+  };
+
+  // Out of the effect's dependencies: only another Media File plays, and a new function doesn't play the
+  // same one again
+  const playNow = useEffectEvent(() => {
+    const move = nextMove.current;
+    nextMove.current = null;
+    if (move?.mediaFileId !== mediaFileId) {
+      const {screen, takesOver, startAt = null} = opening;
+      mutate(
+        {kind: 'pressedPlay', mediaFileId, startAt, screen, takesOver},
+        {
+          onSuccess: answer => {
+            if (answer.kind === 'here') {
+              setScreenToken(answer.screen_token);
+            }
+          },
+        },
+      );
+      return;
+    }
+
+    mutate(
+      {kind: 'moves', ...move},
+      {
+        onError: error => {
+          if (hasCode(error, 'playing_elsewhere')) {
+            loseSession();
+          }
+        },
+      },
+    );
+  });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once for each Media File
+  useEffect(() => {
+    // Not twice when StrictMode runs effects twice at once: the second Play would find that this Screen
+    // already took over, and start where the User last stopped
+    let isCurrent = true;
+    queueMicrotask(() => {
+      if (isCurrent) {
+        playNow();
+      }
+    });
+    return () => {
+      isCurrent = false;
+    };
+  }, [mediaFileId]);
+
+  const openCommanded = useEffectEvent((command: OpenCommand) => {
+    // It already plays it, as when the User presses twice
+    if (command.media_file_id === mediaFileId) {
+      return;
+    }
+    const {position_seconds: position} = command;
+    moveTo({
+      mediaFileId: command.media_file_id,
+      startFrom: position === null ? 'last_position' : 'beginning',
+      startAt: position,
+    });
+  });
+  const closeStopped = useEffectEvent(() => {
+    opening.close();
+  });
+  useEffect(() => {
+    if (screenToken === null) {
+      return;
+    }
+    const openedLink = connectScreen({
+      token: screenToken,
+      onOpen: command => {
+        openCommanded(command);
+      },
+      onStop: () => {
+        closeStopped();
+      },
+      onReleased: loseSession,
+    });
+    setLink(openedLink);
+    return () => {
+      openedLink.close();
+      forgetClosedScreen(queryClient, screenId);
+    };
+  }, [screenToken, loseSession, queryClient, screenId]);
+
+  // A request can say it first, when the socket is blocked
+  const hasLostSession = lostStatus !== null;
+  useEffect(() => {
+    if (hasLostSession) {
+      link?.close();
+    }
+  }, [hasLostSession, link]);
+
+  const readPlayed = (): PlayedMediaFile => {
+    if (lostStatus !== null) {
+      return {status: lostStatus};
+    }
+    if (isAboutThisFile && play.isError) {
+      return {status: 'failed', error: play.error};
+    }
+    if (outcome?.kind === 'on_active_screen') {
+      return {status: 'onActiveScreen'};
+    }
+    if (outcome === undefined || screenToken === null || link === null) {
+      return {status: 'loading'};
+    }
+    const {playback} = outcome;
+    return {
+      status: 'playing',
+      playback,
+      startAt: play.variables?.startAt ?? playback.start_seconds,
+      screen: {id: screenId, token: screenToken, link, loseSession, setIsCasting},
+    };
+  };
+
+  return {
+    played: readPlayed(),
+    move: nextMediaFileId => {
+      moveTo({mediaFileId: nextMediaFileId, startFrom: 'beginning', startAt: null});
+    },
+  };
 }
 
 /**
- * Returns a new Screen's ID, a random UUID. It only tells a User's own Players apart, so it doesn't
- * need `crypto.randomUUID`, which browsers leave out without HTTPS, and React Native altogether.
+ * Returns a new Screen's ID, a random UUID. It only tells a User's own Screens apart, so it doesn't need
+ * `crypto.randomUUID`, which browsers leave out without HTTPS, and React Native altogether.
  */
-function createScreenId(): string {
+export function createScreenId(): string {
   return 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replaceAll('x', () =>
     Math.floor(Math.random() * 16).toString(16),
   );

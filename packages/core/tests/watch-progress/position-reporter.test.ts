@@ -1,4 +1,4 @@
-import {client, type PlayerPosition} from '@watchclub/api';
+import {client, type Marker, type ScreenPosition} from '@watchclub/api';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {
   createPositionReporter,
@@ -13,7 +13,7 @@ let received: number[];
 /** Answers a report. Tests replace it to fail, or to take their time */
 let answer: () => Promise<Response>;
 
-/** Hears that the User plays in another Player */
+/** Hears that the User plays on another Screen */
 const handlePlayingElsewhere = vi.fn<() => void>();
 
 beforeEach(() => {
@@ -21,7 +21,7 @@ beforeEach(() => {
   handlePlayingElsewhere.mockClear();
   answer = async () => new Response(null, {status: 204});
   vi.stubGlobal('fetch', async (request: Request) => {
-    const body: PlayerPosition = await request.json();
+    const body: ScreenPosition = await request.json();
     received.push(body.position_seconds);
     return await answer();
   });
@@ -33,8 +33,21 @@ afterEach(() => {
 
 /** Returns the reporter of a video that starts at this second, and its Credits at the other. */
 function reporterFrom(startAt: number, creditsStart?: number): PositionReporter {
+  const credits = (start: number): Marker => ({
+    kind: 'credits',
+    // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
+    start_seconds: start,
+    end_seconds: start + 60,
+    // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
+  });
   return createPositionReporter(
-    {screenId: 'screen', mediaFileId: 'file', startAt, creditsStart},
+    {
+      screenToken: 'screen-token',
+      mediaFileId: 'file',
+      startAt,
+      markers: creditsStart === undefined ? [] : [credits(creditsStart)],
+      keepalive: true,
+    },
     handlePlayingElsewhere,
   );
 }
@@ -150,14 +163,32 @@ describe('createPositionReporter', () => {
     expect(handlePlayingElsewhere).not.toHaveBeenCalled();
   });
 
-  it('says when the API refuses a report as the User plays elsewhere', async () => {
+  it('says when the API refuses a report as the User plays elsewhere, then stops', async () => {
     const reporter = reporterFrom(0);
 
     answer = async () =>
       Response.json({code: 'playing_elsewhere', message: 'Playing elsewhere'}, {status: 409});
     reporter.handleTimeUpdate(10);
     await reporter.savePosition();
+    reporter.handleTimeUpdate(20);
+    await reporter.savePosition();
 
+    expect(received).toEqual([10]);
+    expect(handlePlayingElsewhere).toHaveBeenCalledOnce();
+    await expect(reporter.hasSession()).resolves.toBe(false);
+  });
+
+  it('asks whether it still has the session, also of a video that did not move', async () => {
+    const reporter = reporterFrom(1800);
+    await expect(reporter.hasSession()).resolves.toBe(true);
+    expect(received).toEqual([1800]);
+
+    answer = () => Promise.reject(new TypeError('Failed to fetch'));
+    await expect(reporter.hasSession()).resolves.toBe(true);
+
+    answer = async () =>
+      Response.json({code: 'playing_elsewhere', message: 'Playing elsewhere'}, {status: 409});
+    await expect(reporter.hasSession()).resolves.toBe(false);
     expect(handlePlayingElsewhere).toHaveBeenCalledOnce();
   });
 });

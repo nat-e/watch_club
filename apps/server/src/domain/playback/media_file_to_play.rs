@@ -231,11 +231,17 @@ pub async fn get_playback(
     })
 }
 
+/// Returns whether the Media File plays: it's a video, and holds a Media.
+#[tracing::instrument(skip_all, fields(media_file.id = %media_file_id))]
+pub async fn can_play(db: &Pool, media_file_id: MediaFileId) -> anyhow::Result<bool> {
+    Ok(store::read_video(db, media_file_id).await?.is_some())
+}
+
 /// Returns the Media File as it plays, with its texts in the Locale, or None when it's gone, or holds
 /// no Media.
 ///
-/// Each app of a User on a TV reads it at every report, so it leaves out what `get_playback` reads
-/// of the Media Files around.
+/// Each app of a User reads it at every report of their Screen, so it leaves out what `get_playback`
+/// reads of the Media Files around.
 #[tracing::instrument(skip_all, fields(media_file.id = %media_file_id))]
 pub async fn get_media_file_to_play(
     db: &Pool,
@@ -247,7 +253,7 @@ pub async fn get_media_file_to_play(
     snapshot
         .commit()
         .await
-        .context("failed to end the snapshot of what a TV plays")?;
+        .context("failed to end the snapshot of what a Screen shows")?;
     Ok(media_file)
 }
 
@@ -333,21 +339,6 @@ pub async fn list_next_media_files(
 
 /// Returns the Media File that plays once this one ended, or None after the last, or before a TV
 /// Show Episode missing from the Library. It's the one that `get_playback` names as the next.
-#[tracing::instrument(skip_all, fields(media_file.id = %media_file_id))]
-pub async fn get_next_media_file_id(
-    db: &Pool,
-    media_file_id: MediaFileId,
-) -> anyhow::Result<Option<MediaFileId>> {
-    let mut snapshot = db::begin_snapshot(db).await?;
-    let next_id = read_next_media_file_id(&mut snapshot, media_file_id).await?;
-    snapshot
-        .commit()
-        .await
-        .context("failed to end the snapshot of what plays next")?;
-    Ok(next_id)
-}
-
-/// Does what `get_next_media_file_id` does, in the caller's snapshot.
 async fn read_next_media_file_id(
     snapshot: &mut Transaction,
     media_file_id: MediaFileId,

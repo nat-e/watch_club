@@ -1,6 +1,5 @@
-import {client, type PlaybackSession, type PlayerCast} from '@watchclub/api';
+import {client, type PlayerCast, type ShownPlayback} from '@watchclub/api';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import type {ReadyStream} from '../../src/playback/player';
 import {
   type Caster,
   type CastingPlayer,
@@ -11,27 +10,11 @@ import {
 
 client.setConfig({baseUrl: 'https://watchclub.example.com'});
 
-const STREAM: ReadyStream = {
-  url: 'https://watchclub.example.com/api/media-files/file/stream/main.m3u8?token=t',
-  mediaFileId: 'file',
-  startAt: 0,
-  markers: [],
-  audioTracks: [],
-  textTracks: [],
-  tracksReader: {current: null},
-  contentId: 'content',
-  screenId: 'this-player',
-};
-
 /** The casts the API received */
 let received: PlayerCast[];
 
 /** Answers a cast. Tests replace it to fail, or to take their time */
 let answer: () => Promise<Response>;
-
-/** The User's Playback Session, as the API answers it, or null once it ended */
-let session: PlaybackSession | null;
-let sessionReadCount: number;
 
 const tv = {
   tvName: 'Living Room',
@@ -40,9 +23,35 @@ const tv = {
 };
 const connect = vi.fn<CastSender['connect']>();
 const player = {
-  snapshot: vi.fn<CastingPlayer['snapshot']>(),
-  pause: vi.fn<CastingPlayer['pause']>(),
-  play: vi.fn<CastingPlayer['play']>(),
+  shown: vi.fn<CastingPlayer['player']['shown']>(),
+  pause: vi.fn<CastingPlayer['player']['pause']>(),
+  play: vi.fn<CastingPlayer['player']['play']>(),
+};
+/** Asks the API whether the Player still has the Playback Session */
+const hasSession = vi.fn<CastingPlayer['playback']['hasSession']>();
+const setIsCasting = vi.fn<CastingPlayer['stream']['screen']['setIsCasting']>();
+const CASTING: CastingPlayer = {
+  stream: {
+    mediaFileId: 'file',
+    // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+    startingTracks: {audio_track_id: 'starting-audio', text_track_id: 'starting-text'},
+    screen: {
+      id: 'this-player',
+      token: 'token',
+      link: {
+        control: () => () => undefined,
+        shown: () => null,
+        reportFailure: () => undefined,
+        disconnect: () => undefined,
+        connect: () => undefined,
+        close: () => undefined,
+      },
+      loseSession: () => undefined,
+      setIsCasting,
+    },
+  },
+  playback: {position: () => 1800, hasSession},
+  player,
 };
 const onConnecting = vi.fn<(tvName: string | null) => void>();
 const onFailed = vi.fn<() => void>();
@@ -54,13 +63,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   received = [];
   answer = async () => Response.json({token: 'tv-token'});
-  session = sessionOn('this-player');
-  sessionReadCount = 0;
+  hasSession.mockResolvedValue(true);
   vi.stubGlobal('fetch', async (request: Request) => {
-    if (request.method === 'GET') {
-      sessionReadCount++;
-      return Response.json(session);
-    }
     const body: PlayerCast = await request.json();
     received.push(body);
     return await answer();
@@ -75,26 +79,29 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function sessionOn(screenId: string): PlaybackSession {
-  // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
-  return {screen_id: screenId, tv: null, player: null};
-}
-
 function playerShows({isPaused}: {isPaused: boolean}) {
-  player.snapshot.mockReturnValue({
-    positionSeconds: 60,
-    isPaused,
-    // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
-    tracks: {audio_track_id: 'audio', text_track_id: null},
-    quality: '720p',
-  });
+  // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
+  const shown: ShownPlayback = {
+    snapshot: {
+      media_file_id: 'file',
+      position_seconds: 60,
+      is_paused: isPaused,
+      tracks: {audio_track_id: 'audio', text_track_id: null},
+      quality: '720p',
+    },
+    audio_tracks: [],
+    text_tracks: [],
+    qualities: [],
+  };
+  // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
+  player.shown.mockReturnValue(shown);
 }
 
 describe('createCaster', () => {
   it('pauses the Player, and hands what it showed over to the TV', async () => {
-    await caster.cast(STREAM, player);
+    await caster.cast(CASTING);
 
-    expect(player.snapshot).toHaveBeenCalledBefore(player.pause);
+    expect(player.shown).toHaveBeenCalledBefore(player.pause);
     expect(onConnecting).toHaveBeenLastCalledWith('Living Room');
     expect(received).toEqual([
       {
@@ -110,12 +117,31 @@ describe('createCaster', () => {
       },
     ]);
     expect(tv.sendToken).toHaveBeenCalledExactlyOnceWith('tv-token');
+    expect(setIsCasting.mock.calls).toEqual([[true]]);
+  });
+
+  it('casts a video that still loads from where it starts, on the tracks it starts on', async () => {
+    player.shown.mockReturnValue(null);
+
+    await caster.cast(CASTING);
+
+    expect(received).toMatchObject([
+      {
+        // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
+        media_file_id: 'file',
+        position_seconds: 1800,
+        is_paused: false,
+        tracks: {audio_track_id: 'starting-audio', text_track_id: 'starting-text'},
+        // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
+        quality: null,
+      },
+    ]);
   });
 
   it('changes nothing when the User closes the list of TVs', async () => {
     connect.mockResolvedValue(null);
 
-    await caster.cast(STREAM, player);
+    await caster.cast(CASTING);
 
     expect(player.pause).not.toHaveBeenCalled();
     expect(received).toEqual([]);
@@ -123,7 +149,7 @@ describe('createCaster', () => {
   });
 
   it('goes on in the Player when the TV did not take over after 20 seconds', async () => {
-    await caster.cast(STREAM, player);
+    await caster.cast(CASTING);
 
     vi.advanceTimersByTime(19_999);
     expect(tv.end).not.toHaveBeenCalled();
@@ -133,37 +159,21 @@ describe('createCaster', () => {
     expect(tv.end).toHaveBeenCalledOnce();
     expect(player.play).toHaveBeenCalledOnce();
     expect(onConnecting).toHaveBeenLastCalledWith(null);
+    expect(setIsCasting).toHaveBeenLastCalledWith(false);
     expect(onFailed).toHaveBeenCalledOnce();
   });
 
-  it.each([
-    ['the TV took over', sessionOn('the-tv')],
-    ['the TV already stopped', null],
-  ])(
-    'leaves the TV alone after 20 seconds when %s, unheard by a locked phone',
-    async (_what, now) => {
-      await caster.cast(STREAM, player);
+  it('leaves the TV alone after 20 seconds when it took over, unheard by a locked phone', async () => {
+    await caster.cast(CASTING);
 
-      session = now;
-      vi.advanceTimersByTime(20_000);
-      await vi.waitUntil(() => sessionReadCount === 1);
-      await vi.advanceTimersByTimeAsync(60_000);
+    hasSession.mockResolvedValue(false);
+    await vi.advanceTimersByTimeAsync(60_000);
 
-      expect(tv.end).not.toHaveBeenCalled();
-      expect(player.play).not.toHaveBeenCalled();
-      expect(onFailed).not.toHaveBeenCalled();
-    },
-  );
-
-  it('goes on in the Player after 20 seconds when the API does not answer', async () => {
-    await caster.cast(STREAM, player);
-
-    vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')));
-    vi.advanceTimersByTime(20_000);
-    await vi.waitUntil(() => onFailed.mock.calls.length > 0);
-
-    expect(tv.end).toHaveBeenCalledOnce();
-    expect(player.play).toHaveBeenCalledOnce();
+    expect(hasSession).toHaveBeenCalledOnce();
+    expect(tv.end).not.toHaveBeenCalled();
+    expect(player.play).not.toHaveBeenCalled();
+    expect(onFailed).not.toHaveBeenCalled();
+    expect(setIsCasting).toHaveBeenLastCalledWith(true);
   });
 
   it('plays on the TV when a phone paused the video as it locked', async () => {
@@ -172,7 +182,7 @@ describe('createCaster', () => {
       return tv;
     });
 
-    await caster.cast(STREAM, player);
+    await caster.cast(CASTING);
     expect(received.map(cast => cast.is_paused)).toEqual([false]);
 
     caster.cancel();
@@ -180,7 +190,7 @@ describe('createCaster', () => {
   });
 
   it('leaves the TV alone once it took over, which closes the Player', async () => {
-    await caster.cast(STREAM, player);
+    await caster.cast(CASTING);
 
     caster.dispose();
     vi.advanceTimersByTime(60_000);
@@ -203,7 +213,7 @@ describe('createCaster', () => {
       }),
     );
 
-    const casting = caster.cast(STREAM, player);
+    const casting = caster.cast(CASTING);
     caster.dispose();
     pickNow();
     await casting;
@@ -219,13 +229,13 @@ describe('createCaster', () => {
   it("casts after Strict Mode's unmount and mount", async () => {
     caster.dispose();
 
-    await caster.cast(STREAM, player);
+    await caster.cast(CASTING);
 
     expect(tv.sendToken).toHaveBeenCalledOnce();
   });
 
   it('goes on in the Player when the User cancels, without an error', async () => {
-    await caster.cast(STREAM, player);
+    await caster.cast(CASTING);
 
     caster.cancel();
     vi.advanceTimersByTime(60_000);
@@ -238,9 +248,9 @@ describe('createCaster', () => {
   it('keeps a Player paused that was, and can cast again', async () => {
     playerShows({isPaused: true});
 
-    await caster.cast(STREAM, player);
+    await caster.cast(CASTING);
     caster.cancel();
-    await caster.cast(STREAM, player);
+    await caster.cast(CASTING);
 
     expect(player.play).not.toHaveBeenCalled();
     expect(received.map(cast => cast.is_paused)).toEqual([true, true]);
@@ -258,7 +268,7 @@ describe('createCaster', () => {
         };
       });
 
-    const casting = caster.cast(STREAM, player);
+    const casting = caster.cast(CASTING);
     await vi.waitUntil(() => received.length === 1);
     caster.cancel();
     answerNow();
@@ -272,7 +282,7 @@ describe('createCaster', () => {
     answer = async () =>
       Response.json({code: 'playing_elsewhere', message: 'elsewhere'}, {status: 409});
 
-    await caster.cast(STREAM, player);
+    await caster.cast(CASTING);
 
     expect(tv.end).toHaveBeenCalledOnce();
     expect(player.play).toHaveBeenCalledOnce();
@@ -282,7 +292,7 @@ describe('createCaster', () => {
   it('says when it cannot reach the TV', async () => {
     connect.mockRejectedValue('session_error');
 
-    await caster.cast(STREAM, player);
+    await caster.cast(CASTING);
 
     expect(player.pause).not.toHaveBeenCalled();
     expect(onFailed).toHaveBeenCalledOnce();

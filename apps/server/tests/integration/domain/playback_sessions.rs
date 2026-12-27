@@ -1,283 +1,456 @@
-//! Playback Sessions, through `domain::playback_sessions`: the one Screen a User's plays on, and the
-//! positions it refuses from the others.
+//! Playback Sessions, through `domain::playback_sessions`: which Screen has a User's, where Play plays,
+//! and what the server refuses from the others. Every video plays for 2 hours.
 
 mod casting;
-mod player_connection;
-mod remote;
+mod connection;
 mod watching_now;
 
 use std::time::Duration;
 
-use futures_util::{FutureExt as _, StreamExt as _};
 use sqlx::PgPool;
 use watch_club::{
     AppContext,
-    changes::Change,
     db::Pool,
     domain::{
-        accounts::users::CurrentUser,
+        accounts::{
+            sessions::{self, SessionToken},
+            users::CurrentUser,
+        },
         contents::{ContentType, MediaId, MediaType},
-        library::{media_files::MediaFileId, tracks::TrackId},
-        playback::{GetPlaybackError, StartFrom},
+        library::media_files::MediaFileId,
+        playback::{self, GetPlaybackError, LastPlaying, Playback, PlayingTracks, StartFrom},
         playback_sessions::{
-            self, PlayerReportError, ScreenId, ScreenPlayback, TvConnection, TvSignal,
+            self, NoScreen, PlayOutcome, PlaybackSession, Screen, ScreenCommand, ScreenConnection,
+            ScreenKind, ScreenMessage, ScreenReport, ScreenRequestError, ScreenTicket, Screens,
         },
         watch_progress,
     },
 };
 use watch_club_test_macros::database_test;
 
-use crate::support;
+use crate::support::{self, LAPTOP, PASSWORD, PHONE};
 
-/// Returns the ID of a Player.
-fn screen(id: &str) -> ScreenId {
-    serde_json::from_value(id.into()).unwrap()
+/// A User with two Episodes to watch, each in a video of its own, in English and in French.
+struct Viewer {
+    context: AppContext,
+    user: CurrentUser,
+    session: SessionToken,
+    episodes: Vec<MediaId>,
+    media_files: Vec<MediaFileId>,
 }
 
-/// Saves a Movie with one video of 2 hours, and returns its Media and its video.
-async fn create_movie(db: &Pool) -> (MediaId, MediaFileId) {
-    let movie = support::create_content(db, ContentType::Movie, "9000001", "Example", None).await;
-    let media_id = support::media_ids(db, movie).await[0];
-    let source_id = support::create_filesystem_source(db, MediaType::Movie).await;
-    let media_file_id = support::create_media_file(db, source_id, "Example.mkv").await;
-    support::hold_part(db, media_file_id, media_id, 1).await;
-    (media_id, media_file_id)
-}
+impl Viewer {
+    async fn new(db: &Pool) -> Self {
+        let context = support::app_context(db).await;
+        support::create_user(db, "ada").await;
+        let (user, session) = sessions::sign_in(&context, "ada", PASSWORD.into())
+            .await
+            .unwrap();
+        let tv_show =
+            support::create_content(db, ContentType::TvShow, "9000002", "Example Show", None).await;
+        let episodes = support::add_released_season(db, tv_show, 2).await;
+        let source_id = support::create_filesystem_source(db, MediaType::TvShowEpisode).await;
+        let mut media_files = Vec::new();
+        for (index, &episode) in episodes.iter().enumerate() {
+            let path = format!("Example Show S01E0{}.mkv", index + 1);
+            let media_file_id = support::create_media_file(db, source_id, &path).await;
+            support::hold_part(db, media_file_id, episode, 1).await;
+            support::create_tracks(db, media_file_id, 1080, &["en", "fr"], &["en", "fr"]).await;
+            media_files.push(media_file_id);
+        }
+        Self {
+            context,
+            user,
+            session,
+            episodes,
+            media_files,
+        }
+    }
 
-/// Adds a Text Track to the Media File, after those that `create_tracks` gave it, and returns its ID.
-async fn add_text_track(
-    db: &Pool,
-    media_file_id: MediaFileId,
-    codec: &str,
-    language: &str,
-    is_sdh: bool,
-) -> TrackId {
-    sqlx::query_scalar!(
-        r#"
-        INSERT INTO text_tracks (
-            media_file_id, stream_index, codec, language, is_default, is_forced, is_sdh
+    /// Returns the ticket of a Screen of the User that isn't a Chromecast.
+    fn ticket(&self, screen: Screen) -> ScreenTicket {
+        ScreenTicket {
+            session_id: self.session.id(),
+            screen,
+            is_chromecast: false,
+        }
+    }
+
+    async fn try_play(
+        &self,
+        screen: Screen,
+        media_file_id: MediaFileId,
+        take_over: bool,
+    ) -> Result<PlayOutcome, GetPlaybackError> {
+        let session_id = self.session.id();
+        playback_sessions::play(
+            &self.context,
+            &self.user,
+            session_id,
+            screen,
+            media_file_id,
+            take_over,
         )
-        SELECT $1, max(stream_index) + 1, $2, $3, false, false, $4
-        FROM text_tracks
-        WHERE media_file_id = $1
-        RETURNING id
-        "#,
-        media_file_id as MediaFileId,
-        codec,
-        language,
-        is_sdh,
-    )
-    .fetch_one(db)
-    .await
-    .unwrap()
-}
-
-/// Returns the names of the audio and the subtitles that play.
-fn track_names(playback: &ScreenPlayback) -> (Option<&str>, Option<&str>) {
-    let audio = playback
-        .audio_tracks
-        .iter()
-        .find(|track| Some(track.id) == playback.audio_track_id);
-    let text = playback
-        .text_tracks
-        .iter()
-        .find(|track| Some(track.id) == playback.text_track_id);
-    (
-        audio.map(|track| track.name.as_str()),
-        text.map(|track| track.name.as_str()),
-    )
-}
-
-/// Returns the Screen that the User's Playback Session plays on, or None without a session.
-async fn current_screen(context: &AppContext, user: &CurrentUser) -> Option<ScreenId> {
-    playback_sessions::get_playback_session(context, user)
         .await
-        .unwrap()
-        .map(|session| session.screen_id)
-}
+    }
 
-/// Waits for the session to change, and returns what the TV then plays, or None when it stops.
-async fn next_playback(tv: &mut TvConnection) -> Option<ScreenPlayback> {
-    assert_eq!(tv.next_signal().await, Some(TvSignal::SessionChanged));
-    let state = tv.read_playback().await.unwrap();
-    state.map(|state| state.playback)
-}
+    /// Presses Play on the Screen, and returns what it plays, or None when another one plays it.
+    async fn play(&self, screen: Screen, media_file_id: MediaFileId) -> Option<Playback> {
+        match self.try_play(screen, media_file_id, false).await.unwrap() {
+            PlayOutcome::Here(playback, _) => Some(*playback),
+            PlayOutcome::OnActiveScreen => None,
+        }
+    }
 
-/// Waits for the session to change, and returns what the TV then plays.
-async fn next_state(tv: &mut TvConnection) -> ScreenPlayback {
-    next_playback(tv).await.expect("the TV has to stop")
-}
+    /// Presses Watch here on the Screen.
+    async fn watch_here(&self, screen: Screen, media_file_id: MediaFileId) -> Playback {
+        match self.try_play(screen, media_file_id, true).await.unwrap() {
+            PlayOutcome::Here(playback, _) => *playback,
+            PlayOutcome::OnActiveScreen => panic!("it plays on the other Screen"),
+        }
+    }
 
-/// Returns the second the User resumes the Media from.
-async fn resume_second(db: &Pool, user: &CurrentUser, media_id: MediaId) -> Option<u64> {
-    let mut transaction = db.begin().await.unwrap();
-    watch_progress::last_played(&mut transaction, user.id, &[media_id])
+    async fn connect(&self, ticket: &ScreenTicket) -> Option<ScreenConnection> {
+        ScreenConnection::open(self.context.clone(), ticket.clone())
+            .await
+            .unwrap()
+    }
+
+    /// Plays the first Episode on the Screen, which connects and says it's a minute in.
+    async fn watch_on(&self, screen: Screen) -> ScreenConnection {
+        let first = self.media_files[0];
+        self.play(screen.clone(), first).await.unwrap();
+        let connection = self.connect(&self.ticket(screen)).await.unwrap();
+        show(&connection, first).await;
+        connection
+    }
+
+    async fn session(&self) -> Option<PlaybackSession> {
+        playback_sessions::get_playback_session(&self.context, &self.user)
+            .await
+            .unwrap()
+    }
+
+    /// Returns the name of the Screen that the User's Remote controls.
+    async fn screen_on_remote(&self) -> Option<String> {
+        self.session().await.map(|session| session.screen.name)
+    }
+
+    fn control(&self, command: ScreenCommand) -> Result<(), NoScreen> {
+        playback_sessions::control_screen(&self.context, &self.user, command)
+    }
+
+    async fn save_position(
+        &self,
+        ticket: &ScreenTicket,
+        second: u64,
+    ) -> Result<(), ScreenRequestError> {
+        playback_sessions::record_position(
+            &self.context,
+            self.user.id,
+            ticket,
+            self.media_files[0],
+            Duration::from_secs(second),
+        )
         .await
-        .unwrap()
-        .map(|last_played| last_played.resume_point.position.as_secs())
+    }
+
+    /// Has the Screen move to the second Episode by itself.
+    async fn move_on(&self, ticket: &ScreenTicket) -> Result<Playback, ScreenRequestError> {
+        playback_sessions::open_media_file(
+            &self.context,
+            &self.user,
+            ticket,
+            self.media_files[1],
+            StartFrom::Beginning,
+            None,
+        )
+        .await
+    }
+
+    /// Returns the second that the User resumes the first Episode from.
+    async fn resume_second(&self) -> Option<u64> {
+        let mut transaction = self.context.db.begin().await.unwrap();
+        watch_progress::last_played(&mut transaction, self.user.id, &self.episodes[..1])
+            .await
+            .unwrap()
+            .map(|last_played| last_played.resume_point.position.as_secs())
+    }
+}
+
+fn phone() -> Screen {
+    support::a_screen(PHONE, ScreenKind::Phone)
+}
+
+fn laptop() -> Screen {
+    support::a_screen(LAPTOP, ScreenKind::Browser)
+}
+
+/// Has the Screen say that it plays the Media File, a minute in.
+async fn show(connection: &ScreenConnection, media_file_id: MediaFileId) {
+    let report = ScreenReport::Shown(support::shown(media_file_id, 60));
+    assert!(connection.handle_report(report).await.unwrap());
+}
+
+/// Returns the message that tells a Screen to play the Media File where the User stopped in it.
+const fn open_message(media_file_id: MediaFileId) -> ScreenMessage {
+    ScreenMessage::Command {
+        command: ScreenCommand::Open {
+            media_file_id,
+            position: None,
+            tracks: None,
+            quality: None,
+            is_paused: false,
+        },
+    }
+}
+
+fn assert_playing_elsewhere<T: std::fmt::Debug>(result: &Result<T, ScreenRequestError>) {
+    assert!(
+        matches!(result, Err(ScreenRequestError::PlayingElsewhere)),
+        "{result:?}"
+    );
 }
 
 #[database_test]
-async fn only_the_last_player_that_plays_saves_the_position(db: PgPool) {
+async fn plays_here_unless_another_screen_is_connected(db: PgPool) {
     let db = watch_club::db::instrument(db);
-    let context = support::app_context(&db).await;
-    let ada = support::create_user(&db, "ada").await;
-    let (media_id, media_file_id) = create_movie(&db).await;
-    let (phone, laptop) = (screen(support::PHONE), screen(support::LAPTOP));
-    let report = async |screen_id, second| {
-        let position = Duration::from_secs(second);
-        playback_sessions::record_position(&context, ada.id, screen_id, media_file_id, position)
-            .await
+    let viewer = Viewer::new(&db).await;
+    let [first, second] = viewer.media_files[..] else {
+        unreachable!("there are two Episodes");
     };
 
-    playback_sessions::play(
-        &context,
-        &ada,
-        phone,
-        media_file_id,
-        StartFrom::LastPosition,
-        None,
-    )
-    .await
-    .unwrap();
-    report(phone, 60).await.unwrap();
-    let on_the_laptop = playback_sessions::play(
-        &context,
-        &ada,
-        laptop,
-        media_file_id,
-        StartFrom::LastPosition,
-        None,
-    )
-    .await
-    .unwrap();
-    let refused = report(phone, 90).await;
+    // The phone plays, but isn't connected, as behind a proxy that blocks its socket
+    assert!(viewer.play(phone(), first).await.is_some());
+    assert!(viewer.play(laptop(), first).await.is_some());
 
-    // It starts where the phone stopped
-    assert_eq!(on_the_laptop.screen_id, laptop);
-    assert_eq!(on_the_laptop.playback.start, Duration::from_secs(60));
-    assert!(
-        matches!(refused, Err(PlayerReportError::PlayingElsewhere)),
-        "{refused:?}"
-    );
-    assert_eq!(current_screen(&context, &ada).await, Some(laptop));
-    assert_eq!(resume_second(&db, &ada, media_id).await, Some(60));
+    let mut on_phone = viewer.watch_on(phone()).await;
+    assert!(viewer.play(laptop(), first).await.is_none());
+    assert!(viewer.play(laptop(), second).await.is_none());
+    // Nothing for what it already played
+    assert_eq!(on_phone.next_message().await, Some(open_message(second)));
 
-    report(laptop, 120).await.unwrap();
-    assert_eq!(resume_second(&db, &ada, media_id).await, Some(120));
+    // Its own Play stays on it
+    assert!(viewer.play(phone(), second).await.is_some());
+    drop(on_phone);
+    assert!(viewer.play(laptop(), second).await.is_some());
 }
 
 #[database_test]
-async fn leaves_one_screen_when_two_players_play_at_once(db: PgPool) {
+async fn stops_nothing_for_a_file_that_cant_play(db: PgPool) {
     let db = watch_club::db::instrument(db);
-    let context = support::app_context(&db).await;
-    let ada = support::create_user(&db, "ada").await;
-    let (_, media_file_id) = create_movie(&db).await;
-    let (phone, laptop) = (screen(support::PHONE), screen(support::LAPTOP));
+    let viewer = Viewer::new(&db).await;
+    let source_id = support::create_filesystem_source(&db, MediaType::Movie).await;
+    let unmatched = support::create_media_file(&db, source_id, "Unknown.mkv").await;
+    let _on_phone = viewer.watch_on(phone()).await;
 
-    let (on_phone, on_laptop) = tokio::join!(
-        playback_sessions::play(
-            &context,
-            &ada,
-            phone,
-            media_file_id,
-            StartFrom::LastPosition,
-            None,
-        ),
-        playback_sessions::play(
-            &context,
-            &ada,
-            laptop,
-            media_file_id,
-            StartFrom::LastPosition,
-            None,
-        ),
-    );
-    on_phone.unwrap();
-    on_laptop.unwrap();
-
-    let mut saved_count = 0;
-    for screen_id in [phone, laptop] {
-        let position = Duration::from_mins(1);
-        let saved = playback_sessions::record_position(
-            &context,
-            ada.id,
-            screen_id,
-            media_file_id,
-            position,
-        )
-        .await;
-        saved_count += usize::from(saved.is_ok());
+    for take_over in [false, true] {
+        let refused = viewer.try_play(laptop(), unmatched, take_over).await;
+        assert!(
+            matches!(refused, Err(GetPlaybackError::NotInLibrary)),
+            "{refused:?}"
+        );
     }
-    assert_eq!(saved_count, 1);
+    assert_eq!(viewer.screen_on_remote().await.as_deref(), Some("iPhone"));
 }
 
 #[database_test]
-async fn tells_only_the_users_apps_when_the_session_moves_to_another_screen(db: PgPool) {
+async fn goes_on_here_at_the_same_second_with_the_same_tracks(db: PgPool) {
     let db = watch_club::db::instrument(db);
-    let context = support::app_context(&db).await;
-    let ada = support::create_user(&db, "ada").await;
-    let grace = support::create_user(&db, "grace").await;
-    let (_, media_file_id) = create_movie(&db).await;
-    let mut adas_changes = Box::pin(context.changes.subscribe(&ada));
-    let mut graces_changes = Box::pin(context.changes.subscribe(&grace));
-
-    for (screen_id, tells) in [
-        (support::PHONE, true),
-        // Another Media File, or the same one again, in the same Player
-        (support::PHONE, false),
-        (support::LAPTOP, true),
-    ] {
-        playback_sessions::play(
-            &context,
-            &ada,
-            screen(screen_id),
-            media_file_id,
-            StartFrom::LastPosition,
-            None,
-        )
+    let viewer = Viewer::new(&db).await;
+    let first = viewer.media_files[0];
+    let mut on_phone = viewer.watch_on(phone()).await;
+    let offered = viewer.play(phone(), first).await.unwrap();
+    let in_french = PlayingTracks {
+        audio_track_id: Some(offered.audio_tracks[1].id),
+        text_track_id: Some(offered.text_tracks[1].id),
+    };
+    assert_ne!(offered.starting_tracks, in_french);
+    let mut shown = support::shown(first, 1800);
+    shown.snapshot.is_paused = true;
+    shown.snapshot.tracks = in_french;
+    on_phone
+        .handle_report(ScreenReport::Shown(shown))
         .await
         .unwrap();
 
-        let told = adas_changes.next().now_or_never().flatten();
-        assert_eq!(told, tells.then_some(Change::PlaybackSession));
-    }
-    assert_eq!(graces_changes.next().now_or_never(), None);
+    let here = viewer.watch_here(laptop(), first).await;
+
+    assert_eq!(here.start, Duration::from_mins(30));
+    assert_eq!(here.starting_tracks, in_french);
+    assert_eq!(on_phone.next_message().await, Some(ScreenMessage::Released));
+    assert_eq!(on_phone.next_message().await, None);
+    assert_eq!(viewer.screen_on_remote().await, None);
 }
 
 #[database_test]
-async fn stays_on_its_screen_when_another_player_opens_what_it_cant_play(db: PgPool) {
+async fn a_screen_that_lost_the_session_changes_nothing(db: PgPool) {
     let db = watch_club::db::instrument(db);
-    let context = support::app_context(&db).await;
-    let ada = support::create_user(&db, "ada").await;
-    let (_, media_file_id) = create_movie(&db).await;
-    let source_id = support::create_filesystem_source(&db, MediaType::Movie).await;
-    let unmatched = support::create_media_file(&db, source_id, "Unknown.mkv").await;
-    let (phone, laptop) = (screen(support::PHONE), screen(support::LAPTOP));
+    let viewer = Viewer::new(&db).await;
+    let phone_ticket = viewer.ticket(phone());
+    let on_phone = viewer.watch_on(phone()).await;
+    viewer.watch_here(laptop(), viewer.media_files[0]).await;
+    let mut on_laptop = viewer.connect(&viewer.ticket(laptop())).await.unwrap();
+    show(&on_laptop, viewer.media_files[0]).await;
 
-    playback_sessions::play(
-        &context,
-        &ada,
-        phone,
-        media_file_id,
-        StartFrom::LastPosition,
-        None,
+    // Its video ends, and it hasn't heard yet: it neither starts the next Episode there nor here
+    show(&on_phone, viewer.media_files[1]).await;
+    assert_playing_elsewhere(&viewer.save_position(&phone_ticket, 7000).await);
+    assert_playing_elsewhere(&viewer.move_on(&phone_ticket).await);
+    assert!(viewer.connect(&phone_ticket).await.is_none());
+    drop(on_phone);
+
+    let session = viewer.session().await.unwrap();
+    assert_eq!(session.screen, laptop());
+    assert_eq!(session.playing.media_file_id, viewer.media_files[0]);
+    assert_eq!(viewer.resume_second().await, None);
+    viewer.control(ScreenCommand::Pause).unwrap();
+    let told = on_laptop.next_message().await;
+    let pause = ScreenCommand::Pause;
+    assert_eq!(told, Some(ScreenMessage::Command { command: pause }));
+}
+
+#[database_test]
+async fn a_stopped_screen_only_saves_where_it_stopped(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let viewer = Viewer::new(&db).await;
+    let ticket = viewer.ticket(phone());
+    let mut on_phone = viewer.watch_on(phone()).await;
+
+    viewer.control(ScreenCommand::Stop).unwrap();
+
+    assert_eq!(viewer.screen_on_remote().await, None);
+    assert_eq!(viewer.control(ScreenCommand::Play), Err(NoScreen));
+    let stop = ScreenCommand::Stop;
+    let told = on_phone.next_message().await;
+    assert_eq!(told, Some(ScreenMessage::Command { command: stop }));
+    assert_eq!(on_phone.next_message().await, None);
+
+    // A report on its way changes nothing, nor does a phone that was offline as it was stopped
+    show(&on_phone, viewer.media_files[0]).await;
+    assert_eq!(viewer.screen_on_remote().await, None);
+    assert!(viewer.connect(&ticket).await.is_none());
+    assert_playing_elsewhere(&viewer.move_on(&ticket).await);
+    viewer.save_position(&ticket, 1800).await.unwrap();
+    assert_eq!(viewer.resume_second().await, Some(1800));
+
+    // A Play right away plays there, and then the phone's position is out of date
+    let on_laptop = viewer.play(laptop(), viewer.media_files[0]).await.unwrap();
+    assert_eq!(on_laptop.start, Duration::from_mins(30));
+    assert_playing_elsewhere(&viewer.save_position(&ticket, 10).await);
+}
+
+#[database_test]
+async fn a_stopped_screen_can_play_again(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let viewer = Viewer::new(&db).await;
+    let on_phone = viewer.watch_on(phone()).await;
+    viewer.control(ScreenCommand::Stop).unwrap();
+    drop(on_phone);
+
+    let _on_phone = viewer.watch_on(phone()).await;
+
+    assert_eq!(viewer.screen_on_remote().await.as_deref(), Some("iPhone"));
+}
+
+#[database_test]
+async fn the_first_screen_back_after_a_restart_has_the_session(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let mut viewer = Viewer::new(&db).await;
+    let _on_phone = viewer.watch_on(phone()).await;
+
+    // By its socket, or by a request when that's blocked
+    viewer.context.screens = Screens::new(viewer.context.changes.clone());
+    let back = viewer.connect(&viewer.ticket(phone())).await.unwrap();
+    show(&back, viewer.media_files[0]).await;
+    assert_eq!(viewer.screen_on_remote().await.as_deref(), Some("iPhone"));
+    assert_playing_elsewhere(&viewer.save_position(&viewer.ticket(laptop()), 1800).await);
+
+    viewer.context.screens = Screens::new(viewer.context.changes.clone());
+    viewer
+        .save_position(&viewer.ticket(laptop()), 1800)
+        .await
+        .unwrap();
+    assert!(viewer.connect(&viewer.ticket(phone())).await.is_none());
+}
+
+#[database_test]
+async fn moves_on_in_the_languages_that_played(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let viewer = Viewer::new(&db).await;
+    let first = viewer.play(phone(), viewer.media_files[0]).await.unwrap();
+    let last_playing = LastPlaying {
+        media_file_id: viewer.media_files[0],
+        tracks: PlayingTracks {
+            audio_track_id: Some(first.audio_tracks[1].id),
+            text_track_id: Some(first.text_tracks[0].id),
+        },
+    };
+
+    let next = playback_sessions::open_media_file(
+        &viewer.context,
+        &viewer.user,
+        &viewer.ticket(phone()),
+        viewer.media_files[1],
+        StartFrom::Beginning,
+        Some(last_playing),
     )
     .await
     .unwrap();
-    let refused = playback_sessions::play(
-        &context,
-        &ada,
-        laptop,
-        unmatched,
-        StartFrom::LastPosition,
-        None,
+
+    assert_eq!(next.start, Duration::ZERO);
+    assert_eq!(
+        next.starting_tracks,
+        PlayingTracks {
+            audio_track_id: Some(next.audio_tracks[1].id),
+            text_track_id: Some(next.text_tracks[0].id),
+        }
+    );
+}
+
+#[database_test]
+async fn refuses_to_move_to_a_file_that_is_gone(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let viewer = Viewer::new(&db).await;
+    viewer.play(phone(), viewer.media_files[0]).await.unwrap();
+    sqlx::query!(
+        "DELETE FROM media_files WHERE id = $1",
+        viewer.media_files[1] as MediaFileId,
     )
-    .await;
+    .execute(&db)
+    .await
+    .unwrap();
+
+    let refused = viewer.move_on(&viewer.ticket(phone())).await;
 
     assert!(
-        matches!(refused, Err(GetPlaybackError::NotInLibrary)),
+        matches!(refused, Err(ScreenRequestError::NotFound)),
         "{refused:?}"
     );
-    assert_eq!(current_screen(&context, &ada).await, Some(phone));
+}
+
+#[database_test]
+async fn lists_what_plays_next_on_the_screen(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let viewer = Viewer::new(&db).await;
+    let up_next = async || {
+        playback_sessions::list_up_next(&viewer.context, &viewer.user)
+            .await
+            .unwrap()
+    };
+
+    assert_eq!(up_next().await, []);
+    let _on_phone = viewer.watch_on(phone()).await;
+    let items = up_next().await;
+
+    let next = playback::list_next_media_files(
+        &db,
+        viewer.media_files[0],
+        viewer.user.preferences.locale,
+        10,
+    )
+    .await
+    .unwrap();
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].media_file_id, next[0].media_file_id);
 }

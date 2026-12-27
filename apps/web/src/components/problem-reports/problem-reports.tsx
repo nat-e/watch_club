@@ -176,7 +176,9 @@ export function ProblemReportView({
             <Link
               to="/watch/$id"
               params={{id: playAt.mediaFileId}}
-              search={{t: playAt.seconds}}
+              // Here, whichever Screen is connected: it's to check the report, not to watch
+              // biome-ignore lint/style/useNamingConvention: URL parameters are snake_case
+              search={{t: playAt.seconds, take_over: true}}
               className={buttonVariants({variant: 'secondary'})}
             >
               <PlayIcon />

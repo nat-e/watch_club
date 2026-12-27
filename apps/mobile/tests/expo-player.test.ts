@@ -1,0 +1,235 @@
+import type {PlayerSnapshot} from '@watchclub/api';
+import type {AudioTrack, SubtitleTrack, VideoPlayer} from 'expo-video';
+import {beforeEach, describe, expect, it, vi} from 'vitest';
+import {createExpoPlayer, type ExpoPlayer} from '@/components/playback/expo-player';
+
+const ENGLISH: AudioTrack = {language: 'en', label: 'anglais', name: 'English', isDefault: true};
+const FRENCH: AudioTrack = {language: 'fr', label: 'français', name: 'French', isDefault: false};
+const FORCED: SubtitleTrack = {
+  language: 'fr',
+  label: 'français',
+  name: 'French (forced)',
+  isDefault: true,
+};
+
+const STREAM = {
+  mediaFileId: 'file',
+  audioTracks: [
+    {id: 'audio-en', name: 'English'},
+    {id: 'audio-fr', name: 'French'},
+  ],
+  textTracks: [{id: 'text-forced', name: 'French (forced)'}],
+  // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+  startingTracks: {audio_track_id: 'audio-fr', text_track_id: null},
+};
+
+/** expo-video's player, which does what a test says. */
+class FakeVideo {
+  // biome-ignore-start lint/style/useReadonlyClassProperties: the tests and the player set them
+  status = 'loading';
+  playing = false;
+  currentTime = 0;
+  duration = 1200;
+  audioTrack: AudioTrack | null = null;
+  subtitleTrack: SubtitleTrack | null = null;
+  // biome-ignore-end lint/style/useReadonlyClassProperties: the tests and the player set them
+  readonly availableAudioTracks: AudioTrack[] = [ENGLISH, FRENCH];
+  readonly availableSubtitleTracks: SubtitleTrack[] = [];
+  readonly play = vi.fn<() => void>();
+  readonly pause = vi.fn<() => void>();
+  private readonly listeners = new Map<string, (event: object) => void>();
+
+  addListener(name: string, listener: (event: object) => void) {
+    this.listeners.set(name, listener);
+    return {
+      remove: () => {
+        this.listeners.delete(name);
+      },
+    };
+  }
+
+  emit(name: string, event: object = {}) {
+    this.listeners.get(name)?.(event);
+  }
+
+  setStatus(status: string) {
+    this.status = status;
+    this.emit('statusChange', {status});
+  }
+
+  setPlaying(isPlaying: boolean) {
+    this.playing = isPlaying;
+    this.emit('playingChange', {isPlaying});
+  }
+}
+
+let video: FakeVideo;
+let player: ExpoPlayer;
+const listener = {
+  onReady: vi.fn<() => void>(),
+  onTimeUpdate: vi.fn<(seconds: number) => void>(),
+  onSeek: vi.fn<(seconds: number) => void>(),
+  onPlayingChange: vi.fn<(isPlaying: boolean) => void>(),
+  onEnded: vi.fn<() => void>(),
+  onFailed: vi.fn<() => void>(),
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  video = new FakeVideo();
+  player = newPlayer({startsPaused: false});
+});
+
+/** Returns the player of a video that starts at 60 seconds. */
+function newPlayer({startsPaused}: {startsPaused: boolean}): ExpoPlayer {
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: it has all that the player uses
+  const asVideoPlayer = video as unknown as VideoPlayer;
+  return createExpoPlayer(asVideoPlayer, {stream: STREAM, startAt: 60, startsPaused});
+}
+
+/** Loads the video, which then plays from its start. */
+function load() {
+  player.start(listener);
+  video.emit('sourceLoad', {availableSubtitleTracks: [FORCED], duration: 1200});
+  video.setStatus('readyToPlay');
+  video.setPlaying(true);
+}
+
+function snapshot(): PlayerSnapshot | undefined {
+  return player.shown()?.snapshot;
+}
+
+describe('createExpoPlayer', () => {
+  // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
+  it('plays from where it starts once it is ready, with the default subtitles', () => {
+    player.start(listener);
+    expect(video.play).not.toHaveBeenCalled();
+    expect(player.shown()).toBeNull();
+
+    load();
+
+    expect(video.currentTime).toBe(60);
+    expect(video.play).toHaveBeenCalledOnce();
+    expect(listener.onReady).toHaveBeenCalledOnce();
+    expect(player.shown()).toEqual({
+      snapshot: {
+        media_file_id: 'file',
+        position_seconds: 60,
+        is_paused: false,
+        // By the names that the server gave them, never by the device's own translation
+        tracks: {audio_track_id: 'audio-en', text_track_id: 'text-forced'},
+        quality: null,
+      },
+      audio_tracks: STREAM.audioTracks,
+      text_tracks: STREAM.textTracks,
+      qualities: [],
+    });
+  });
+
+  it('catches up with a video that loaded before it listened', () => {
+    video.status = 'readyToPlay';
+    video.availableSubtitleTracks.push(FORCED);
+
+    player.start(listener);
+
+    expect(video.play).toHaveBeenCalledOnce();
+    expect(video.subtitleTrack).toBe(FORCED);
+    expect(player.shown()).not.toBeNull();
+  });
+
+  it('waits for the subtitles that the iPhone knows late', () => {
+    video.status = 'readyToPlay';
+    player.start(listener);
+    expect(player.shown()).toBeNull();
+
+    video.emit('sourceLoad', {availableSubtitleTracks: [FORCED], duration: 1200});
+
+    expect(snapshot()?.tracks.text_track_id).toBe('text-forced');
+  });
+
+  it("is on the audio it starts on when the iPhone doesn't name the only one", () => {
+    video.availableAudioTracks.length = 0;
+    load();
+
+    expect(snapshot()?.tracks.audio_track_id).toBe('audio-fr');
+  });
+
+  it("isn't paused while it loads, unless the User paused it", () => {
+    load();
+
+    video.setStatus('loading');
+    video.setPlaying(false);
+    expect(snapshot()?.is_paused).toBe(false);
+
+    player.pause();
+    expect(snapshot()?.is_paused).toBe(true);
+    video.setStatus('readyToPlay');
+    expect(snapshot()?.is_paused).toBe(true);
+  });
+
+  it('stays paused when it is asked to before it loads, or starts so', () => {
+    player.pause();
+    load();
+    expect(video.play).not.toHaveBeenCalled();
+
+    video = new FakeVideo();
+    player = newPlayer({startsPaused: true});
+    load();
+    expect(video.play).not.toHaveBeenCalled();
+  });
+
+  it('leaves out where the video still is after a jump', () => {
+    load();
+
+    player.seek(600);
+    video.currentTime = 63;
+    video.emit('timeUpdate', {currentTime: 63});
+    expect(listener.onSeek).toHaveBeenCalledExactlyOnceWith(600);
+    expect(listener.onTimeUpdate).not.toHaveBeenCalled();
+    expect(snapshot()?.position_seconds).toBe(600);
+
+    video.currentTime = 601;
+    video.emit('timeUpdate', {currentTime: 601});
+    expect(listener.onTimeUpdate).toHaveBeenCalledExactlyOnceWith(601);
+    expect(snapshot()?.position_seconds).toBe(601);
+  });
+
+  it('plays a video that ended from its beginning', () => {
+    load();
+    video.emit('playToEnd');
+    video.setStatus('idle');
+    expect(listener.onEnded).toHaveBeenCalledOnce();
+    expect(snapshot()?.is_paused).toBe(true);
+
+    video.play.mockClear();
+    player.play();
+
+    expect(video.currentTime).toBe(0);
+    expect(video.play).toHaveBeenCalledOnce();
+    expect(snapshot()).toMatchObject({position_seconds: 0, is_paused: false});
+  });
+
+  it('picks tracks by their IDs, and keeps its own without', () => {
+    load();
+
+    player.pickAudio('audio-fr');
+    player.pickSubtitles('unknown');
+    expect(snapshot()?.tracks).toEqual({
+      audio_track_id: 'audio-fr',
+      text_track_id: 'text-forced',
+    });
+
+    player.pickSubtitles(null);
+    expect(snapshot()?.tracks.text_track_id).toBeNull();
+  });
+  // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
+
+  it('says that it failed, and then nothing of what it shows', () => {
+    load();
+
+    video.setStatus('error');
+
+    expect(listener.onFailed).toHaveBeenCalledOnce();
+    expect(player.shown()).toBeNull();
+  });
+});
