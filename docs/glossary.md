@@ -287,13 +287,13 @@ The summary of earlier **TV Show Episodes** at the start of one.
 The list of names at the end of a video.
 
 **Text Track Choice**:
-A **Text Track** a **User** can pick in the **Player**. The **Player** offers one per language and region among the **Track Languages** and the **Content**'s original language, and the **Forced Text Track** of each.
+A **Text Track** a **User** can pick in the **Player**. The **Player** offers one per language and region among the **Track Languages** and the **Content**'s original language, never a **Forced Text Track**.
 
 **Preferred Audio Track**:
 The **Audio Track** a **Media File** starts with, from its **User**'s **User Preferences**.
 
 **Preferred Text Track**:
-The **Text Track** a **Media File** starts with, from its **User**'s **User Preferences**, or none.
+The **Text Track Choice** a **Media File** starts with, from its **User**'s **User Preferences**, or none when subtitles are off.
 
 ### Rules
 
@@ -308,13 +308,14 @@ The **Text Track** a **Media File** starts with, from its **User**'s **User Pref
 - On the web, the **Player** offers Auto and one **Quality** per height, highest first, using the **Original** when the browser decodes it and hiding the menu when only one **Quality** exists
 - Audio plays in stereo, from any **Audio Track**
 - A **Media File** starts with its **Preferred Audio Track** and **Preferred Text Track**. The **User** can switch to any **Audio Track** or **Text Track Choice**, or turn subtitles off
-- The next **Media File** of the same **Content** that a **Player** or a **TV** moves to keeps the language of the audio and the subtitles, or no subtitles. Another **Content**, and a **Media File** without that language, start with the **Preferred Audio Track** and the **Preferred Text Track**. None of it changes the **User Preferences**, and it ends when the **Player** closes
+- While subtitles are off, the **Forced Text Track** in the language of the audio shows, if the **Media File** has one that isn't picture-based, in a language the **Player** offers, and changes with the audio. Of several regions, it's the one of the **Audio Track**, else the one that suits the **User**'s **Locale**. The **Player** and the **Remote** only say that subtitles are off, and a **Problem Report** names it
+- The next **Media File** of the same **Content** that a **Player** or a **TV** moves to keeps the language of the audio and the subtitles, or subtitles off, with its own **Forced Text Track**. Another **Content**, and a **Media File** without that language, start with the **Preferred Audio Track** and the **Preferred Text Track**. None of it changes the **User Preferences**, and it ends when the **Player** closes
 - The **Preferred Audio Track** is in the **Preferred Audio Language**, else in the **Content**'s original language, else the file's default **Audio Track**. It's never a commentary or an audio description unless the file has nothing else. An **Audio Track** without a language counts as in the **Content**'s original language
 - A **Media File** has at most one **Intro**, one **Recap** and one **Credits**. They come from its named chapters, else, for an **Intro** or **Credits**, from the audio that the **TV Show Episodes** of a season share. A **Sports Event** has none
 - An **Intro** and a **Recap** end in the first half of the video. **Credits** start in its second half, and end in its last minute. When in doubt, WatchClub gives none
 - On the web and on phones, the **Player** offers to skip the **Intro** or the **Recap** while it plays
 - A **Text Track Choice** is a regular **Text Track** when its language and region have one, else an **SDH Text Track**, and the other way around for a **User** with **Prefer SDH**. A picture-based **Text Track**, and one whose language its file leaves out, are never choices
-- The **Preferred Text Track** is the **Text Track Choice** in the **Preferred Subtitle Language**, unless the audio is in one of the **Languages Without Subtitles**. Otherwise, it's the **Forced Text Track** in the **Preferred Subtitle Language**, else the one in the audio's language, else none
+- The **Preferred Text Track** is the **Text Track Choice** in the **Preferred Subtitle Language**, unless the audio is in one of the **Languages Without Subtitles**. Otherwise, there's none, and subtitles are off
 - Of several **Text Track Choices** in that language, such as French and Canadian French, the **Preferred Text Track** is the one in the region of the **User**'s **Locale**, else the one without a region, else the first
 
 ## Playback Sessions
@@ -360,7 +361,7 @@ A **User** whose **Screen** saved a position in the last minute, with what it pl
 - On a **TV**, the **Quality** stays for the next **Media Files**, and one without it plays in Auto
 - The **Remote** controls a **Player** in a browser while it's connected. **Play** on another device still takes the **Playback Session**, and **Watch here** takes it at the same position. A **Player** in the mobile app can't be controlled
 - The **Remote** offers the **Media File**'s **Audio Tracks** and **Text Track Choices**, and on a **TV** its **Qualities**, leaving out an **Original** that **TVs** may not play
-- A **TV** follows changes to its **User**'s **Prefer SDH** and **Locale**: its subtitles stay in the same language, SDH or not as they now prefer
+- A **TV** follows changes to its **User**'s **Prefer SDH** and **Locale**: its subtitles stay in the same language, SDH or not as they now prefer, or off
 
 ## Watch Progress
 

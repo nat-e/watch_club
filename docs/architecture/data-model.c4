@@ -421,7 +421,7 @@ model {
       media_file_id = column 'media_file_id' { metadata { type 'uuid, foreign key' } }
       audio_track_id = column 'audio_track_id' { metadata { type 'uuid, foreign key' } }
       text_track_id = column 'text_track_id' {
-        metadata { type 'uuid, foreign key' doc 'none without subtitles' }
+        metadata { type 'uuid, foreign key' doc 'the Text Track Choice picked, none when subtitles are off' }
       }
       quality = column 'quality' {
         metadata { type 'text' doc 'the Quality picked, such as original or 720p, none for Auto' }

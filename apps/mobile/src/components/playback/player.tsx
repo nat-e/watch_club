@@ -245,8 +245,8 @@ function Stream({
     }
   });
 
-  // Android's player never shows the forced subtitles once the User turned subtitles off, nor follows
-  // the audio with them
+  // The forced subtitles of the audio show while subtitles are off, whatever the phone's own player
+  // does with them
   const showForcedSubtitles = useEffectEvent((changed: Partial<VideoTracks>) => {
     // The Player picks those of each load above
     if (pickedSubtitlesForReload.current !== reloadCount) {

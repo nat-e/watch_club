@@ -4,21 +4,24 @@ The Player offers each User a short list of subtitles, named after their languag
 
 ## The list
 
-The Player lists one subtitle track per language and region among the Track Languages and the Content's original language, in alphabetical order. It names each in the User's language, such as English or Canadian French, and also lists its forced track, such as English (forced), when the file has one.
+The Player lists one subtitle track per language and region among the Track Languages and the Content's original language, in alphabetical order. It names each in the User's language, such as English or Canadian French.
 
 For each language, the Player lists a regular track, else an SDH track, such as English (SDH), which also describes sounds for deaf and hard of hearing viewers. A User who turns on Prefer SDH in Settings gets the SDH track first instead. It leaves out picture subtitles, such as PGS and VobSub, and the tracks whose file doesn't say what language they're in.
+
+## Forced subtitles
+
+Forced subtitles only translate what the audio's language doesn't cover, such as signs or lines in another language. The list leaves them out: they show by themselves while subtitles are off, in the language of the audio, when the file has them. Changing the audio changes them too. A language with only a forced track isn't in the list.
 
 ## The default
 
 The file that the User plays starts with:
 
 1. The subtitles in the User's Preferred Subtitle Language, unless the audio is in one of their Languages Without Subtitles.
-2. Otherwise, the forced track in their Preferred Subtitle Language, else the one in the audio's language.
-3. Otherwise, none.
+2. Otherwise, subtitles off, with the forced ones of the audio's language.
 
 When a language has several regions, such as French and Canadian French, the Player starts with the one of the User's country, else the one without a region.
 
-A User who wants French subtitles, but none for French audio, watches an English film with French subtitles, and a French film with French forced subtitles when it has them. The User can pick other subtitles, or turn them off, and [the next Part or Episode](player.md#audio) keeps their choice.
+A User who wants French subtitles, but none for French audio, watches an English film with French subtitles, and a French film with French forced subtitles when it has them. The User can pick other subtitles, or turn them off, and [the next Part or Episode](player.md#audio) keeps their choice. When subtitles are off, it shows its own forced ones.
 
 ## Import
 
