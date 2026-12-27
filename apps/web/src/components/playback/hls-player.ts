@@ -2,7 +2,7 @@
 import type {HlsJsAdapter} from '@videojs/react/media/hlsjs-video';
 import type {AudioTrackChoice, PlayingTracks} from '@watchclub/api';
 import {isForcedSubtitles, subtitlesToShow} from '@watchclub/core/playback/forced-subtitles';
-import type {ReadyStream} from '@watchclub/core/playback/player';
+import type {StreamChoices} from '@watchclub/core/playback/player';
 import {duplicateQualityIndices, playlistName} from '@watchclub/core/playback/qualities';
 import type {ScreenPlayer} from '@watchclub/core/playback-sessions/screen';
 import Hls from 'hls.js';
@@ -11,29 +11,59 @@ import {followEngine} from '@/components/playback/hls-engine';
 /** The events of the video that can change what it shows. */
 const CHANGE_EVENTS = ['loadedmetadata', 'playing', 'pause', 'seeked', 'timeupdate'] as const;
 
+/** The player of the web Player's video. */
+export interface HlsPlayer extends ScreenPlayer {
+  /**
+   * Follows the video, and keeps to one Quality for each height, and to the forced subtitles of the audio
+   * while subtitles are off. Returns the function that ends it
+   */
+  start: () => () => void;
+}
+
+/** The player of a video that isn't there yet. */
+const ABSENT_PLAYER: HlsPlayer = {
+  start: () => () => undefined,
+  shown: () => null,
+  onChange: () => () => undefined,
+  play: () => undefined,
+  pause: () => undefined,
+  seek: () => undefined,
+  pickAudio: () => undefined,
+  pickSubtitles: () => undefined,
+  pickQuality: () => undefined,
+};
+
 /**
- * Returns the player of this video, which has none until it mounts. It can't tell its tracks without
+ * Returns the player of this video, which is null until it mounts. It can't tell its tracks without
  * hls.js, as in browsers that play HLS themselves, so those never connect.
  *
  * `lastPosition` returns the last position the video played, in seconds, or the one it starts at.
  */
 export function createHlsPlayer(
   adapter: HlsJsAdapter | null,
-  {
-    mediaFileId,
-    audioTracks,
-    textTracks,
-    qualities,
-  }: Pick<ReadyStream, 'mediaFileId' | 'audioTracks' | 'textTracks' | 'qualities'>,
+  {mediaFileId, audioTracks, textTracks, qualities}: StreamChoices,
   lastPosition: () => number,
-): ScreenPlayer {
+): HlsPlayer {
+  if (adapter === null) {
+    return ABSENT_PLAYER;
+  }
+  const listeners = new Set<() => void>();
   // Until the browser played the video by itself, or refused to, the video says it's paused
   let hasStarted = false;
 
   return {
+    start: () =>
+      listenToVideo(adapter, () => {
+        // By `canplaythrough`, the browser played the video by itself, or refused to
+        hasStarted ||= !adapter.paused || adapter.readyState >= HTMLMediaElement.HAVE_ENOUGH_DATA;
+        keepForcedSubtitles(adapter, audioTracks);
+        for (const listener of listeners) {
+          listener();
+        }
+      }),
     shown: () => {
       const tracks = playingTracks(adapter, audioTracks);
-      if (adapter === null || tracks === null || !hasStarted) {
+      if (tracks === null || !hasStarted) {
         return null;
       }
       return {
@@ -53,27 +83,20 @@ export function createHlsPlayer(
       };
     },
     onChange: listener => {
-      if (adapter === null) {
-        return () => undefined;
-      }
-      return listenToVideo(adapter, () => {
-        // By `canplaythrough`, the browser played the video by itself, or refused to
-        hasStarted ||= !adapter.paused || adapter.readyState >= HTMLMediaElement.HAVE_ENOUGH_DATA;
-        keepForcedSubtitles(adapter, audioTracks);
-        listener();
-      });
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
     },
     play: () => {
       // The browser can refuse, and the video then stays paused
-      adapter?.play().catch(() => undefined);
+      adapter.play().catch(() => undefined);
     },
     pause: () => {
-      adapter?.pause();
+      adapter.pause();
     },
     seek: positionSeconds => {
-      if (adapter !== null) {
-        adapter.currentTime = positionSeconds;
-      }
+      adapter.currentTime = positionSeconds;
     },
     pickAudio: trackId => {
       pickAudio(adapter, trackId);
@@ -93,10 +116,12 @@ function listenToVideo(adapter: HlsJsAdapter, onEvent: () => void): () => void {
   for (const event of CHANGE_EVENTS) {
     adapter.addEventListener(event, onEvent);
   }
-  const {textTracks, videoRenditions} = adapter;
+  const {textTracks} = adapter;
   textTracks?.addEventListener('change', onEvent);
-  videoRenditions?.addEventListener('change', onEvent);
   const unfollowEngine = followEngine(adapter, engine => {
+    // Video.js only has them once hls.js exists
+    const {videoRenditions} = adapter;
+    videoRenditions?.addEventListener('change', onEvent);
     const handleManifestParsed = () => {
       removeDuplicateQualities(engine);
     };
@@ -105,6 +130,7 @@ function listenToVideo(adapter: HlsJsAdapter, onEvent: () => void): () => void {
     // It can have parsed it already
     removeDuplicateQualities(engine);
     return () => {
+      videoRenditions?.removeEventListener('change', onEvent);
       engine.off(Hls.Events.AUDIO_TRACK_SWITCHING, onEvent);
       engine.off(Hls.Events.MANIFEST_PARSED, handleManifestParsed);
     };
@@ -116,7 +142,6 @@ function listenToVideo(adapter: HlsJsAdapter, onEvent: () => void): () => void {
       adapter.removeEventListener(event, onEvent);
     }
     textTracks?.removeEventListener('change', onEvent);
-    videoRenditions?.removeEventListener('change', onEvent);
     unfollowEngine();
   };
 }
@@ -133,9 +158,9 @@ function currentPosition({currentTime, readyState}: HlsJsAdapter): number | null
  * Returns the playlists of the tracks that hls.js plays. It can't tell before the video's metadata, as
  * hls.js only picks them once it has the playlists.
  */
-function playingPlaylists(adapter: HlsJsAdapter | null) {
-  const engine = adapter?.engine ?? null;
-  if (adapter === null || engine === null || adapter.readyState < HTMLMediaElement.HAVE_METADATA) {
+function playingPlaylists(adapter: HlsJsAdapter) {
+  const {engine} = adapter;
+  if (engine === null || adapter.readyState < HTMLMediaElement.HAVE_METADATA) {
     return null;
   }
 
@@ -151,7 +176,7 @@ function playingPlaylists(adapter: HlsJsAdapter | null) {
 
 /** Returns the tracks that play, or null while it can't tell. Subtitles are off while forced ones show. */
 function playingTracks(
-  adapter: HlsJsAdapter | null,
+  adapter: HlsJsAdapter,
   audioTracks: readonly AudioTrackChoice[],
 ): PlayingTracks | null {
   const playing = playingPlaylists(adapter);
@@ -175,20 +200,19 @@ function pickedQuality({engine}: HlsJsAdapter): string | null {
   return playlistName(engine?.levels[engine.manualLevel]?.url[0]);
 }
 
-function pickAudio(adapter: HlsJsAdapter | null, trackId: string): void {
-  const engine = adapter?.engine ?? null;
+function pickAudio({engine}: HlsJsAdapter, trackId: string): void {
   const index = engine?.audioTracks.findIndex(({url}) => playlistName(url) === trackId) ?? -1;
   if (engine !== null && index !== -1) {
     engine.audioTrack = index;
   }
 }
 
-function pickSubtitles(adapter: HlsJsAdapter | null, trackId: string | null): void {
+function pickSubtitles(adapter: HlsJsAdapter, trackId: string | null): void {
   // Null isn't looked for: it's also the name of a track without a playlist
   const picked =
     trackId === null
       ? null
-      : adapter?.engine?.subtitleTracks.find(({url}) => playlistName(url) === trackId);
+      : adapter.engine?.subtitleTracks.find(({url}) => playlistName(url) === trackId);
   if (picked !== undefined) {
     showSubtitles(adapter, picked?.name ?? null);
   }
@@ -214,9 +238,9 @@ function keepForcedSubtitles(
 }
 
 /** Shows the subtitles with this name, which no others have, or none. */
-function showSubtitles(adapter: HlsJsAdapter | null, name: string | null): void {
+function showSubtitles(adapter: HlsJsAdapter, name: string | null): void {
   // Video.js then has hls.js load the ones that show
-  for (const textTrack of adapter?.textTracks ?? []) {
+  for (const textTrack of adapter.textTracks ?? []) {
     if (textTrack.kind === 'subtitles' || textTrack.kind === 'captions') {
       textTrack.mode = textTrack.label === name ? 'showing' : 'disabled';
     }
@@ -244,9 +268,9 @@ function levelIndex(adapter: HlsJsAdapter, name: string): number {
 }
 
 /** Plays the Quality with this name, if the video has it, or picks one itself for null. */
-function pickQuality(adapter: HlsJsAdapter | null, name: string | null): void {
-  const renditions = adapter?.videoRenditions;
-  if (adapter === null || renditions === undefined) {
+function pickQuality(adapter: HlsJsAdapter, name: string | null): void {
+  const renditions = adapter.videoRenditions;
+  if (renditions === undefined) {
     return;
   }
   // Through Video.js, whose menu shows it too: it names each one after its level, and has -1 for Auto

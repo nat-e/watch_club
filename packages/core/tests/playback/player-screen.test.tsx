@@ -73,16 +73,18 @@ function playbackOf(mediaFileId: string): Playback {
   };
 }
 
-/** What the Player asked the API, in order */
+/** The requests that the API got from the Player, in order */
 let played: MediaFileToPlay[];
 let opened: MediaFileToOpen[];
 let positions: ScreenPosition[];
 /** Whether another Screen has the Playback Session, as the API sees it */
 let isPlayingElsewhere: boolean;
+/** Whether the Media Files that the Player moves to are gone from the Library */
+let areOthersGone: boolean;
 /** The session of the User's connected Screen, as the API answers it */
 let session: PlaybackSession | null;
 
-/** What the video shows, or null while it loads */
+/** The tracks that the video plays, or null while it loads */
 let playingTracks: PlayingTracks | null;
 let playback: PlayerPlayback;
 let streamPlayback: StreamPlayback;
@@ -189,6 +191,9 @@ async function answer(request: Request): Promise<Response> {
     return Response.json({code: 'playing_elsewhere', message: 'elsewhere'}, {status: 409});
   }
   if (path === '/api/screen/media-file') {
+    if (areOthersGone) {
+      return Response.json({code: 'not_found', message: 'gone'}, {status: 404});
+    }
     opened.push(body);
     return Response.json(playbackOf(body.media_file_id));
   }
@@ -211,6 +216,7 @@ beforeEach(() => {
   opened = [];
   positions = [];
   isPlayingElsewhere = false;
+  areOthersGone = false;
   session = null;
   playingTracks = IN_FRENCH;
   close.mockClear();
@@ -371,6 +377,26 @@ describe('moving on', () => {
   });
 });
 
+describe('failing to move on', () => {
+  it('says why, and leaves the Remote', async () => {
+    await openPlayer();
+    const socket = await connectedSocket();
+    const {next} = await readyPlayback('first');
+
+    areOthersGone = true;
+    await act(() => {
+      next?.play?.();
+    });
+    await waitForStatus('failed');
+
+    expect(playback).toEqual({
+      status: 'failed',
+      message: "We couldn't find this video.",
+    });
+    expect(socket.readyState).toBe(3);
+  });
+});
+
 describe('losing the session', () => {
   it('stops once the server says so, and says that it plays somewhere else', async () => {
     await openPlayer();
@@ -421,6 +447,23 @@ describe('losing the session', () => {
     });
 
     expect(playback.status).toBe('onActiveScreen');
+  });
+
+  it("doesn't open the Remote for a cast of the Media File before", async () => {
+    await openPlayer();
+    const socket = await connectedSocket();
+    const {stream, next} = await readyPlayback('first');
+
+    stream.screen.setIsCasting(true);
+    await act(() => {
+      next?.play?.();
+    });
+    await readyPlayback('next');
+    await act(() => {
+      socket.say({kind: 'released'});
+    });
+
+    expect(playback.status).toBe('playingElsewhere');
   });
 
   it('hears it as it asks, once a phone wakes up from its lock', async () => {
@@ -479,6 +522,23 @@ describe('closing', () => {
     });
 
     expect(queryClient.getQueryData(playbackSessionQuery.queryKey)).toEqual(onTv);
+  });
+
+  it('leaves the tab that took over with the same ID on the Remote', async () => {
+    await openPlayer();
+    const socket = await connectedSocket();
+    const {queryKey} = playbackSessionQuery;
+    session = {screen: THIS_PHONE, playing: somethingPlaying()};
+    queryClient.setQueryData(queryKey, session);
+
+    await act(() => {
+      socket.say({kind: 'released'});
+    });
+    await act(() => {
+      root.render(null);
+    });
+
+    expect(queryClient.getQueryData(queryKey)).toEqual(session);
   });
 
   it('saves where it stopped', async () => {

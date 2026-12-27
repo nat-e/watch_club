@@ -60,31 +60,35 @@ export async function reloadPlaybackSession(queryClient: QueryClient): Promise<v
   await queryClient.invalidateQueries({queryKey: playbackSessionQuery.queryKey});
 }
 
-/** A Media File that this Screen is about to play. */
-type MediaFileToPlay = {
+/** A Media File that the User pressed Play on, or Watch here when it takes over from another Screen. */
+interface PressedPlay {
+  kind: 'pressedPlay';
   mediaFileId: string;
   /** The second to start at, or null for the one that the API says */
   startAt: number | null;
-} & (
-  | {
-      /** The User pressed Play, or Watch here when it takes over from the Screen that plays */
-      kind: 'pressedPlay';
-      screen: Screen;
-      takesOver: boolean;
-    }
-  | {
-      /** The Screen moves on by itself, or as a command told it to */
-      kind: 'moves';
-      screenToken: string;
-      startFrom: StartFrom;
-      /** What the Screen played before, or null when it didn't load */
-      lastPlaying: LastPlaying | null;
-    }
-);
+  screen: Screen;
+  takesOver: boolean;
+}
+
+/** The place in a Media File that the Player moves to. */
+interface Destination {
+  mediaFileId: string;
+  startFrom: StartFrom;
+  /** The second to start at, or null for the one that the API says */
+  startAt: number | null;
+}
+
+/** A move of the Screen to another Media File, by itself, or as a command told it to. */
+interface Move extends Destination {
+  kind: 'moves';
+  screenToken: string;
+  /** The Media File that the Screen played before, or null when it didn't load */
+  lastPlaying: LastPlaying | null;
+}
 
 /** The mutation that plays a Media File on this Screen, or on the one that's already connected. */
 const playMediaFileMutation = mutationOptions({
-  mutationFn: async (toPlay: MediaFileToPlay): Promise<PlayOutcome> => {
+  mutationFn: async (toPlay: PressedPlay | Move): Promise<PlayOutcome> => {
     // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
     if (toPlay.kind === 'moves') {
       const {mediaFileId, screenToken, startFrom} = toPlay;
@@ -133,7 +137,7 @@ export interface PlayingScreen {
 }
 
 /** The state of a Media File that a Player plays. */
-export type PlayedMediaFile =
+type PlayedMediaFile =
   | {status: 'loading'}
   | {status: 'failed'; error: unknown}
   | {
@@ -149,8 +153,8 @@ export type PlayedMediaFile =
   /** The User played on another Screen since, so this one stops */
   | {status: 'playingElsewhere'};
 
-/** How the User opened a Player, and where the app moves it. */
-export interface PlayerOpening {
+/** The way the User opened a Player, and the moves it leaves to the app. */
+interface PlayerOpening {
   /** The Screen that this app is */
   screen: Screen;
   /** Whether to play here even when another Screen is connected, which then stops */
@@ -162,9 +166,6 @@ export interface PlayerOpening {
   /** Leaves the Player, as the User stopped it from the Remote */
   close: () => void;
 }
-
-/** A move of the Player to another Media File. */
-type Move = Omit<Extract<MediaFileToPlay, {kind: 'moves'}>, 'kind'>;
 
 /**
  * Plays the Media File on this Screen, or on the one that's already connected, and returns what became
@@ -188,8 +189,8 @@ export function usePlayMediaFile(
   const [link, setLink] = useState<ScreenLink | null>(null);
   const [lostStatus, setLostStatus] = useState<'onActiveScreen' | 'playingElsewhere' | null>(null);
   const isCasting = useRef(false);
-
-  /** The next move, until the app opened its Media File */
+  const hasLostSession = useRef(false);
+  // The next move, until the app opened its Media File
   const nextMove = useRef<Move | null>(null);
 
   // Until the effect runs, the mutation still has the answer about the last Media File
@@ -197,6 +198,7 @@ export function usePlayMediaFile(
   const outcome = isAboutThisFile ? play.data : undefined;
 
   const loseSession = useCallback(() => {
+    hasLostSession.current = true;
     void reloadPlaybackSession(queryClient);
     setLostStatus(last => last ?? (isCasting.current ? 'onActiveScreen' : 'playingElsewhere'));
   }, [queryClient]);
@@ -204,15 +206,20 @@ export function usePlayMediaFile(
     isCasting.current = isCastingNow;
   }, []);
 
-  const moveTo = (next: Pick<Move, 'mediaFileId' | 'startFrom' | 'startAt'>) => {
+  const moveTo = (destination: Destination) => {
     // It has one since the first Media File plays, and nothing moves it before
     if (screenToken !== null) {
-      nextMove.current = {...next, screenToken, lastPlaying: readLastPlaying()};
-      opening.openMediaFile(next.mediaFileId);
+      nextMove.current = {
+        ...destination,
+        kind: 'moves',
+        screenToken,
+        lastPlaying: readLastPlaying(),
+      };
+      opening.openMediaFile(destination.mediaFileId);
     }
   };
 
-  /** Returns what the Player plays, for the next Media File to go on in its languages. */
+  // Returns what the Player plays, for the next Media File to go on in its languages
   const readLastPlaying = (): LastPlaying | null => {
     const shown = link?.shown() ?? null;
     if (shown !== null) {
@@ -230,6 +237,8 @@ export function usePlayMediaFile(
   const playNow = useEffectEvent(() => {
     const move = nextMove.current;
     nextMove.current = null;
+    // A cast is of the last Media File: the TV no longer takes over from this one
+    isCasting.current = false;
     if (move?.mediaFileId !== mediaFileId) {
       const {screen, takesOver, startAt = null} = opening;
       mutate(
@@ -245,16 +254,16 @@ export function usePlayMediaFile(
       return;
     }
 
-    mutate(
-      {kind: 'moves', ...move},
-      {
-        onError: error => {
-          if (hasCode(error, 'playing_elsewhere')) {
-            loseSession();
-          }
-        },
+    mutate(move, {
+      onError: error => {
+        if (hasCode(error, 'playing_elsewhere')) {
+          loseSession();
+        } else {
+          // Nothing plays anymore, which the Remote would still show
+          link?.close();
+        }
       },
-    );
+    });
   });
   // biome-ignore lint/correctness/useExhaustiveDependencies: once for each Media File
   useEffect(() => {
@@ -303,17 +312,20 @@ export function usePlayMediaFile(
     setLink(openedLink);
     return () => {
       openedLink.close();
-      forgetClosedScreen(queryClient, screenId);
+      // Another one has it, even with this ID, as a duplicated tab does
+      if (!hasLostSession.current) {
+        forgetClosedScreen(queryClient, screenId);
+      }
     };
   }, [screenToken, loseSession, queryClient, screenId]);
 
   // A request can say it first, when the socket is blocked
-  const hasLostSession = lostStatus !== null;
+  const isLost = lostStatus !== null;
   useEffect(() => {
-    if (hasLostSession) {
+    if (isLost) {
       link?.close();
     }
-  }, [hasLostSession, link]);
+  }, [isLost, link]);
 
   const readPlayed = (): PlayedMediaFile => {
     if (lostStatus !== null) {

@@ -4,7 +4,7 @@
  */
 import type {PlayingTracks, TrackChoice} from '@watchclub/api';
 import {hasForcedSubtitles} from '@watchclub/core/playback/forced-subtitles';
-import type {ReadyStream} from '@watchclub/core/playback/player';
+import type {StreamChoices} from '@watchclub/core/playback/player';
 import type {ScreenPlayer} from '@watchclub/core/playback-sessions/screen';
 import type {SubtitleTrack, VideoPlayer, VideoPlayerStatus} from 'expo-video';
 import {
@@ -25,11 +25,13 @@ export interface ExpoPlayer extends ScreenPlayer {
    * video itself ends once it's released
    */
   start: (listener: ExpoPlayerListener) => () => void;
+  /** Returns whether the video stays on its last picture, as the Player didn't move on: see `onEnded` */
+  hasEnded: () => boolean;
 }
 
 /** The load of a stream. */
 interface StreamLoad {
-  stream: Pick<ReadyStream, 'mediaFileId' | 'audioTracks' | 'textTracks' | 'startingTracks'>;
+  stream: StreamChoices;
   /** The second it starts at */
   startAt: number;
   /** The ones it starts on: the stream's, or those that played before an error */
@@ -38,7 +40,7 @@ interface StreamLoad {
   startsPaused: boolean;
 }
 
-/** What the Player does as its video plays. */
+/** The Player's side of its video, which tells it what happens. */
 interface ExpoPlayerListener {
   /** Takes the position, in seconds, every second as it plays */
   onTimeUpdate: (seconds: number) => void;
@@ -46,7 +48,8 @@ interface ExpoPlayerListener {
   onSeek: (seconds: number) => void;
   onReady: () => void;
   onPlayingChange: (isPlaying: boolean) => void;
-  onEnded: () => void;
+  /** Returns whether the Player stays on the ended video, rather than move on */
+  onEnded: () => boolean;
   onFailed: () => void;
 }
 
@@ -65,7 +68,8 @@ export function createExpoPlayer(
   let hasEnded = false;
   // What it does once it stops loading, as it then says that it isn't playing
   let staysPaused = startsPaused;
-  // The second it was moved to, until it's there: it can first say where it still is
+  // The second to start at, then the one it was moved to, until it's there: it can first say where it
+  // still is
   let movingTo: number | null = startAt;
 
   function handleChange() {
@@ -76,7 +80,11 @@ export function createExpoPlayer(
 
   function moveTo(seconds: number) {
     movingTo = seconds;
-    video.currentTime = seconds;
+    // Not before: on Android, a jump while the video decoder starts can leave a black screen that never
+    // plays
+    if (isReady) {
+      video.currentTime = seconds;
+    }
   }
 
   function handleStatus(status: VideoPlayerStatus) {
@@ -88,10 +96,9 @@ export function createExpoPlayer(
       if (isReady) {
         movingTo = null;
       } else {
-        // Not before: on Android, a jump while the video decoder starts can leave a black screen that
-        // never plays
         isReady = true;
-        moveTo(startAt);
+        // The User can have moved it as it loaded
+        moveTo(movingTo ?? startAt);
         if (!staysPaused) {
           video.play();
         }
@@ -141,7 +148,7 @@ export function createExpoPlayer(
     }
     const {audioTrack, availableAudioTracks, availableSubtitleTracks} = video;
     const subtitleTrack = pickedSubtitles ?? video.subtitleTrack;
-    const playing = {audioTrack, availableAudioTracks, subtitleTrack, ...changed};
+    const playing: VideoTracks = {audioTrack, availableAudioTracks, subtitleTrack, ...changed};
     const track = subtitlesToSwitchTo(stream.audioTracks, availableSubtitleTracks, playing);
     if (track !== undefined) {
       video.subtitleTrack = track;
@@ -160,6 +167,12 @@ export function createExpoPlayer(
     if (video.status !== 'readyToPlay' || !isReady) {
       handleStatus(video.status);
     }
+  }
+
+  function pause() {
+    staysPaused = true;
+    video.pause();
+    handleChange();
   }
 
   function isPaused(): boolean {
@@ -199,9 +212,11 @@ export function createExpoPlayer(
           handleChange();
         }),
         video.addListener('playToEnd', () => {
-          hasEnded = true;
-          startedListener.onEnded();
-          handleChange();
+          hasEnded = startedListener.onEnded();
+          if (hasEnded) {
+            // Android's player still wants to play, and would after a jump back
+            pause();
+          }
         }),
         video.addListener('audioTrackChange', ({audioTrack}) => {
           showForcedSubtitles({audioTrack});
@@ -222,6 +237,7 @@ export function createExpoPlayer(
       };
     },
 
+    hasEnded: () => hasEnded,
     shown: () => {
       if (!isReady || !hasPickedSubtitles || video.status === 'error') {
         return null;
@@ -263,11 +279,7 @@ export function createExpoPlayer(
       // The video says nothing while it's stalled
       handleChange();
     },
-    pause: () => {
-      staysPaused = true;
-      video.pause();
-      handleChange();
-    },
+    pause,
     seek: seconds => {
       // Forward stops at the end, where the video still has nothing left to play
       if (seconds < video.duration) {
@@ -294,21 +306,18 @@ export function createExpoPlayer(
 }
 
 /** Returns the name that the server gave the track, which its player has too, unlike its ID. */
-function nameOf(
-  tracks: ReadonlyArray<Pick<TrackChoice, 'id' | 'name'>>,
-  trackId: string | null,
-): string | undefined {
+function nameOf(tracks: readonly TrackChoice[], trackId: string | null): string | undefined {
   return tracks.find(({id}) => id === trackId)?.name;
 }
 
 /**
  * Returns the IDs of the tracks that play, from their names. The iPhone's player doesn't name the only
  * Audio Track of a video: it's then the one that the stream starts on. Another one that the server
- * didn't name so is null, such as an Audio Track without a language. So are the forced subtitles, which show while subtitles
- * are off.
+ * didn't name so is null, such as an Audio Track without a language. So are the forced subtitles, which
+ * show while subtitles are off.
  */
 function playingTracksByName(
-  {audioTracks, textTracks, startingTracks}: StreamLoad['stream'],
+  {audioTracks, textTracks, startingTracks}: StreamChoices,
   {audio, subtitles}: PlayingTrackNames,
 ): PlayingTracks {
   const playingAudioId = audioTracks.find(({name}) => name === audio)?.id ?? null;

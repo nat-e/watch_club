@@ -1,4 +1,4 @@
-import type {MediaFileToOpen, Playback, ScreenPosition} from '@watchclub/api';
+import type {MediaFileToOpen, Playback, ScreenCommand, ScreenPosition} from '@watchclub/api';
 import type {CastReceiverContext} from 'chromecast-caf-receiver/cast.framework';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {start, stop} from '@/tv/tv';
@@ -10,7 +10,7 @@ import {FakeManager, FRAMEWORK, playbackOf} from './fake-caf';
 let manager: FakeManager;
 const close = vi.fn<() => void>();
 
-/** What the TV asked the API, in order */
+/** The requests that the API got from the TV, in order */
 let opened: MediaFileToOpen[];
 let positions: ScreenPosition[];
 let requests: Request[];
@@ -18,7 +18,7 @@ let requests: Request[];
 /** Answers a Media File to open. Tests replace it to fail */
 let answerOpen: (mediaFileId: string) => Response;
 
-/** What the API says of each Media File */
+/** The API's answers, by Media File */
 const PLAYBACKS: Record<string, Partial<Playback>> = {
   first: {next: {media_file_id: 'second', media: [], parts: []}},
   // The next Episode is missing from the Library
@@ -167,7 +167,7 @@ describe('the TV', () => {
 
   it('keeps the Quality picked for the Media Files that have it', async () => {
     await castAndPlay();
-    const pick = {kind: 'pick_quality', quality: '1080p'} as const;
+    const pick: ScreenCommand = {kind: 'pick_quality', quality: '1080p'};
     FakeSocket.last().say({kind: 'command', command: pick});
     await manager.lastLoad().finish(60);
 
@@ -175,14 +175,14 @@ describe('the TV', () => {
     // The second one doesn't have it
     expect(manager.lastLoad().request.media.contentUrl).not.toContain('quality=');
     await manager.lastLoad().finish(0);
-    const upNext = {
+    const upNext: ScreenCommand = {
       kind: 'open',
       media_file_id: 'first',
       position_seconds: 0,
       tracks: null,
       quality: null,
       is_paused: false,
-    } as const;
+    };
     FakeSocket.last().say({kind: 'command', command: upNext});
     await settle();
 

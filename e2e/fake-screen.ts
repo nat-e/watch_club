@@ -3,12 +3,12 @@
  * server as WatchClub's own do, but plays no video: it only says that it did what it's told to, at the
  * position it's told to be at. It's there for the tests of every target.
  */
-import {ADMIN, hasProperty, playOnNewScreen, type ScreenKind, savePosition, signIn} from './api.ts';
+import {ADMIN, hasProperty, playOnNewScreen, savePosition, signIn} from './api.ts';
 import {WORKTREE} from './worktree.ts';
 
 /** An Episode to play on another Screen. */
 export interface ScreenPlay {
-  kind: ScreenKind;
+  kind: 'browser' | 'phone' | 'tv';
   /** Such as "Chrome on Mac" or "Living Room" */
   screenName: string;
   /** The TMDB ID of its TV Show, whose season 1 it's in */

@@ -27,8 +27,8 @@ import {mediaSubtitle} from './titles';
 /** The seconds that Back and Forward move the video by, in the Player and on the Remote. */
 export const SKIP_SECONDS = 10;
 
-/** What a Player opens with, and the moves it leaves to the app, which knows its screens. */
-export interface PlayerOptions {
+/** The way a Player opens, and the moves it leaves to the app, which knows its screens. */
+interface PlayerOptions {
   /** The Screen that this app is */
   screen: Screen;
   /**
@@ -74,21 +74,9 @@ interface ReadyPlayback {
   handleMediaFileEnded: () => void;
 }
 
-/** The stream of a Media File the Player can play. */
-export interface ReadyStream {
-  /**
-   * Its master playlist, with a stream token that changes each time the Player opens a Media File, so
-   * each app keys its player on it
-   */
-  url: string;
+/** The tracks and Qualities of a stream, as its server names them. */
+export interface StreamChoices {
   mediaFileId: string;
-  /**
-   * The second it starts at: the one the User asked for, else 0 once the Player moved to it, else
-   * where the User stopped, or 0
-   */
-  startAt: number;
-  /** The parts of its video that WatchClub found, by start, such as its Intro */
-  markers: Marker[];
   /**
    * The tracks that its player offers, with the names that its playlist gives them. Each Audio Track comes
    * with the forced subtitles that show with it while subtitles are off
@@ -99,6 +87,22 @@ export interface ReadyStream {
   startingTracks: PlayingTracks;
   /** The best first */
   qualities: QualityChoice[];
+}
+
+/** The stream of a Media File the Player can play. */
+export interface ReadyStream extends StreamChoices {
+  /**
+   * Its master playlist, with a stream token that changes each time the Player opens a Media File, so
+   * each app keys its player on it
+   */
+  url: string;
+  /**
+   * The second it starts at: the one the User asked for, else 0 once the Player moved to it, else
+   * where the User stopped, or 0
+   */
+  startAt: number;
+  /** The parts of its video that WatchClub found, by start, such as its Intro */
+  markers: Marker[];
   /** The Content it's from, whose Watch Progress it moves */
   contentId: string;
   /** The Screen that plays it */

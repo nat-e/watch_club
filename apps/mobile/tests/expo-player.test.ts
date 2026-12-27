@@ -1,4 +1,5 @@
 import type {PlayerSnapshot, PlayingTracks} from '@watchclub/api';
+import type {StreamChoices} from '@watchclub/core/playback/player';
 import type {AudioTrack, SubtitleTrack, VideoPlayer} from 'expo-video';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 import {createExpoPlayer, type ExpoPlayer} from '@/components/playback/expo-player';
@@ -8,7 +9,7 @@ const FRENCH: AudioTrack = {language: 'fr', label: 'français', name: 'French', 
 const FULL: SubtitleTrack = {language: 'fr', label: 'français', name: 'French', isDefault: true};
 const FORCED: SubtitleTrack = {language: 'fr', label: 'français', name: 'French (forced)'};
 
-const STREAM = {
+const STREAM: StreamChoices = {
   mediaFileId: 'file',
   audioTracks: [
     // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
@@ -22,6 +23,7 @@ const STREAM = {
   textTracks: [{id: 'text-fr', name: 'French'}],
   startingTracks: {audio_track_id: 'audio-en', text_track_id: 'text-fr'},
   // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
+  qualities: [],
 };
 
 /** expo-video's player, which does what a test says. */
@@ -71,7 +73,7 @@ const listener = {
   onTimeUpdate: vi.fn<(seconds: number) => void>(),
   onSeek: vi.fn<(seconds: number) => void>(),
   onPlayingChange: vi.fn<(isPlaying: boolean) => void>(),
-  onEnded: vi.fn<() => void>(),
+  onEnded: vi.fn<() => boolean>(),
   onFailed: vi.fn<() => void>(),
 };
 
@@ -162,12 +164,10 @@ describe('createExpoPlayer', () => {
   });
 
   it('goes on with the tracks that played before an error', () => {
-    // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
     player = newPlayer({
       startsPaused: false,
       tracks: {audio_track_id: 'audio-fr', text_track_id: null},
     });
-    // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
     video.availableSubtitleTracks.push(FULL, FORCED);
     load();
 
@@ -244,7 +244,42 @@ describe('createExpoPlayer', () => {
     expect(snapshot()?.position_seconds).toBe(601);
   });
 
+  it('starts where the User moved it as it loaded, and not before it is ready', () => {
+    player.start(listener);
+
+    player.seek(600);
+    expect(listener.onSeek).toHaveBeenCalledExactlyOnceWith(600);
+    expect(video.currentTime).toBe(0);
+    video.emit('sourceLoad', {availableSubtitleTracks: [FULL], duration: 1200});
+    video.setStatus('readyToPlay');
+
+    expect(video.currentTime).toBe(600);
+    expect(snapshot()?.position_seconds).toBe(600);
+  });
+
+  it('stays paused on a video that ended, unless the Player moves on', () => {
+    listener.onEnded.mockReturnValueOnce(false);
+    load();
+    video.emit('playToEnd');
+    expect(player.hasEnded()).toBe(false);
+    expect(video.pause).not.toHaveBeenCalled();
+
+    listener.onEnded.mockReturnValueOnce(true);
+    video.emit('playToEnd');
+    expect(player.hasEnded()).toBe(true);
+    // Android's player still wants to play, and would after a jump back
+    expect(video.pause).toHaveBeenCalledOnce();
+    video.setStatus('idle');
+
+    player.seek(1200);
+    expect(player.hasEnded()).toBe(true);
+    player.seek(600);
+    expect(player.hasEnded()).toBe(false);
+    expect(snapshot()?.is_paused).toBe(true);
+  });
+
   it('plays a video that ended from its beginning', () => {
+    listener.onEnded.mockReturnValueOnce(true);
     load();
     video.emit('playToEnd');
     video.setStatus('idle');

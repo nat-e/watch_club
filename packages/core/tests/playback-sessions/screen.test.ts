@@ -1,7 +1,14 @@
-import {client, type PlayerSnapshot, type ScreenReport, type ShownPlayback} from '@watchclub/api';
+import {
+  client,
+  type PlayerSnapshot,
+  type PlayingTracks,
+  type ScreenReport,
+  type ShownPlayback,
+} from '@watchclub/api';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {
   connectScreen,
+  type OpenCommand,
   type ScreenLink,
   type ScreenOptions,
   type ScreenPlayer,
@@ -192,7 +199,7 @@ describe('reporting', () => {
 
   it('says when it pauses, changes tracks, seeks or falls behind', () => {
     const {player, socket} = play();
-    const tracks = {audio_track_id: 'fr', text_track_id: null};
+    const tracks: PlayingTracks = {audio_track_id: 'fr', text_track_id: null};
 
     for (const change of [
       {is_paused: true},
@@ -251,7 +258,7 @@ describe('reporting', () => {
     const {socket} = play();
     socket.reports.length = 0;
 
-    link.reportFailure('905 LOAD_FAILED', true);
+    link.reportFailure('905 LOAD_FAILED', /* isFatal= */ true);
     socket.say({kind: 'ping'});
 
     expect(socket.reports).toEqual([
@@ -271,14 +278,14 @@ describe('following', () => {
     socket.say({kind: 'command', command: {kind: 'pick_audio', track_id: 'fr'}});
     socket.say({kind: 'command', command: {kind: 'pick_subtitles', track_id: null}});
     socket.say({kind: 'command', command: {kind: 'pick_quality', quality: '720p'}});
-    const open = {
+    const open: OpenCommand = {
       kind: 'open',
       media_file_id: 'next',
       position_seconds: 0,
       tracks: null,
       quality: null,
       is_paused: false,
-    } as const;
+    };
     socket.say({kind: 'command', command: open});
 
     expect(player.play).toHaveBeenCalledOnce();

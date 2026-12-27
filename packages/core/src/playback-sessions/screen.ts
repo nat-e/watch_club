@@ -86,7 +86,7 @@ export interface ScreenLink {
   close: () => void;
 }
 
-/** What the server last heard, which the Remote moves on from. */
+/** The last report that the server heard, which the Remote moves on from. */
 interface SentPlayback {
   shown: ShownPlayback;
   /** In milliseconds since the epoch */

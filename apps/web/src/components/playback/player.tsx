@@ -40,7 +40,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from '@/components/ui/empty';
-import {useThisScreen} from '@/lib/this-screen';
+import {renewScreenId, useThisScreen} from '@/lib/this-screen';
 
 /**
  * The Player, where a User watches a Media File from where they stopped: full-viewport HLS video,
@@ -75,6 +75,14 @@ export function Player({
     openMediaFile: onOpenMediaFile,
     close: onClose,
   });
+
+  const playsElsewhere =
+    playback.status === 'playingElsewhere' || playback.status === 'onActiveScreen';
+  useEffect(() => {
+    if (playsElsewhere) {
+      renewScreenId();
+    }
+  }, [playsElsewhere]);
 
   return (
     <main className="relative h-dvh w-full overflow-hidden bg-black text-white">
@@ -155,12 +163,18 @@ function Stream({
   });
   const [isUsingSeekBar, setIsUsingSeekBar] = useState(false);
   const renditionUrlsById = useStreamQualities(adapter);
-  const {mediaFileId, audioTracks, textTracks, qualities} = stream;
+  const {mediaFileId, audioTracks, textTracks, startingTracks, qualities} = stream;
   const {link} = stream.screen;
   const player = useMemo(
-    () => createHlsPlayer(adapter, {mediaFileId, audioTracks, textTracks, qualities}, position),
-    [adapter, mediaFileId, audioTracks, textTracks, qualities, position],
+    () =>
+      createHlsPlayer(
+        adapter,
+        {mediaFileId, audioTracks, textTracks, startingTracks, qualities},
+        position,
+      ),
+    [adapter, mediaFileId, audioTracks, textTracks, startingTracks, qualities, position],
   );
+  useEffect(() => player.start(), [player]);
   useEffect(() => link.control(player), [link, player]);
   const casting = useCasting(CHROME_CAST_SENDER, {stream, playback, player}, message => {
     toast.error(message);

@@ -13,7 +13,7 @@ import {useReleasingSharedObject} from 'expo';
 import {Redirect, router} from 'expo-router';
 import {createVideoPlayer, type VideoPlayer, VideoView} from 'expo-video';
 import type {TFunction} from 'i18next';
-import {useEffect, useEffectEvent, useMemo, useRef, useState} from 'react';
+import {useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore} from 'react';
 import {useTranslation} from 'react-i18next';
 import {ActivityIndicator, AppState, Platform, Text, View} from 'react-native';
 import {toast} from 'sonner-native';
@@ -157,8 +157,6 @@ function Stream({
     handleTimeUpdate,
     savePosition,
   });
-  // Whether the video stays on its last picture, as the User canceled what comes next
-  const [hasEnded, setHasEnded] = useState(false);
   // The position the controls show, every second
   const [positionSeconds, setPositionSeconds] = useState(startAt);
   // Whether any load of the stream got to the video, from when on its position means something
@@ -188,14 +186,11 @@ function Stream({
     [video],
   );
 
+  const hasEnded = useSyncExternalStore(player.onChange, player.hasEnded);
+
   const handlePosition = (seconds: number) => {
     handleTimeUpdate(seconds);
     setPositionSeconds(seconds);
-  };
-  const handleSeek = (seconds: number) => {
-    // The User moves a video that ended back, unless it's to its end again
-    setHasEnded(last => last && seconds >= video.duration);
-    handlePosition(seconds);
   };
   const handlePlayingChange = (isPlaying: boolean) => {
     if (isPlaying) {
@@ -205,24 +200,16 @@ function Stream({
     }
   };
   // The latest one, as the User can have canceled what comes next since the video started
-  const handleEnded = useEffectEvent(() => {
-    if (automaticNext.handleEnded()) {
-      // Android's player still wants to play, and would after a jump back
-      video.pause();
-      setHasEnded(true);
-    }
-  });
+  const handleEnded = useEffectEvent(() => automaticNext.handleEnded());
   const startPlayer = useEffectEvent(() =>
     player.start({
       onReady: () => {
         hasLoaded.current = true;
       },
       onTimeUpdate: handlePosition,
-      onSeek: handleSeek,
+      onSeek: handlePosition,
       onPlayingChange: handlePlayingChange,
-      onEnded: () => {
-        handleEnded();
-      },
+      onEnded: () => handleEnded(),
       onFailed: handleError,
     }),
   );

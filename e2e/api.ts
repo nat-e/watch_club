@@ -158,11 +158,14 @@ export async function suggestedFile(tvShowTmdbId: string, episodeNumber: number)
   return (await suggestedVersion(episodeId, token)).fileName;
 }
 
-/** What a Screen runs on, as the API names it. */
-export type ScreenKind = 'browser' | 'phone' | 'tv';
+/** A Screen, as the API describes it. */
+interface NamedScreen {
+  kind: 'browser' | 'phone' | 'tv';
+  name: string;
+}
 
-/** What a Screen plays, once its User pressed Play on it. */
-export interface PlayedOnScreen {
+/** The Media File that a Screen plays, once its User pressed Play on it. */
+interface PlayedOnScreen {
   mediaFileId: string;
   /** Signs what the Screen asks */
   screenToken: string;
@@ -175,7 +178,7 @@ export interface PlayedOnScreen {
 export async function playOnNewScreen(
   tvShowTmdbId: string,
   episodeNumber: number,
-  screen: {kind: ScreenKind; name: string},
+  screen: NamedScreen,
   token: string,
 ): Promise<PlayedOnScreen> {
   const {episodeId} = await findEpisode(tvShowTmdbId, episodeNumber, token);
@@ -226,7 +229,7 @@ interface Version {
 
 /** Plays a Version up to this second, or to its end, on a new Screen that then leaves. */
 async function stopAt(version: Version, seconds: number, token: string): Promise<void> {
-  const screen = {kind: 'browser', name: 'Firefox on Linux'} as const;
+  const screen: NamedScreen = {kind: 'browser', name: 'Firefox on Linux'};
   const {screenToken} = await playVersion(version, screen, token);
   await savePosition(version.mediaFileId, seconds, screenToken);
 }
@@ -245,7 +248,7 @@ export async function savePosition(
 /** Plays a Version on a new Screen, in place of the one that plays. */
 async function playVersion(
   {mediaFileId}: Version,
-  screen: {kind: ScreenKind; name: string},
+  screen: NamedScreen,
   token: string,
 ): Promise<PlayedOnScreen> {
   const toPlay = {

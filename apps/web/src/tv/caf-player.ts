@@ -43,7 +43,7 @@ export interface CafPlayer extends ScreenPlayer {
   dispose: () => void;
 }
 
-/** What the player tells its Screen, beside what it shows. */
+/** The Screen's side of the player, which tells it what happens, beside what it shows. */
 interface CafListener {
   /** The video played to its end, at this second */
   onEnded: (positionSeconds: number) => void;
@@ -54,7 +54,7 @@ interface CafListener {
 /** The video that CAF loads, then plays. */
 interface Video {
   playback: Playback;
-  /** Where it starts, and what the User does with it until it's there */
+  /** The place it starts from, which moves with what the User does until it's there */
   start: Place;
   /** The tracks to show once CAF knows them */
   tracks: PlayingTracks;

@@ -1,9 +1,9 @@
 import type {HlsJsAdapter} from '@videojs/react/media/hlsjs-video';
 import type {AudioTrackChoice, QualityChoice, ShownPlayback, TrackChoice} from '@watchclub/api';
-import type {ScreenPlayer} from '@watchclub/core/playback-sessions/screen';
+import type {StreamChoices} from '@watchclub/core/playback/player';
 import Hls from 'hls.js';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import {createHlsPlayer} from '@/components/playback/hls-player';
+import {createHlsPlayer, type HlsPlayer} from '@/components/playback/hls-player';
 
 const HAVE_METADATA = 1;
 const HAVE_CURRENT_DATA = 2;
@@ -28,6 +28,15 @@ const TEXT_TRACKS: TrackChoice[] = [
   {id: 'en', name: 'English'},
   {id: 'fr', name: 'French'},
 ];
+
+const STREAM: StreamChoices = {
+  mediaFileId: 'file',
+  audioTracks: AUDIO_TRACKS,
+  textTracks: TEXT_TRACKS,
+  // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+  startingTracks: {audio_track_id: 'en', text_track_id: 'en'},
+  qualities: QUALITIES,
+};
 
 /** The hls.js of a video with two Audio Tracks and two Text Tracks, and a track without a playlist. */
 class FakeEngine {
@@ -117,7 +126,12 @@ class FakeVideo extends EventTarget {
   engine: FakeEngine | null = new FakeEngine();
   // biome-ignore-end lint/style/useReadonlyClassProperties: the tests set them
   readonly textTracks = new FakeTextTracks();
-  readonly videoRenditions = new FakeRenditions(this);
+  private readonly renditions = new FakeRenditions(this);
+
+  // Video.js only has them once hls.js exists
+  get videoRenditions() {
+    return this.engine === null ? undefined : this.renditions;
+  }
 
   emit(event: string) {
     this.dispatchEvent(new Event(event));
@@ -125,8 +139,8 @@ class FakeVideo extends EventTarget {
 }
 
 let video: FakeVideo;
-let player: ScreenPlayer;
-let stopListening: () => void;
+let player: HlsPlayer;
+let stop: () => void;
 const onChange = vi.fn<() => void>();
 
 beforeEach(() => {
@@ -142,10 +156,11 @@ beforeEach(() => {
   player = createHlsPlayer(
     // biome-ignore lint/nursery/noUnsafeTypeAssertion: it has all that the player uses
     video as unknown as HlsJsAdapter,
-    {mediaFileId: 'file', audioTracks: AUDIO_TRACKS, textTracks: TEXT_TRACKS, qualities: QUALITIES},
+    STREAM,
     () => 600,
   );
-  stopListening = player.onChange(onChange);
+  stop = player.start();
+  player.onChange(onChange);
 });
 
 afterEach(() => {
@@ -260,6 +275,39 @@ describe('createHlsPlayer', () => {
     expect(shown().snapshot.quality).toBeNull();
   });
 
+  it('hears of a Quality picked while paused, on an hls.js that came after it started', () => {
+    stop();
+    const {engine} = video;
+    video.engine = null;
+    stop = player.start();
+    video.engine = engine;
+    video.emit('loadstart');
+    video.paused = true;
+
+    player.pickQuality('480p');
+
+    expect(onChange).toHaveBeenCalledOnce();
+    expect(player.shown()?.snapshot).toMatchObject({quality: '480p'});
+  });
+
+  it('follows its video however many listen to it', () => {
+    stop();
+    video = new FakeVideo();
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: it has all that the player uses
+    player = createHlsPlayer(video as unknown as HlsJsAdapter, STREAM, () => 600);
+    stop = player.start();
+
+    // Nobody listens
+    video.emit('playing');
+    expect(player.shown()).not.toBeNull();
+
+    const stopListening = player.onChange(onChange);
+    player.onChange(onChange)();
+    stopListening();
+    video.emit('pause');
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   it('hears another Audio Track from the hls.js that the video has by then', () => {
     const switchAudio = (engine: FakeEngine | null) => {
       engine?.emit(Hls.Events.AUDIO_TRACK_SWITCHING);
@@ -277,7 +325,7 @@ describe('createHlsPlayer', () => {
 
     // The video lets go of it before the page does
     video.engine = null;
-    stopListening();
+    stop();
     switchAudio(second);
     video.emit('pause');
     expect(onChange).toHaveBeenCalledTimes(2);
