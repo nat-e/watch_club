@@ -44,8 +44,8 @@ import {useThisScreen} from '@/lib/this-screen';
 
 /**
  * The Player, where a User watches a Media File from where they stopped: full-viewport HLS video,
- * Phoenix-style auto-hiding controls with Quality, Audio, and Subtitles menus, keyboard shortcuts,
- * and previous/next Episode or Part navigation. When an error stops playback, it reloads the stream
+ * auto-hiding controls with Quality, Audio, and Subtitles menus, keyboard shortcuts, and
+ * previous/next Episode or Part navigation. When an error stops playback, it reloads the stream
  * once from where it stopped, then shows the error. Once the User plays on another Screen, it stops
  * and says so. It opens the Remote once they cast to a TV, or when another Screen plays the video
  * instead. The Remote on their other devices controls it.
@@ -114,8 +114,8 @@ interface OpenReport {
 }
 
 /**
- * The video stream and its Phoenix-style Video.js player: handles gestures, document hotkeys, buffering spinner, retry-once-on-error, casting, reporting a problem,
- * and saving how far the User is.
+ * The video stream and its Video.js player: handles gestures, document hotkeys, buffering spinner,
+ * retry-once-on-error, casting, reporting a problem, and saving how far the User is.
  */
 function Stream({
   stream,
@@ -373,7 +373,7 @@ function useStreamQualities(adapter: HlsJsAdapter | null): ReadonlyMap<string, s
   return renditionUrlsById;
 }
 
-/** The Phoenix-style auto-hiding controls overlay: top header, center transport row, and footer. */
+/** The auto-hiding controls overlay: top header, center transport row, and footer. */
 function PlayerControls({
   mediaFileId,
   title,

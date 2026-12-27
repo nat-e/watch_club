@@ -17,9 +17,9 @@ const STATUS_ICONS: Record<ContentRequestStatus['kind'], icons.LucideIcon> = {
 };
 
 /**
- * The icon of a Content Request Status, in its color, as in the Phoenix app: purple while a Source
- * downloads it, red when it's stuck, and quiet otherwise. `className` sets its size, and a color
- * with a trailing `!` to replace its own.
+ * The icon of a Content Request Status, in its color: purple while a Source downloads it, red when
+ * it's stuck, and quiet otherwise. `className` sets its size, and a color with a trailing `!` to
+ * replace its own.
  */
 export function RequestStatusIcon({
   status,

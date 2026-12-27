@@ -66,9 +66,9 @@ import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/ui/tooltip';
 type PlaylistDialog = 'add' | 'share' | 'rename' | 'delete';
 
 /**
- * An open Playlist, as in the Phoenix app: its name, who has it and what it holds, with Add for the
- * Users who can edit it, and Share and its other actions for its owner. Then its Contents, the last
- * added first, which load more as the User scrolls.
+ * An open Playlist: its name, who has it and what it holds, with Add for the Users who can edit it,
+ * and Share and its other actions for its owner. Then its Contents, the last added first, which
+ * load more as the User scrolls.
  */
 export function PlaylistView({playlistId}: {playlistId: string}) {
   const {t} = useTranslation('core');
@@ -432,9 +432,9 @@ function PlaylistContents({
 }
 
 /**
- * A Content in the Playlist, as in the Phoenix app: its poster, with how far the User got, and its
- * title, which open its page, its year and type, its Play or Request button, and a menu to remove it
- * for the Users who can. Once the Playlist is shared, who added it, under the title.
+ * A Content in the Playlist: its poster, with how far the User got, and its title, which open its
+ * page, its year and type, its Play or Request button, and a menu to remove it for the Users who
+ * can. Once the Playlist is shared, who added it, under the title.
  */
 function PlaylistItemRow({
   playlist,

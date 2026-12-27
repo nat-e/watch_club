@@ -3,9 +3,7 @@ name: copywriting
 description: "Write WatchClub's interface text in English and French, and translate it with i18next. Use before writing or changing interface text or the translation files."
 ---
 
-Write WatchClub's interface text in English and French. Use the terms in `CONTEXT.md`.
-
-When the Phoenix app, `~/dev/watch_club`, already shows a message, copy its English and French from `priv/gettext`, even where it departs from these rules or `CONTEXT.md`.
+Write WatchClub's interface text in English and French. Use the terms in `docs/glossary.md`.
 
 ## Voice
 

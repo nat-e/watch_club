@@ -585,8 +585,7 @@ fn audio_track_name(track: &AudioTrack, locale: Locale, original_language: Optio
 /// Returns the name of the language in the Locale, such as "Portuguese (Brazil)" or "Portugais
 /// (Brésil)", and CLDR's name for an unknown language when a track has none.
 ///
-/// It starts with a capital, as the Phoenix app's names do: French and Polish name a language in
-/// lower case, where the Player shows it as a label of its own.
+/// It starts with a capital: French and Polish name a language in lower case, where the Player shows it as a label of its own.
 fn language_name(language: Option<&str>, locale: Locale) -> String {
     let language_id: LanguageIdentifier = language
         .and_then(|language| language.parse().ok())

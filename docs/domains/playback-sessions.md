@@ -75,7 +75,7 @@ sequenceDiagram
 
 A cast makes a new Screen, which takes over from the Player, then opens what it showed. The app asks for the TV's Screen token, and sends it to WatchClub's receiver page on the TV, over Google Cast. The page then talks to the server itself, so the device that cast can leave. The server keeps what the Player showed for 30 seconds, and nothing changes until the TV connects: a cast that fails leaves the Player as it was. After that, a Chromecast is like any other Screen.
 
-Google Cast opens a page at the fixed address of a Cast app, which each Instance can't register for itself. So every Instance shares the receiver page, `cast_receiver/index.html`, which GitHub Pages publishes from `main`. It holds nothing of an Instance: it runs the TV's code of the one that casts, `apps/web/src/tv`, which can change with each release. The page can't: it has to work with older Instances too.
+Google Cast opens a page at the fixed address of a Cast app, which each Instance can't register for itself. So every Instance shares the receiver page, `cast_receiver/index.html`, which GitHub Pages publishes from the latest release. Development builds use a test Cast app, whose page comes from `main`. It holds nothing of an Instance: it runs the TV's code of the one that casts, `apps/web/src/tv`, which can change with each release. The page can't: it has to work with older Instances too.
 
 ```mermaid
 sequenceDiagram

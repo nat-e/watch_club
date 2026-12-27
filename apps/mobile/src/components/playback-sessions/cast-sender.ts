@@ -1,7 +1,7 @@
 /** Casting from an iPhone or an Android phone, with Google's own SDKs: see `modules/google-cast`. */
 import {client} from '@watchclub/api';
 import {
-  CAST_APP_ID,
+  CAST_APP_IDS,
   CAST_NAMESPACE,
   type CastMessage,
 } from '@watchclub/core/playback-sessions/cast-app';
@@ -22,7 +22,8 @@ export const NATIVE_CAST_SENDER: CastSender = {
 
   connect: async () => {
     const sdk = googleCast;
-    const tvName = (await sdk?.connect(CAST_APP_ID)) ?? null;
+    const castAppId = __DEV__ ? CAST_APP_IDS.development : CAST_APP_IDS.production;
+    const tvName = (await sdk?.connect(castAppId)) ?? null;
     if (sdk === null || tvName === null) {
       return null;
     }

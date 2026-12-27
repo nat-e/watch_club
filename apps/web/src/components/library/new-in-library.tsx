@@ -11,8 +11,8 @@ import {buttonVariants} from '@/components/ui/button';
 import {Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle} from '@/components/ui/empty';
 
 /**
- * The rows of what's new in the Library on Home, as in the Phoenix app: posters that scroll sideways,
- * or an invitation to request something while the Library is empty. Nothing while it loads.
+ * The rows of what's new in the Library on Home: posters that scroll sideways, or an invitation to
+ * request something while the Library is empty. Nothing while it loads.
  */
 export function NewInLibrarySection() {
   const {status, rows, retry} = useNewInLibrary();

@@ -42,7 +42,7 @@ The Remote then works from any browser and any device. To try it in the mobile a
 Casting from the mobile app itself needs a real Chromecast, as Google's SDKs for phones have no emulator. The Cast button shows in development, and opens Google's list of TVs, but a TV can't load WatchClub from a development server. To try it all:
 
 1. Run WatchClub [on HTTPS, where the TV can reach it](playback/casting.md#host-it-for-tvs), with the server's code of your branch
-2. Until the Cast app is published, register the Chromecast's serial number in the [Google Cast console](https://cast.google.com/publish)
+2. Register the Chromecast's serial number in the [Google Cast console](https://cast.google.com/publish): development builds use the test Cast app, which only opens on registered TVs
 3. Run the app on a phone on the same Wi-Fi, and sign in at that address: the development app also takes one, until it restarts
 
 ### Mobile app
@@ -55,7 +55,7 @@ The repo comes with an optional catalog of free-licensed clips to try the app wi
 
 The worktrees share the catalog, so a change made in one worktree shows in all of them. `pnpm catalog:reset` undoes every change.
 
-The apps start from a snapshot, which for Radarr, Sonarr and Sportarr comes from the Phoenix app's `mix dev.catalog.seed`. WatchClub's seed, `pnpm --filter server seed`, adds the four apps and the catalog's folders of movies, TV shows, sports events and ebooks as Sources, and imports their files.
+The apps start from a snapshot, which for Radarr, Sonarr and Sportarr comes from `mix dev.catalog.seed` in v0.1.18, the last version written in Elixir. WatchClub's seed, `pnpm --filter server seed`, adds the four apps and the catalog's folders of movies, TV shows, sports events and ebooks as Sources, and imports their files.
 
 Chaptarr's snapshot was made by hand. To make it again, start an empty Chaptarr with the catalog at `/media`, and add `/media/chaptarr` as its ebook root folder, on its E-Book quality profile and Ebook Default metadata profile: Chaptarr adds the folder's authors and matches their files. Match the files it leaves unmapped in its Wanted > Manual Import, then copy its `/config`, without `MediaCover` and `logs`, to the `watch_club_rs_chaptarr_snapshot` volume, and put its API key in the seed's `catalog.rs`.
 

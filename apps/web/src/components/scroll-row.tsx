@@ -4,9 +4,9 @@ import {type ReactNode, useEffect, useState} from 'react';
 import {Button} from '@/components/ui/button';
 
 /**
- * A row of items that scrolls sideways, without a scrollbar, as in the Phoenix app. Each edge
- * fades while there's more to scroll that way. With a mouse, arrows show on hover and scroll by
- * most of the row's width. Keyboard users scroll by moving the focus through the items.
+ * A row of items that scrolls sideways, without a scrollbar. Each edge fades while there's more to
+ * scroll that way. With a mouse, arrows show on hover and scroll by most of the row's width.
+ * Keyboard users scroll by moving the focus through the items.
  *
  * The row runs into the page's margins, so the items scroll to the screen's edge, and snap to the
  * margin.

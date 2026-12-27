@@ -1,0 +1,148 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    ":semanticCommits",
+    ":prHourlyLimitNone",
+    ":maintainLockFilesWeekly",
+    "helpers:pinGitHubActionDigests",
+    "customManagers:dockerfileVersions",
+    "customManagers:biomeVersions",
+    "customManagers:githubActionsVersions"
+  ],
+  "schedule": ["* 0-5 * * 1"],
+  "minimumReleaseAge": "7 days",
+  "osvVulnerabilityAlerts": true,
+  "platformAutomerge": false,
+  "mise": {
+    "lockFileMaintenance": {
+      "enabled": false
+    }
+  },
+  "packageRules": [
+    {
+      "description": "One weekly PR for all patch updates, merged by Renovate once CI passes",
+      "matchUpdateTypes": ["patch"],
+      "groupName": "patch dependencies",
+      "groupSlug": "patch",
+      "automerge": true
+    },
+    {
+      "description": "One weekly PR for all minor updates, merged by hand",
+      "matchUpdateTypes": ["minor"],
+      "groupName": "minor dependencies",
+      "groupSlug": "minor"
+    },
+    {
+      "description": "Rust in mise.toml and in the Dockerfile move together",
+      "matchPackageNames": ["rust", "rust-lang/rust"],
+      "groupName": "rust",
+      "groupSlug": "rust",
+      "automerge": false
+    },
+    {
+      "description": "Node in mise.toml and in the Dockerfile move together",
+      "matchPackageNames": ["node"],
+      "groupName": "node",
+      "groupSlug": "node",
+      "automerge": false
+    },
+    {
+      "description": "pnpm in mise.toml, package.json and the Dockerfile move together",
+      "matchPackageNames": ["pnpm"],
+      "groupName": "pnpm",
+      "groupSlug": "pnpm",
+      "automerge": false
+    },
+    {
+      "description": "SQLx and its command line tool move together",
+      "matchPackageNames": ["sqlx", "sqlx-cli"],
+      "groupName": "sqlx",
+      "groupSlug": "sqlx",
+      "automerge": false
+    },
+    {
+      "description": "With two copies of OpenTelemetry in the server, its spans silently vanish: see apps/server/Cargo.toml",
+      "matchManagers": ["cargo"],
+      "matchPackageNames": ["opentelemetry*", "tracing-opentelemetry", "sqlx-otel"],
+      "matchUpdateTypes": ["minor", "major"],
+      "groupName": "opentelemetry",
+      "groupSlug": "opentelemetry"
+    },
+    {
+      "description": "Biome in package.json and the biome.json schema move together",
+      "matchPackageNames": ["@biomejs/biome"],
+      "groupName": "biome",
+      "groupSlug": "biome",
+      "automerge": false
+    },
+    {
+      "description": "Any alpha can break its API, see pnpm-workspace.yaml",
+      "matchPackageNames": ["@tanstack/react-form"],
+      "groupName": "tanstack form",
+      "groupSlug": "tanstack-form",
+      "automerge": false
+    },
+    {
+      "description": "CI doesn't build the mobile app, so its updates are merged by hand",
+      "matchFileNames": ["apps/mobile/**"],
+      "groupName": "mobile dependencies",
+      "groupSlug": "mobile",
+      "automerge": false
+    },
+    {
+      "description": "Expo's SDK picks the versions of these: upgrade them by hand, with `expo install --fix`",
+      "matchPackageNames": [
+        "expo",
+        "expo-*",
+        "@expo/*",
+        "react",
+        "react-dom",
+        "@types/react",
+        "@types/react-dom",
+        "react-native",
+        "react-native-*",
+        "@react-native-tvos/*",
+        "@sentry/react-native"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "Postgres can't read the data of another major version",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["postgres"],
+      "matchUpdateTypes": ["major"],
+      "enabled": false
+    },
+    {
+      "description": "`mise lock` writes these files, when it updates mise.lock",
+      "matchFileNames": [".mise/locks/**"],
+      "enabled": false
+    },
+    {
+      "description": "GitHub Actions and reusable workflows in one PR, merged by Renovate once CI passes",
+      "matchManagers": ["github-actions"],
+      "matchDepTypes": ["action", "workflow"],
+      "groupName": "github actions",
+      "groupSlug": "github-actions",
+      "automerge": true
+    },
+    {
+      "description": "Updates that change what runs in the published image are fixes, so release-please lists them and proposes a release",
+      "matchFileNames": ["Dockerfile"],
+      "semanticCommitType": "fix"
+    },
+    {
+      "description": "The catalog has the apps' packages, whose updates are fixes too, and a few development tools",
+      "matchDepTypes": ["pnpm.catalog.default"],
+      "matchDepNames": ["!@types/**", "!typescript", "!@typescript/native", "!vite", "!vitest"],
+      "semanticCommitType": "fix"
+    },
+    {
+      "description": "The Docker image runs ffmpeg from mise.lock, so its updates are fixes",
+      "matchManagers": ["mise"],
+      "matchPackageNames": ["/(^|/)ffmpeg$/"],
+      "semanticCommitType": "fix"
+    }
+  ]
+}

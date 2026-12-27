@@ -26,8 +26,8 @@ import {
 import {FieldError, FieldLegend, FieldSet} from '@/components/ui/field';
 
 /**
- * The dialog that recommends a Content, as in the Phoenix app: the User picks one or several other
- * Users, writes why they'll love it if they want, and starts one Conversation with them all.
+ * The dialog that recommends a Content: the User picks one or several other Users, writes why
+ * they'll love it if they want, and starts one Conversation with them all.
  */
 export function RecommendDialog({
   content,

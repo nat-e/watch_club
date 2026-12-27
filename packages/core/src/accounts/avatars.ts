@@ -1,7 +1,7 @@
 /**
- * The colors of Users' avatars, as in the Phoenix app: each User keeps one, which tells them apart.
- * Tailwind's raw palette colors, rather than the theme's tokens. `theme.css` lists this file in
- * Tailwind's sources, so both apps build these classes.
+ * The colors of Users' avatars: each User keeps one, which tells them apart. Tailwind's raw palette
+ * colors, rather than the theme's tokens. `theme.css` lists this file in Tailwind's sources, so
+ * both apps build these classes.
  */
 
 const AVATAR_COLORS = [

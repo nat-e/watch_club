@@ -47,9 +47,9 @@ import {
 import {Toggle, toggleVariants} from '@/components/ui/toggle';
 
 /**
- * Browse's row of filters, as in the Phoenix app: the Content Types, Not watched, Recommended by
- * friends, the × that clears the filters while one is on, and More, which opens the other filters,
- * unless the Content Type has none, such as Books without any in the Library. The sort menu ends it.
+ * Browse's row of filters: the Content Types, Not watched, Recommended by friends, the × that
+ * clears the filters while one is on, and More, which opens the other filters, unless the Content
+ * Type has none, such as Books without any in the Library. The sort menu ends it.
  */
 export function BrowseBar({
   query,

@@ -64,9 +64,9 @@ export function ConversationList({
 }
 
 /**
- * A Conversation in the list, as in the Phoenix app: the Content's poster with the avatar of whom
- * the User talks with, the Content's title and when the last Message came, then that Message and
- * how many the User hasn't read.
+ * A Conversation in the list: the Content's poster with the avatar of whom the User talks with, the
+ * Content's title and when the last Message came, then that Message and how many the User hasn't
+ * read.
  */
 function ConversationRow({
   conversation,

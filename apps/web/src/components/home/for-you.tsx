@@ -16,8 +16,8 @@ const TARGET_ICONS: Record<ForYouTarget['kind'], LucideIcon> = {
 };
 
 /**
- * For You on Home, as in the Phoenix app: a card for each thing addressed to the User lately, in a
- * row that scrolls sideways, or what it's for while there's none. Nothing while it loads.
+ * For You on Home: a card for each thing addressed to the User lately, in a row that scrolls
+ * sideways, or what it's for while there's none. Nothing while it loads.
  */
 export function ForYouSection() {
   const {t} = useTranslation('core');

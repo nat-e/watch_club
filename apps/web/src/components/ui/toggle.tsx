@@ -9,15 +9,14 @@ const toggleVariants = cva(
       variant: {
         default: "bg-transparent",
         outline: "border border-input bg-transparent shadow-xs hover:bg-muted",
-        // A filter chip, as in the Phoenix app: a pill that's pink when pressed, or checked when
-        // it's a radio, such as a search's scopes
+        // A filter chip: a pill that's pink when pressed, or checked when it's a radio, such as a
+        // search's scopes
         chip: [
           "rounded-full border border-input bg-transparent px-3 font-semibold text-muted-foreground not-aria-pressed:not-aria-checked:hover:bg-accent not-aria-pressed:not-aria-checked:hover:text-foreground",
           "aria-pressed:border-primary-border aria-pressed:bg-primary-subtle aria-pressed:text-primary",
           "aria-checked:border-primary-border aria-checked:bg-primary-subtle aria-checked:text-primary",
         ],
-        // A pill, as in the Phoenix app, that switches between views, such as a TV Show's seasons:
-        // the current one grey
+        // A pill that switches between views, such as a TV Show's seasons: the current one grey
         pill: [
           "rounded-full font-semibold text-muted-foreground transition-colors not-aria-pressed:not-aria-checked:hover:bg-accent",
           "aria-pressed:bg-selected aria-pressed:text-foreground aria-checked:bg-selected aria-checked:text-foreground",

@@ -17,7 +17,7 @@ function Avatar({
       data-slot="avatar"
       data-size={size}
       className={cn(
-        // The Phoenix app's sizes: sm, md, which is the default, lg and xl
+        // The sizes: sm, md, which is the default, lg and xl
         "group/avatar relative flex size-7 shrink-0 overflow-hidden rounded-full font-semibold select-none data-[size=lg]:size-10 data-[size=sm]:size-5 data-[size=xl]:size-20",
         className
       )}

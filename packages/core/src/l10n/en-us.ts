@@ -56,7 +56,7 @@ export default {
     failed:
       "Couldn't play on the TV. Try again, and let the administrator know if it keeps happening.",
     failedForAdministrator:
-      "Couldn't play on the TV. It may not reach WatchClub: the TV needs an HTTPS address with a trusted certificate.",
+      "Couldn't play on the TV. Try again, and if it keeps happening, check that the TV can open WatchClub's address.",
   },
   contents: {
     authors: 'Authors',

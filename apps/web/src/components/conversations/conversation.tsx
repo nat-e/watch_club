@@ -36,11 +36,10 @@ import {Button, buttonVariants} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
 
 /**
- * An open Conversation, as in the Phoenix app. First, on the Content's dimmed backdrop: who
- * recommended it to whom, its title, the recommendation's text and Play, or Request while it's
- * missing from the Library. Once Play scrolls away, a bar keeps the poster, the title and Play.
- * Then the replies, with a line where the User's unread ones start, and the field to post one.
- * Opening it marks it read.
+ * An open Conversation. First, on the Content's dimmed backdrop: who recommended it to whom, its
+ * title, the recommendation's text and Play, or Request while it's missing from the Library. Once
+ * Play scrolls away, a bar keeps the poster, the title and Play. Then the replies, with a line
+ * where the User's unread ones start, and the field to post one. Opening it marks it read.
  */
 export function ConversationView({conversationId}: {conversationId: string}) {
   const {t} = useTranslation('core');

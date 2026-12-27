@@ -26,9 +26,9 @@ import {Field, FieldError, FieldLabel} from '@/components/ui/field';
 import {Input} from '@/components/ui/input';
 
 /**
- * The dialog that puts a Content in Playlists, as in the Phoenix app: one checkbox for each of the
- * User's Playlists and the shared ones they can edit, which adds it or takes it out at once, then
- * a field that starts a new Playlist with it.
+ * The dialog that puts a Content in Playlists: one checkbox for each of the User's Playlists and
+ * the shared ones they can edit, which adds it or takes it out at once, then a field that starts a
+ * new Playlist with it.
  */
 export function AddToPlaylistDialog({
   content,

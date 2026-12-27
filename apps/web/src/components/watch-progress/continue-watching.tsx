@@ -77,9 +77,9 @@ function useHideItem({hide}: ContinueWatching): HideItem {
 }
 
 /**
- * The latest item of Continue Watching on Home, as in the Phoenix app, on its backdrop from edge to
- * edge, which fades on the left and at the bottom so that the text stays readable. Without a
- * backdrop, its blurred poster.
+ * The latest item of Continue Watching on Home, on its backdrop from edge to edge, which fades on
+ * the left and at the bottom so that the text stays readable. Without a backdrop, its blurred
+ * poster.
  *
  * It shows the Content's backdrop, never an Episode's still, which could spoil it, as Up next does.
  */

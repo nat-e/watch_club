@@ -1,5 +1,4 @@
-//! Test data, inserted directly like the Elixir app's generators, and the client that calls the
-//! API.
+//! Test data, inserted directly, and the client that calls the API.
 
 mod client;
 mod database;

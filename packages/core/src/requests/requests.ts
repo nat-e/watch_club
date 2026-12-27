@@ -283,9 +283,9 @@ export function useRequestStatusWords(): (status: api.ContentRequestStatus) => s
 }
 
 /**
- * Returns the words My Requests shows for a Content Request on the way, as in the Phoenix app: a
- * longer message when it's not found or stuck, which asks the User to tell the Instance
- * Administrator, how many of a TV Show's episodes are ready once some are, else its status's words.
+ * Returns the words My Requests shows for a Content Request on the way: a longer message when it's
+ * not found or stuck, which asks the User to tell the Instance Administrator, how many of a TV
+ * Show's episodes are ready once some are, else its status's words.
  */
 export function useRequestOnTheWayWords(): (request: api.RequestOnTheWay) => string {
   const {t} = useTranslation('core');

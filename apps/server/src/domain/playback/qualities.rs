@@ -17,8 +17,8 @@ use crate::domain::library::{
 const MAX_ENCODED_HEIGHT: i32 = 1080;
 
 /// The lower Qualities, the tallest first: a height, and the most its video takes. Each cap is
-/// half of the one above, as the Phoenix app's 480p and 720p rungs are, and holds the copies of a
-/// heavy Original to a size a slow connection carries
+/// half of the one above, and holds the copies of a heavy Original to a size a slow connection
+/// carries
 const LOWER_QUALITIES: [(i32, i64); 3] = [(1080, 5_600_000), (720, 2_800_000), (480, 1_400_000)];
 
 /// What an H.264 copy of a video in another codec takes beside it: HEVC and AV1 hold the same

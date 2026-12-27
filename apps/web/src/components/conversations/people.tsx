@@ -1,6 +1,6 @@
 /**
- * The Participants of a Conversation, as the web app shows them, as in the Phoenix app: who
- * recommended the Content to whom, with their avatars in the sentence.
+ * The Participants of a Conversation, as the web app shows them: who recommended the Content to
+ * whom, with their avatars in the sentence.
  */
 import type {UserSummary} from '@watchclub/api';
 import {useCurrentUser} from '@watchclub/core/accounts/current-user';

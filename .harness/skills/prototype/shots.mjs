@@ -13,7 +13,7 @@
 //                                    Enter. The login succeeds once the password field is gone,
 //                                    whether the app loads a new page or draws one in the browser
 //   --user, --pass                   the credentials
-//   --wait      .phx-connected       a selector to wait for before filling the login form
+//   --wait      <selector>           a selector to wait for before filling the login form
 //   --state     <file>               save the login cookies here and reuse them next time
 //   --height    900                  viewport height
 //

@@ -5,6 +5,8 @@ ARG NODE_VERSION=26.12.1
 ARG RUST_VERSION=1.99.1
 ARG DEBIAN_VERSION=trixie
 ARG MISE_VERSION=2026.11.7
+# renovate: datasource=npm depName=pnpm
+ARG PNPM_VERSION=11.12.0
 
 FROM jdxcode/mise:${MISE_VERSION} AS mise
 
@@ -25,7 +27,8 @@ RUN touch .env \
 
 # The web app, built from the workspace packages it uses
 FROM node:${NODE_VERSION}-${DEBIAN_VERSION}-slim AS web
-RUN npm install --global pnpm@11.12.0
+ARG PNPM_VERSION
+RUN npm install --global pnpm@${PNPM_VERSION}
 WORKDIR /app
 # The manifests first, so code changes don't reinstall the dependencies
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./

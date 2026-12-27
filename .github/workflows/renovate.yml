@@ -1,0 +1,45 @@
+name: Renovate
+
+# Renovate opens its weekly PRs on Monday (see renovate.json). The extra runs
+# on Monday merge the ones that passed CI and rebase the others. The daily run
+# picks up security fixes and Dependency Dashboard requests.
+on:
+  schedule:
+    - cron: "17 */3 * * 1"
+    - cron: "17 6 * * 0,2-6"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}
+
+jobs:
+  renovate:
+    runs-on: ubuntu-24.04
+    env:
+      # renovate: datasource=github-releases depName=renovatebot/renovate
+      RENOVATE_VERSION: 45.44.5
+    steps:
+      - name: Get a token from the GitHub App
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.BOT_CLIENT_ID }}
+          private-key: ${{ secrets.BOT_PRIVATE_KEY }}
+          # What Renovate needs: https://docs.renovatebot.com/modules/platform/github/#running-as-a-github-app
+          permission-administration: read
+          permission-checks: write
+          permission-contents: write
+          permission-issues: write
+          permission-pull-requests: write
+          permission-statuses: write
+          permission-vulnerability-alerts: read
+          permission-workflows: write
+
+      - uses: renovatebot/github-action@cd01a7e29b5091242878d716318b19d554f7ee30 # v48.0.3
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          renovate-version: ${{ env.RENOVATE_VERSION }}
+        env:
+          RENOVATE_REPOSITORIES: ${{ github.repository }}

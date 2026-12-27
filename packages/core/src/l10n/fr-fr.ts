@@ -56,7 +56,7 @@ export default {
     connecting: 'Connexion à {{tv}}…',
     failed: "Impossible de lire sur la TV. Réessaie, et préviens l'administrateur si ça continue.",
     failedForAdministrator:
-      "Impossible de lire sur la TV. Elle n'arrive peut-être pas à joindre WatchClub : il lui faut une adresse HTTPS avec un certificat de confiance.",
+      "Impossible de lire sur la TV. Réessaie, et si ça continue, vérifie que la TV peut accéder à l'adresse de WatchClub.",
   },
   contents: {
     authors: 'Auteurs',

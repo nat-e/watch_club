@@ -3,7 +3,7 @@
  * the emulator stands for Google Cast, and opens the TV in a window: see `vite-plugins/tv.ts`.
  */
 import {
-  CAST_APP_ID,
+  CAST_APP_IDS,
   CAST_NAMESPACE,
   type CastMessage,
 } from '@watchclub/core/playback-sessions/cast-app';
@@ -81,7 +81,7 @@ async function loadCastContext(): Promise<cast.framework.CastContext | null> {
 
   const context = cast.framework.CastContext.getInstance();
   context.setOptions({
-    receiverApplicationId: CAST_APP_ID,
+    receiverApplicationId: import.meta.env.DEV ? CAST_APP_IDS.development : CAST_APP_IDS.production,
     // Finds the TV again that a tab of this browser cast to
     autoJoinPolicy: chrome.cast.AutoJoinPolicy.ORIGIN_SCOPED,
   });

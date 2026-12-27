@@ -3,13 +3,13 @@
 A self-hosted media server for small private groups.
 
 > [!WARNING]
-> This branch rewrites WatchClub with an axum server in Rust, a React web app and an Expo app for phones and TVs. It doesn't do what the released app does yet: install the released app from [`main`](https://github.com/nat-e/watch_club/tree/main).
+> WatchClub is in early development (alpha). Expect bugs and breaking changes between releases until 1.0.
 
-## Try the rewrite
+## Install
 
-Every change to this branch publishes the image `ghcr.io/nat-e/watch_club:rust`. It listens on port 4000 and needs:
+The image `ghcr.io/nat-e/watch_club` has a tag for each release, such as `0.2.0`, `latest` for the newest one, and `edge` for the latest unreleased changes. It listens on port 4000 and needs:
 
-- A Postgres database, whose URL goes in `DATABASE_URL`
+- A Postgres database, whose URL goes in `DATABASE_URL`. Versions 0.1 were another app: start with a new, empty database, as this one can't read theirs
 - A [TMDB](https://www.themoviedb.org) account, where WatchClub finds movies and TV shows. Its API Read Access Token, from [your API settings](https://www.themoviedb.org/settings/api), goes in `TMDB_API_TOKEN`
 - A [Hardcover](https://hardcover.app) account, where WatchClub finds books. Its API token, from [your API settings](https://hardcover.app/account/api), goes in `HARDCOVER_API_TOKEN`
 
@@ -22,7 +22,7 @@ docker run --detach --publish 4000:4000 \
   --env HARDCOVER_API_TOKEN=your-token \
   --volume watch_club_data:/data \
   --volume watch_club_cache:/cache \
-  ghcr.io/nat-e/watch_club:rust
+  ghcr.io/nat-e/watch_club:latest
 ```
 
 `/data` holds the pictures that users add to their profile: back it up together with the database. It also holds the small pictures that the seek bars show, 5 to 15 MB per film, in its `thumbnails` folder, and what finds the intros of episodes, in its `fingerprints` folder. WatchClub makes both again when they're missing, so you can leave them out.
