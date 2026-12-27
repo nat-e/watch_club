@@ -157,7 +157,7 @@ function ContentBar({
         isScrolled ? 'bg-background' : 'border-transparent',
       )}
     >
-      <SidebarTrigger className="md:hidden" />
+      <SidebarTrigger />
       <BackLink />
       {/* Screen readers read the header's title */}
       <p

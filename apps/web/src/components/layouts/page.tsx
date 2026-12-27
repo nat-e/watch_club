@@ -6,7 +6,7 @@ import {SidebarTrigger} from '@/components/ui/sidebar';
 export function PageBar({
   title,
   actions,
-  leading = <SidebarTrigger className="md:hidden" />,
+  leading = <SidebarTrigger />,
   className,
 }: {
   title: string;
