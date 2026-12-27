@@ -7,9 +7,21 @@ afterEach(async () => {
   await setAdminLocale('en-US');
 });
 
-for (const {language, home, you, settings} of [
-  {language: 'French', home: 'Accueil', you: 'Moi', settings: 'Paramètres'},
-  {language: 'Polish', home: 'Strona główna', you: 'Ty', settings: 'Ustawienia'},
+for (const {language, saved, settings, you, home} of [
+  {
+    language: 'French',
+    saved: 'Ta langue est enregistrée',
+    settings: 'Paramètres',
+    you: 'Moi',
+    home: 'Accueil',
+  },
+  {
+    language: 'Polish',
+    saved: 'Zapisano język',
+    settings: 'Ustawienia',
+    you: 'Ty',
+    home: 'Strona główna',
+  },
 ]) {
   test(`choosing ${language} shows the app in ${language}`, async ({
     signedIn: _,
@@ -31,11 +43,13 @@ for (const {language, home, you, settings} of [
     } else {
       await button(/^Language\b/).tap();
       await button(language).tap();
-      // The screens it goes back through were already open, in the last language
-      for (const title of [settings, you]) {
-        await app.back();
-        await expect(screenTitle(title)).toBeVisible();
-      }
+      // Saving goes back to Settings. The screens below were already open, in the last language
+      await expect(screenTitle(settings)).toBeVisible();
+      // The toast covers the back button on iOS
+      await expect(screen.getByText(saved).first()).toBeVisible();
+      await expect(screen.getByText(saved).first()).not.toBeVisible({timeout: 10_000});
+      await app.back();
+      await expect(screenTitle(you)).toBeVisible();
       await app.back();
     }
 
