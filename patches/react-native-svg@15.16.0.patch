@@ -1,0 +1,18 @@
+diff --git a/scripts/rnsvg_utils.rb b/scripts/rnsvg_utils.rb
+index 54ec0325cf4a83baf6bab9209566153593e439c0..c7a310549413613cc4e1eea1bee37d24ad35a42b 100644
+--- a/scripts/rnsvg_utils.rb
++++ b/scripts/rnsvg_utils.rb
+@@ -14,8 +14,11 @@ def rnsvg_find_config()
+     :react_native_node_modules_dir => nil,
+   }
+ 
+-  react_native_node_modules_dir = File.join(File.dirname(`cd "#{Pod::Config.instance.installation_root.to_s}" && node --print "require.resolve('react-native/package.json')"`), '..')
+-  react_native_json = rnsvg_try_to_parse_react_native_package_json(react_native_node_modules_dir)
++  # Reads the package.json that `react-native` resolves to, as its folder can have another name, such
++  # as `react-native-tvos`, when `react-native` is an alias
++  react_native_package_json_path = `cd "#{Pod::Config.instance.installation_root.to_s}" && node --print "require.resolve('react-native/package.json')"`.strip
++  react_native_node_modules_dir = File.join(File.dirname(react_native_package_json_path), '..')
++  react_native_json = File.exist?(react_native_package_json_path) ? JSON.parse(File.read(react_native_package_json_path)) : nil
+ 
+   if react_native_json == nil
+     # user configuration, just in case

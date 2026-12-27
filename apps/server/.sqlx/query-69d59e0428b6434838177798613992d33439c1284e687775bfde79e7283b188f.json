@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE playback_sessions\n        SET quality = $4\n        WHERE user_id = $1 AND screen_id = $2 AND media_file_id = $3\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "69d59e0428b6434838177798613992d33439c1284e687775bfde79e7283b188f"
+}

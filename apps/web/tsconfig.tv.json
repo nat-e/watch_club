@@ -1,0 +1,12 @@
+{
+  // The TV's code runs in Google's receiver framework, whose `cast` isn't the web app's
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.tv.tsbuildinfo",
+    "types": ["chromecast-caf-receiver"],
+    "paths": {
+      "@/*": ["./src/*"]
+    }
+  },
+  "include": ["src/tv", "tests/tv"]
+}

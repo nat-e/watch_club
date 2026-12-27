@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE video_tracks\n        SET hdr_format = 'hdr10'\n        WHERE media_file_id = (SELECT id FROM media_files WHERE path = '1080p, HDR.mkv')\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "7c6052444d721b9ccb3d616168e288db82cb9dd6b5748ea24f83a32bb9b3e26f"
+}

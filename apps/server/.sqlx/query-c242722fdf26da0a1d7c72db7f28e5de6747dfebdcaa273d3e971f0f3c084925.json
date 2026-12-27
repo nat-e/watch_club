@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT EXISTS (\n            SELECT\n            FROM contents c\n            LEFT JOIN media m ON m.content_id = c.id\n            WHERE c.id = $1\n                AND ($2::integer IS NULL OR m.group_number = $2)\n                AND ($3::uuid IS NULL OR m.id = $3)\n        ) AS \"exists!\"\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "exists!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "c242722fdf26da0a1d7c72db7f28e5de6747dfebdcaa273d3e971f0f3c084925"
+}

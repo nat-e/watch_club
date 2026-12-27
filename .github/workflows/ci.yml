@@ -8,8 +8,8 @@ on: # zizmor: ignore[cache-poisoning] only checks use these caches; the publishe
 
 permissions: {}
 
-# A new push to a pull request cancels its previous run. Runs on main and on
-# tags queue up instead, so every published image comes from a finished run.
+# A new push to a pull request cancels its previous run. Runs on main and on tags
+# queue up instead, so every published image comes from a finished run.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -17,17 +17,20 @@ concurrency:
 jobs:
   checks:
     name: Checks and tests
-    # Matches the precompiled Erlang that mise.lock points to
     runs-on: ubuntu-24.04
     permissions:
       contents: read
     env:
-      MIX_ENV: test
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/watch_club
+      # The SQLx macros check queries against .sqlx, which fails when it's out of date
+      SQLX_OFFLINE: "true"
     services:
-      postgres:
+      # The image smoke test reuses it
+      postgres: &postgres
         image: postgres:18
         env:
           POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: watch_club
         ports: ["5432:5432"]
         options: >-
           --health-cmd pg_isready
@@ -39,20 +42,25 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install Erlang, Elixir, Biome and ffmpeg from mise.lock
+      - name: Install Rust, Node, pnpm, turbo, uv, Ruff and ffmpeg from mise.lock
         uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
-
-      - name: Cache dependencies and build
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: |
-            deps
-            _build
-          key: mix-${{ runner.os }}-${{ hashFiles('mise.lock') }}-${{ hashFiles('mix.lock') }}
-          restore-keys: mix-${{ runner.os }}-${{ hashFiles('mise.lock') }}-
+          # The checks don't need the dev tools, and sqlx-cli builds from source. The server's tests
+          # make videos with ffmpeg and read them with ffprobe
+          install_args: rust node pnpm npm:turbo uv ruff conda:ffmpeg
+          # Pull requests reuse the caches of main rather than each saving their own, which would evict
+          # them
+          cache_save: ${{ github.ref == 'refs/heads/main' }}
 
-      - run: mix deps.get
-      - run: mix ci
+      - name: Cache the Rust build
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: apps/server
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - run: pnpm test
 
   workflows:
     name: Workflow security
@@ -66,7 +74,6 @@ jobs:
 
       - uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
         with:
-          # Code scanning results need the repo to be public
           advanced-security: false
 
   image:
@@ -76,6 +83,8 @@ jobs:
       contents: read
     env:
       IMAGE: ghcr.io/${{ github.repository_owner }}/watch_club:ci
+    services:
+      postgres: *postgres
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -87,26 +96,30 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          target: final
           load: true
           tags: ${{ env.IMAGE }}
           cache-from: type=gha,scope=smoke-test
-          cache-to: type=gha,scope=smoke-test,mode=max
+          cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,scope=smoke-test,mode=max' || '' }}
 
-      # Starts the image the way self-hosters do, with docker-compose.yml and
-      # .env.example. The image runs migrations on start, and --wait returns
-      # once its healthcheck passes.
-      - name: Start the image with Postgres
-        run: |
-          sed 's/^WATCH_CLUB_VERSION=.*/WATCH_CLUB_VERSION=ci/' .env.example > .env
-          docker compose up --detach --wait --wait-timeout 180
+      # The server runs the migrations on start
+      - name: Start the image
+        run: >-
+          docker run --detach --name watch_club --network host
+          --env DATABASE_URL=postgres://postgres:postgres@localhost:5432/watch_club
+          --env PORT=4000
+          --env TMDB_API_TOKEN=unused
+          --env HARDCOVER_API_TOKEN=unused
+          "$IMAGE"
 
       - name: Check that the app serves pages
-        run: curl --fail --silent --show-error --location --output /dev/null http://localhost:4000/
+        run: >-
+          curl --fail --silent --show-error --output /dev/null
+          --retry 60 --retry-delay 2 --retry-all-errors
+          http://localhost:4000/
 
       - name: Show the app logs
         if: failure()
-        run: docker compose logs
+        run: docker logs watch_club
 
       - name: Scan the image for known vulnerabilities
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
@@ -131,17 +144,12 @@ jobs:
     with:
       output: image
       push: true
-      target: final
-      # arm64 runners are only free for public repositories
-      platforms: ${{ github.event.repository.private && 'linux/amd64' || 'linux/amd64,linux/arm64' }}
-      # Signing writes to Sigstore's public log, so it waits for the repo to be public
-      sign: ${{ github.event.repository.private && 'false' || 'auto' }}
+      platforms: linux/amd64,linux/arm64
+      sign: auto
       cache: true
       cache-mode: max
       set-meta-labels: true
       meta-images: ghcr.io/${{ github.repository_owner }}/watch_club
-      # A release casts with the release Cast app, main with the edge one
-      build-args: ${{ startsWith(github.ref, 'refs/tags/v') && 'CAST_RECEIVER=release' || '' }}
       # main publishes `edge` and the commit SHA. A release tag (v1.2.3)
       # publishes `1.2.3`, `1.2` and `latest`.
       meta-tags: |
@@ -158,8 +166,7 @@ jobs:
   vulnerability-report:
     name: Vulnerability report
     needs: publish
-    # Code scanning results need the repo to be public
-    if: github.event_name == 'push' && !github.event.repository.private
+    if: github.event_name == 'push'
     runs-on: ubuntu-24.04
     permissions:
       packages: read

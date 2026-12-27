@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT added_to_library_at FROM contents",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "added_to_library_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "contents",
+            "name": "added_to_library_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "2bb46db2816392b48f2388b54e144b21675ec0fc5f65fe1b876febf764422f42"
+}

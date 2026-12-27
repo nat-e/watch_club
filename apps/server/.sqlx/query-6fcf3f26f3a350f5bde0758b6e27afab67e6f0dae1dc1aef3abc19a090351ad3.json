@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE media_files SET bit_rate = 9000000 WHERE path = '1080p, heavier.mkv'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "6fcf3f26f3a350f5bde0758b6e27afab67e6f0dae1dc1aef3abc19a090351ad3"
+}

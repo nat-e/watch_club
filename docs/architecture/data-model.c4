@@ -1,0 +1,687 @@
+// The data model: the database's tables, by domain, as the migrations in apps/server/migrations
+// create them, which leave out `inserted_at`, the time a row was created. A column has its type
+// and keys in `type`, and a table or a column a note in `doc`. docs/glossary.md has the terms and
+// rules of each domain.
+model {
+  extend watchclub.database {
+    // Accounts
+    users = table 'users' {
+      metadata { domain 'accounts' }
+      id = column 'id' { metadata { type 'uuid, primary key' } }
+      username = column 'username' { metadata { type 'text, unique' } }
+      profile_picture_id = column 'profile_picture_id' {
+        metadata { type 'uuid' doc 'names the file of their Profile Picture, none when null' }
+      }
+      password_hash = column 'password_hash' {
+        metadata {
+          type 'text'
+          doc 'Argon2id, with its settings and salt, or bcrypt from the Elixir app until the User signs in or changes their password'
+        }
+      }
+      locale = column 'locale' { metadata { type 'locale' doc 'en-US, fr-FR or pl-PL' } }
+      is_instance_administrator = column 'is_instance_administrator' {
+        metadata { type 'boolean' doc 'true for one User only' }
+      }
+      audio_language = column 'audio_language' { metadata { type 'text' doc 'original, en, fr or pl' } }
+      subtitle_language = column 'subtitle_language' {
+        metadata { type 'text' doc 'en, fr or pl, none when null' }
+      }
+      languages_without_subtitles = column 'languages_without_subtitles' {
+        metadata { type 'text[]' doc 'en, fr, pl' }
+      }
+      prefers_sdh = column 'prefers_sdh' { metadata { type 'boolean' } }
+    }
+
+    sessions = table 'sessions' {
+      metadata { domain 'accounts' }
+      token_hash = column 'token_hash' {
+        metadata { type 'bytea, primary key' doc 'SHA-256 of the token' }
+      }
+      user_id = column 'user_id' { metadata { type 'uuid, foreign key' } }
+      expires_at = column 'expires_at' { metadata { type 'timestamptz' } }
+    }
+
+    password_reset_links = table 'password_reset_links' {
+      metadata { domain 'accounts' }
+      user_id = column 'user_id' { metadata { type 'uuid, primary key, foreign key' } }
+      token_hash = column 'token_hash' {
+        metadata { type 'bytea, unique' doc 'SHA-256 of the token' }
+      }
+      expires_at = column 'expires_at' { metadata { type 'timestamptz' } }
+    }
+
+    invitations = table 'invitations' {
+      metadata { domain 'accounts' }
+      id = column 'id' { metadata { type 'uuid, primary key' } }
+      code = column 'code' { metadata { type 'text, unique' } }
+      max_uses = column 'max_uses' { metadata { type 'bigint' doc 'no limit when null' } }
+      uses = column 'uses' { metadata { type 'bigint' } }
+      expires_at = column 'expires_at' { metadata { type 'timestamptz' } }
+    }
+
+    instance_settings = table 'instance_settings' {
+      metadata { domain 'accounts' doc 'One row, for the whole Instance' }
+      is_singleton = column 'is_singleton' {
+        metadata { type 'boolean, primary key' doc 'always true, so there is one row at most' }
+      }
+      name = column 'name' { metadata { type 'text' doc 'Instance Name' } }
+    }
+
+    // Contents
+    contents = table 'contents' {
+      metadata { domain 'contents' doc 'A Content is unique by its Content Type, Metadata Provider and External ID' }
+      id = column 'id' { metadata { type 'uuid, primary key' } }
+      content_type = column 'content_type' {
+        metadata { type 'content_type' doc 'movie, tv_show, sports_event or book' }
+      }
+      metadata_provider = column 'metadata_provider' {
+        metadata { type 'metadata_provider' doc 'tmdb, sportarr or hardcover' }
+      }
+      external_ids = column 'external_ids' {
+        metadata { type 'jsonb' doc 'every External ID, by catalog' }
+      }
+      main_external_id = column 'main_external_id' {
+        metadata { type 'text' doc 'its External ID at its Metadata Provider' }
+      }
+      original_title = column 'original_title' { metadata { type 'text' } }
+      original_language = column 'original_language' { metadata { type 'text' doc 'ISO 639-1, null when it has none' } }
+      origin_country = column 'origin_country' { metadata { type 'text' doc 'ISO 3166-1' } }
+      release_date = column 'release_date' { metadata { type 'date' } }
+      genres = column 'genres' { metadata { type 'genre[]' } }
+      rating = column 'rating' { metadata { type 'real' doc 'out of 10' } }
+      backdrop = column 'backdrop' { metadata { type 'jsonb' } }
+      metadata_refreshed_at = column 'metadata_refreshed_at' { metadata { type 'timestamptz' } }
+      added_to_library_at = column 'added_to_library_at' {
+        metadata { type 'timestamptz' doc 'when its first Media File arrived, null before' }
+      }
+    }
+
+    content_localizations = table 'content_localizations' {
+      metadata { domain 'contents' }
+      content_id = column 'content_id' { metadata { type 'uuid, primary key, foreign key' } }
+      locale = column 'locale' { metadata { type 'locale, primary key' } }
+      title_ = column 'title' { metadata { type 'text' } }
+      overview = column 'overview' { metadata { type 'text' } }
+      poster = column 'poster' { metadata { type 'jsonb' } }
+      trailer_url = column 'trailer_url' { metadata { type 'text' } }
+    }
+
+    content_credits = table 'content_credits' {
+      metadata { domain 'contents' }
+      content_id = column 'content_id' { metadata { type 'uuid, primary key, foreign key' } }
+      position = column 'position' { metadata { type 'integer, primary key' } }
+      kind_ = column 'kind' { metadata { type 'credit_kind' doc 'director, actor, author…' } }
+      name = column 'name' { metadata { type 'text' } }
+      character = column 'character' { metadata { type 'text' } }
+      photo = column 'photo' { metadata { type 'jsonb' } }
+      external_ids = column 'external_ids' { metadata { type 'jsonb' } }
+    }
+
+    media = table 'media' {
+      metadata { domain 'contents' doc 'A Media is unique by its Content, Media Type, season and episode' }
+      id = column 'id' { metadata { type 'uuid, primary key' } }
+      content_id = column 'content_id' { metadata { type 'uuid, foreign key' } }
+      media_type = column 'media_type' {
+        metadata { type 'media_type' doc 'movie, tv_show_episode, sports_event or ebook' }
+      }
+      group_number = column 'group_number' { metadata { type 'integer' doc 'season' } }
+      number_in_group = column 'number_in_group' { metadata { type 'integer' doc 'episode' } }
+      release_date = column 'release_date' { metadata { type 'date' } }
+      runtime_seconds = column 'runtime_seconds' { metadata { type 'integer' } }
+      image = column 'image' { metadata { type 'jsonb' } }
+    }
+
+    media_localizations = table 'media_localizations' {
+      metadata { domain 'contents' }
+      media_id = column 'media_id' { metadata { type 'uuid, primary key, foreign key' } }
+      locale = column 'locale' { metadata { type 'locale, primary key' } }
+      title_ = column 'title' { metadata { type 'text' } }
+      overview = column 'overview' { metadata { type 'text' } }
+    }
+
+    media_releases = table 'media_releases' {
+      metadata {
+        domain 'contents'
+        doc 'View: whether each Media is released, for what Users can watch: only a TV Show Episode waits for its date. It is not what Not Released means for a Content Request'
+      }
+      media_id = column 'media_id' { metadata { type 'uuid' } }
+      content_id = column 'content_id' { metadata { type 'uuid' } }
+      is_released = column 'is_released' { metadata { type 'boolean' } }
+    }
+
+    // Library
+    media_parts = table 'media_parts' {
+      metadata { domain 'library' doc 'A Part is unique by its Media and number' }
+      id = column 'id' { metadata { type 'uuid, primary key' } }
+      media_id = column 'media_id' { metadata { type 'uuid, foreign key' } }
+      number = column 'number' { metadata { type 'integer' doc 'from 1, in watching order' } }
+      name = column 'name' {
+        metadata { type 'text' doc 'from its Source, such as Sportarr\'s Main Card; usually null' }
+      }
+    }
+
+    media_in_watching_order = table 'media_in_watching_order' {
+      metadata {
+        domain 'contents'
+        doc 'View: a Content\'s Media in the order Users watch them, its specials last'
+      }
+      media_id = column 'media_id' { metadata { type 'uuid' } }
+      content_id = column 'content_id' { metadata { type 'uuid' } }
+      watching_order = column 'watching_order' {
+        metadata { type 'watching_order' doc 'the key that sorts it: specials, season, number' }
+      }
+    }
+
+    media_in_library = table 'media_in_library' {
+      metadata {
+        domain 'library'
+        doc 'View: the Media that a Media File holds a Part of, which says what\'s in the Library'
+      }
+      media_id = column 'media_id' { metadata { type 'uuid' } }
+      content_id = column 'content_id' { metadata { type 'uuid' } }
+      watching_order = column 'watching_order' {
+        metadata { type 'watching_order' doc 'the key that sorts it: specials, season, number' }
+      }
+    }
+
+    media_files = table 'media_files' {
+      metadata { domain 'library' doc 'A Media File is unique by its Source and path' }
+      id = column 'id' { metadata { type 'uuid, primary key' } }
+      source_id = column 'source_id' { metadata { type 'uuid, foreign key' } }
+      path = column 'path' {
+        metadata {
+          type 'text'
+          doc 'relative to the Source\'s folder: its path, or the root folder of its app'
+        }
+      }
+      size_ = column 'size' { metadata { type 'bigint' doc 'at its last import, as the times' } }
+      modified_at = column 'modified_at' {
+        metadata { type 'timestamptz' doc 'mtime: when its content was last written' }
+      }
+      changed_at = column 'changed_at' {
+        metadata {
+          type 'timestamptz'
+          doc 'ctime: when its content or details last changed, which apps can\'t set'
+        }
+      }
+      format = column 'format' {
+        metadata { type 'text' doc 'such as matroska,webm, or an ebook\'s extension, such as epub' }
+      }
+      duration = column 'duration' { metadata { type 'interval' doc 'null for an ebook' } }
+      bit_rate = column 'bit_rate' {
+        metadata { type 'bigint' doc 'bits per second, null for an ebook' }
+      }
+      keyframe_times = column 'keyframe_times' {
+        metadata {
+          type 'double precision[]'
+          doc 'when each Keyframe of its Default Video Track shows, in seconds, null for an ebook'
+        }
+      }
+      keyframe_bytes = column 'keyframe_bytes' {
+        metadata {
+          type 'bigint[]'
+          doc 'the bytes of video each Keyframe starts, up to the next, null for an ebook'
+        }
+      }
+    }
+
+    media_file_parts = table 'media_file_parts' {
+      metadata { domain 'library' doc 'The Parts each Media File holds, none when it\'s Unmatched' }
+      media_file_id = column 'media_file_id' {
+        metadata { type 'uuid, primary key, foreign key' }
+      }
+      media_part_id = column 'media_part_id' {
+        metadata { type 'uuid, primary key, foreign key' }
+      }
+    }
+
+    subtitle_files = table 'subtitle_files' {
+      metadata { domain 'library' doc 'A Subtitle File is unique by its Media File and path' }
+      id = column 'id' { metadata { type 'uuid, primary key' } }
+      media_file_id = column 'media_file_id' { metadata { type 'uuid, foreign key' } }
+      path = column 'path' {
+        metadata {
+          type 'text'
+          doc 'relative to the Source\'s folder: its path, or the root folder of its app'
+        }
+      }
+      size_ = column 'size' { metadata { type 'bigint' doc 'at its last import, as the times' } }
+      modified_at = column 'modified_at' {
+        metadata { type 'timestamptz' doc 'mtime: when its content was last written' }
+      }
+      changed_at = column 'changed_at' {
+        metadata {
+          type 'timestamptz'
+          doc 'ctime: when its content or details last changed, which apps can\'t set'
+        }
+      }
+    }
+
+    video_tracks = table 'video_tracks' {
+      metadata { domain 'library' doc 'A Video Track is unique by its Media File and stream' }
+      id = column 'id' { metadata { type 'uuid, primary key' } }
+      media_file_id = column 'media_file_id' { metadata { type 'uuid, foreign key' } }
+      stream_index = column 'stream_index' { metadata { type 'integer' doc 'in the video' } }
+      codec = column 'codec' { metadata { type 'text' doc 'such as hevc' } }
+      profile = column 'profile' { metadata { type 'text' doc 'such as Main 10' } }
+      level = column 'level' { metadata { type 'integer' } }
+      width = column 'width' { metadata { type 'integer' } }
+      height = column 'height' { metadata { type 'integer' } }
+      frame_rate = column 'frame_rate' { metadata { type 'double precision' } }
+      bit_rate = column 'bit_rate' { metadata { type 'bigint' doc 'bits per second' } }
+      bit_depth = column 'bit_depth' { metadata { type 'integer' } }
+      hdr_format = column 'hdr_format' {
+        metadata {
+          type 'hdr_format'
+          doc 'hdr10, hlg or dolby_vision, alone or with its hdr10, hlg or sdr fallback. None for SDR'
+        }
+      }
+      is_default = column 'is_default' { metadata { type 'boolean' } }
+    }
+
+    audio_tracks = table 'audio_tracks' {
+      metadata { domain 'library' doc 'An Audio Track is unique by its Media File and stream' }
+      id = column 'id' { metadata { type 'uuid, primary key' } }
+      media_file_id = column 'media_file_id' { metadata { type 'uuid, foreign key' } }
+      stream_index = column 'stream_index' { metadata { type 'integer' doc 'in the video' } }
+      codec = column 'codec' { metadata { type 'text' doc 'such as eac3' } }
+      language = column 'language' {
+        metadata { type 'text' doc 'BCP 47, with its region or script, such as fr-CA' }
+      }
+      title_ = column 'title' { metadata { type 'text' doc 'as the file names it' } }
+      channels = column 'channels' { metadata { type 'integer' } }
+      is_default = column 'is_default' { metadata { type 'boolean' } }
+      is_commentary = column 'is_commentary' { metadata { type 'boolean' } }
+      is_audio_description = column 'is_audio_description' { metadata { type 'boolean' } }
+    }
+
+    text_tracks = table 'text_tracks' {
+      metadata {
+        domain 'library'
+        doc 'A Text Track is unique by its Media File, its Subtitle File or none, and its stream'
+      }
+      id = column 'id' { metadata { type 'uuid, primary key' } }
+      media_file_id = column 'media_file_id' { metadata { type 'uuid, foreign key' } }
+      subtitle_file_id = column 'subtitle_file_id' {
+        metadata { type 'uuid, foreign key' doc 'the Subtitle File it\'s in, or none in the video' }
+      }
+      stream_index = column 'stream_index' {
+        metadata { type 'integer' doc 'in its file: the video or its Subtitle File' }
+      }
+      codec = column 'codec' {
+        metadata { type 'text' doc 'such as subrip, or hdmv_pgs_subtitle for pictures' }
+      }
+      language = column 'language' {
+        metadata { type 'text' doc 'BCP 47, with its region or script, such as pt-BR' }
+      }
+      title_ = column 'title' {
+        metadata {
+          type 'text'
+          doc 'as the video names it, or what its Subtitle File\'s name adds to its video\'s, in lowercase'
+        }
+      }
+      is_default = column 'is_default' { metadata { type 'boolean' } }
+      is_forced = column 'is_forced' { metadata { type 'boolean' } }
+      is_sdh = column 'is_sdh' { metadata { type 'boolean' } }
+    }
+
+    // Watch Progress
+    watch_progress = table 'watch_progress' {
+      metadata { domain 'watch_progress' doc 'What a User watched of a Media and where they stopped, none when they haven\'t started it' }
+      user_id = column 'user_id' { metadata { type 'uuid, primary key, foreign key' } }
+      media_id = column 'media_id' { metadata { type 'uuid, primary key, foreign key' } }
+      is_watched = column 'is_watched' { metadata { type 'boolean' doc 'stays true while they play it again' } }
+      last_watched_at = column 'last_watched_at' {
+        metadata { type 'timestamptz' doc 'when the User last played or marked it, which says what they watch next' }
+      }
+      position = column 'position' {
+        metadata { type 'interval' doc 'through all its Media Files, none once they finished it' }
+      }
+      duration = column 'duration' { metadata { type 'interval' doc 'of all those Media Files' } }
+      resume_part_number = column 'resume_part_number' {
+        metadata { type 'integer' doc 'the first Part of the Media File they stopped in' }
+      }
+      resume_position = column 'resume_position' {
+        metadata { type 'interval' doc 'in that Media File' }
+      }
+      last_media_file_id = column 'last_media_file_id' {
+        metadata { type 'uuid, foreign key' doc 'the last one played, none once it\'s gone' }
+      }
+    }
+
+    watched_contents = table 'watched_contents' {
+      metadata {
+        domain 'watch_progress'
+        doc 'View: the Contents each User has Watched: all their released Media, one at least'
+      }
+      user_id = column 'user_id' { metadata { type 'uuid' } }
+      content_id = column 'content_id' { metadata { type 'uuid' } }
+    }
+
+    hidden_from_continue_watching = table 'hidden_from_continue_watching' {
+      metadata { domain 'watch_progress' doc 'The Contents a User hid from their Continue Watching, until they play them again' }
+      user_id = column 'user_id' { metadata { type 'uuid, primary key, foreign key' } }
+      content_id = column 'content_id' { metadata { type 'uuid, primary key, foreign key' } }
+    }
+
+    // Activity Feed
+    feed_entries = table 'feed_entries' {
+      metadata { domain 'activity_feed' doc 'What a User finished playing in one go, such as an evening of Episodes: one line of the feed' }
+      id = column 'id' { metadata { type 'uuid, primary key' } }
+      user_id = column 'user_id' { metadata { type 'uuid, foreign key' } }
+      started_at = column 'started_at' {
+        metadata { type 'timestamptz' doc 'when its first event came: it takes others in for 12 hours after it' }
+      }
+      latest_at = column 'latest_at' {
+        metadata { type 'timestamptz' doc 'when its latest event came, which orders the feed' }
+      }
+    }
+
+    feed_events = table 'feed_events' {
+      metadata { domain 'activity_feed' doc 'A Media that a User finished playing, once per entry' }
+      feed_entry_id = column 'feed_entry_id' { metadata { type 'uuid, primary key, foreign key' } }
+      media_id = column 'media_id' { metadata { type 'uuid, primary key, foreign key' } }
+    }
+
+    // Playback
+    marker_searches = table 'marker_searches' {
+      metadata { domain 'playback' doc 'The last search for the Markers of a Media File, current while its file stays the same, or for a day when it could not read it' }
+      media_file_id = column 'media_file_id' { metadata { type 'uuid, primary key, foreign key' } }
+      size_ = column 'size' { metadata { type 'bigint' doc 'of the file searched' } }
+      modified_at = column 'modified_at' { metadata { type 'timestamptz' doc 'of the file searched' } }
+      has_fingerprints = column 'has_fingerprints' {
+        metadata { type 'boolean' doc 'whether the data folder has those of its audio' }
+      }
+      unreadable_at = column 'unreadable_at' {
+        metadata { type 'timestamptz' doc 'when it could not read the video, which is searched again a day later' }
+      }
+      compared_content_id = column 'compared_content_id' {
+        metadata { type 'uuid' doc 'the TV Show it was last compared in' }
+      }
+      compared_season = column 'compared_season' { metadata { type 'integer' doc 'its season' } }
+    }
+
+    markers = table 'markers' {
+      metadata { domain 'playback' doc 'The Intro, the Recap and the Credits that a search found' }
+      media_file_id = column 'media_file_id' { metadata { type 'uuid, primary key, foreign key' } }
+      kind_ = column 'kind' { metadata { type 'marker_kind, primary key' doc 'intro, recap or credits' } }
+      source_ = column 'source' { metadata { type 'marker_source' doc 'chapter or audio' } }
+      start_seconds = column 'start_seconds' { metadata { type 'double precision' } }
+      end_seconds = column 'end_seconds' { metadata { type 'double precision' } }
+    }
+
+    // Playback Sessions
+    playback_sessions = table 'playback_sessions' {
+      metadata { domain 'playback_sessions' doc 'The Screen each User watches on, none until they play something' }
+      user_id = column 'user_id' { metadata { type 'uuid, primary key, foreign key' } }
+      screen_id = column 'screen_id' {
+        metadata { type 'uuid' doc 'the Player or the TV it plays on. All that follows is a TV\'s' }
+      }
+      tv_name = column 'tv_name' { metadata { type 'text' doc 'as Google Cast names it' } }
+      media_file_id = column 'media_file_id' { metadata { type 'uuid, foreign key' } }
+      audio_track_id = column 'audio_track_id' { metadata { type 'uuid, foreign key' } }
+      text_track_id = column 'text_track_id' {
+        metadata { type 'uuid, foreign key' doc 'the Text Track Choice picked, none when subtitles are off' }
+      }
+      quality = column 'quality' {
+        metadata { type 'text' doc 'the Quality picked, such as original or 720p, none for Auto' }
+      }
+      position = column 'position' {
+        metadata { type 'interval' doc 'in the Media File, at position_updated_at' }
+      }
+      is_paused = column 'is_paused' { metadata { type 'boolean' } }
+      position_updated_at = column 'position_updated_at' {
+        metadata { type 'timestamptz' doc 'the cast, the start of the Media File, then each report of the TV, which can come back for a while after it' }
+      }
+    }
+
+    // Problem Reports
+    problem_reports = table 'problem_reports' {
+      metadata { domain 'problem_reports' doc 'What a User reported about a Media File, and what the Screen showed' }
+      id = column 'id' { metadata { type 'uuid, primary key' doc 'UUIDv7, in reporting order' } }
+      reporter_id = column 'reporter_id' { metadata { type 'uuid, foreign key' } }
+      media_file_id = column 'media_file_id' { metadata { type 'uuid, foreign key' } }
+      category = column 'category' {
+        metadata { type 'problem_category' doc 'audio, subtitles, picture_quality, slow, wrong_video, player or other' }
+      }
+      comment = column 'comment' { metadata { type 'text' doc 'null without one' } }
+      position = column 'position' {
+        metadata { type 'interval' doc 'in the Media File, null when the video did not load' }
+      }
+      audio = column 'audio' { metadata { type 'text' doc 'as the Screen named it, null when not known' } }
+      subtitles = column 'subtitles' {
+        metadata { type 'text' doc 'as the Screen named it, Off included, null when not known' }
+      }
+      quality = column 'quality' {
+        metadata { type 'text' doc 'as the Screen named it, null when not known' }
+      }
+      device = column 'device' { metadata { type 'text' doc 'the browser, the phone or the TV' } }
+      archived_at = column 'archived_at' { metadata { type 'timestamptz' doc 'null while it is open' } }
+    }
+
+    // Sources
+    sources = table 'sources' {
+      metadata { domain 'sources' doc 'Each Source Type fills its own columns, which the table checks' }
+      id = column 'id' { metadata { type 'uuid, primary key' } }
+      source_type = column 'source_type' {
+        metadata { type 'source_type' doc 'filesystem, radarr, sonarr, sportarr or chaptarr' }
+      }
+      media_type = column 'media_type' {
+        metadata { type 'media_type' doc 'the one Media Type it brings' }
+      }
+      path = column 'path' { metadata { type 'text' doc 'Filesystem: its folder' } }
+      url = column 'url' { metadata { type 'text' doc 'app: its address' } }
+      api_key_encrypted = column 'api_key_encrypted' {
+        metadata { type 'bytea' doc 'app: encrypted with ENCRYPTION_KEY' }
+      }
+      quality_profile_id = column 'quality_profile_id' { metadata { type 'integer' doc 'app' } }
+      quality_profile_name = column 'quality_profile_name' { metadata { type 'text' doc 'app' } }
+      root_folder_path = column 'root_folder_path' {
+        metadata { type 'text' doc 'app: as the app sees it' }
+      }
+      local_root_folder_path = column 'local_root_folder_path' {
+        metadata { type 'text' doc 'app: as WatchClub sees it, when different' }
+      }
+      metadata_profile_id = column 'metadata_profile_id' {
+        metadata { type 'integer' doc 'Chaptarr: the authors it adds for requests' }
+      }
+      metadata_profile_name = column 'metadata_profile_name' {
+        metadata { type 'text' doc 'Chaptarr' }
+      }
+      last_import_queued_at = column 'last_import_queued_at' { metadata { type 'timestamptz' } }
+      last_import_finished_at = column 'last_import_finished_at' { metadata { type 'timestamptz' } }
+    }
+
+    // Conversations
+    conversations = table 'conversations' {
+      metadata { domain 'conversations' doc 'The Messages about one Content, which a recommendation starts' }
+      id = column 'id' { metadata { type 'uuid, primary key' } }
+      content_id = column 'content_id' { metadata { type 'uuid, foreign key' } }
+    }
+    participants = table 'participants' {
+      metadata { domain 'conversations' doc 'The Users in a Conversation, set when it starts' }
+      conversation_id = column 'conversation_id' {
+        metadata { type 'uuid, primary key, foreign key' }
+      }
+      user_id = column 'user_id' { metadata { type 'uuid, primary key, foreign key' } }
+      last_read_message_id = column 'last_read_message_id' {
+        metadata {
+          type 'uuid, foreign key'
+          doc 'the last Message the User has read, of the same Conversation; null until they read any'
+        }
+      }
+    }
+    messages = table 'messages' {
+      metadata { domain 'conversations' doc 'The first Message of a Conversation is its recommendation' }
+      id = column 'id' { metadata { type 'uuid, primary key' doc 'UUIDv7, in posting order' } }
+      conversation_id = column 'conversation_id' { metadata { type 'uuid, foreign key' } }
+      author_id = column 'author_id' {
+        metadata { type 'uuid, foreign key' doc 'the User who posted it, null once deleted' }
+      }
+      text_ = column 'text' {
+        metadata { type 'text' doc 'null only for a recommendation without text' }
+      }
+    }
+    recommended_contents = table 'recommended_contents' {
+      metadata {
+        domain 'conversations'
+        doc 'View: the Contents that other Users, deleted ones included, recommended to each User'
+      }
+      user_id = column 'user_id' { metadata { type 'uuid' } }
+      content_id = column 'content_id' { metadata { type 'uuid' } }
+    }
+
+    // Playlists
+    playlists = table 'playlists' {
+      metadata { domain 'playlists' doc 'A User has at most one To Watch' }
+      id = column 'id' { metadata { type 'uuid, primary key' } }
+      owner_id = column 'owner_id' { metadata { type 'uuid, foreign key' } }
+      name = column 'name' { metadata { type 'text' doc 'null only for To Watch, which the apps name' } }
+      is_to_watch = column 'is_to_watch' { metadata { type 'boolean' } }
+    }
+    playlist_items = table 'playlist_items' {
+      metadata { domain 'playlists' doc 'A Playlist holds a Content at most once' }
+      id = column 'id' { metadata { type 'uuid, primary key' doc 'UUIDv7, in adding order' } }
+      playlist_id = column 'playlist_id' { metadata { type 'uuid, foreign key' } }
+      content_id = column 'content_id' { metadata { type 'uuid, foreign key' } }
+      added_by_id = column 'added_by_id' {
+        metadata { type 'uuid, foreign key' doc 'the User who added it, null once deleted' }
+      }
+    }
+    playlist_accesses = table 'playlist_accesses' {
+      metadata { domain 'playlists' doc 'The Users a Playlist is shared with, never its owner' }
+      playlist_id = column 'playlist_id' { metadata { type 'uuid, primary key, foreign key' } }
+      user_id = column 'user_id' { metadata { type 'uuid, primary key, foreign key' } }
+      access = column 'access' { metadata { type 'playlist_access' doc 'view or edit' } }
+      is_shared_unseen = column 'is_shared_unseen' {
+        metadata { type 'boolean' doc 'until the User leaves their Playlists' }
+      }
+    }
+
+    // Requests
+    content_requests = table 'content_requests' {
+      metadata { domain 'requests' doc 'A Content has at most one Content Request' }
+      content_id = column 'content_id' { metadata { type 'uuid, primary key, foreign key' } }
+      requested_by_id = column 'requested_by_id' {
+        metadata { type 'uuid, foreign key' doc 'the User who made it, null once deleted' }
+      }
+      completed_at = column 'completed_at' {
+        metadata { type 'timestamptz' doc 'when a Source downloaded it and its Content had Media Files' }
+      }
+    }
+    request_subscribers = table 'request_subscribers' {
+      metadata { domain 'requests' }
+      content_id = column 'content_id' { metadata { type 'uuid, primary key, foreign key' } }
+      user_id = column 'user_id' { metadata { type 'uuid, primary key, foreign key' } }
+      last_seen_at = column 'last_seen_at' {
+        metadata { type 'timestamptz' doc 'when the User last saw it in My Requests' }
+      }
+    }
+    source_requests = table 'source_requests' {
+      metadata { domain 'requests' }
+      content_id = column 'content_id' { metadata { type 'uuid, primary key, foreign key' } }
+      source_id = column 'source_id' { metadata { type 'uuid, primary key, foreign key' } }
+      item_id = column 'item_id' {
+        metadata { type 'integer' doc 'the app\'s ID of the Content, such as Radarr\'s of a Movie or Sonarr\'s of a series' }
+      }
+      download_state = column 'download_state' {
+        metadata {
+          type 'download_state'
+          doc 'downloading, downloaded, needs_attention or deleted, null until the app shows one'
+        }
+      }
+      downloaded_percent = column 'downloaded_percent' {
+        metadata { type 'smallint' doc 'while downloading, from 0 to 100' }
+      }
+    }
+
+    // Jobs
+    jobs = table 'jobs' {
+      metadata { domain 'jobs' }
+      id = column 'id' { metadata { type 'uuid, primary key' } }
+      queue = column 'queue' { metadata { type 'text' } }
+      kind_ = column 'kind' { metadata { type 'text' doc 'such as delete_expired_sessions' } }
+      args = column 'args' { metadata { type 'jsonb' } }
+      state = column 'state' {
+        metadata { type 'job_state' doc 'available, executing, completed, failed or cancelled' }
+      }
+      priority = column 'priority' { metadata { type 'smallint' doc '0 runs first, to 9' } }
+      attempt = column 'attempt' { metadata { type 'smallint' } }
+      max_attempts = column 'max_attempts' { metadata { type 'smallint' } }
+      is_unique = column 'is_unique' {
+        metadata { type 'boolean' doc 'if true, only one with its kind and args waits or runs' }
+      }
+      run_at = column 'run_at' { metadata { type 'timestamptz' } }
+      attempted_at = column 'attempted_at' { metadata { type 'timestamptz' } }
+      finished_at = column 'finished_at' { metadata { type 'timestamptz' } }
+    }
+
+    job_schedules = table 'job_schedules' {
+      metadata { domain 'jobs' }
+      name = column 'name' { metadata { type 'text, primary key' } }
+      cron = column 'cron' { metadata { type 'text' doc 'such as 0 3 * * SUN, or */10 * * * * * with seconds first' } }
+      next_run_at = column 'next_run_at' { metadata { type 'timestamptz' } }
+    }
+  }
+
+  // Foreign keys
+  watchclub.database.sessions.user_id -> watchclub.database.users.id
+  watchclub.database.password_reset_links.user_id -> watchclub.database.users.id
+  watchclub.database.content_localizations.content_id -> watchclub.database.contents.id
+  watchclub.database.content_credits.content_id -> watchclub.database.contents.id
+  watchclub.database.media.content_id -> watchclub.database.contents.id
+  watchclub.database.media_localizations.media_id -> watchclub.database.media.id
+  watchclub.database.media_parts.media_id -> watchclub.database.media.id
+  watchclub.database.media_in_watching_order.media_id -> watchclub.database.media.id
+  watchclub.database.media_in_watching_order.content_id -> watchclub.database.contents.id
+  watchclub.database.media_releases.media_id -> watchclub.database.media.id
+  watchclub.database.media_releases.content_id -> watchclub.database.contents.id
+  watchclub.database.media_in_library.media_id -> watchclub.database.media.id
+  watchclub.database.media_in_library.content_id -> watchclub.database.contents.id
+  watchclub.database.media_files.source_id -> watchclub.database.sources.id
+  watchclub.database.media_file_parts.media_file_id -> watchclub.database.media_files.id
+  watchclub.database.media_file_parts.media_part_id -> watchclub.database.media_parts.id
+  watchclub.database.subtitle_files.media_file_id -> watchclub.database.media_files.id
+  watchclub.database.video_tracks.media_file_id -> watchclub.database.media_files.id
+  watchclub.database.audio_tracks.media_file_id -> watchclub.database.media_files.id
+  watchclub.database.watch_progress.user_id -> watchclub.database.users.id
+  watchclub.database.watch_progress.media_id -> watchclub.database.media.id
+  watchclub.database.watch_progress.last_media_file_id -> watchclub.database.media_files.id
+  watchclub.database.watched_contents.user_id -> watchclub.database.users.id
+  watchclub.database.watched_contents.content_id -> watchclub.database.contents.id
+  watchclub.database.hidden_from_continue_watching.user_id -> watchclub.database.users.id
+  watchclub.database.hidden_from_continue_watching.content_id -> watchclub.database.contents.id
+  watchclub.database.feed_entries.user_id -> watchclub.database.users.id
+  watchclub.database.feed_events.feed_entry_id -> watchclub.database.feed_entries.id
+  watchclub.database.feed_events.media_id -> watchclub.database.media.id
+  watchclub.database.marker_searches.media_file_id -> watchclub.database.media_files.id
+  watchclub.database.markers.media_file_id -> watchclub.database.marker_searches.media_file_id
+  watchclub.database.playback_sessions.user_id -> watchclub.database.users.id
+  watchclub.database.playback_sessions.media_file_id -> watchclub.database.media_files.id
+  watchclub.database.playback_sessions.audio_track_id -> watchclub.database.audio_tracks.id
+  watchclub.database.playback_sessions.text_track_id -> watchclub.database.text_tracks.id
+  watchclub.database.problem_reports.reporter_id -> watchclub.database.users.id
+  watchclub.database.problem_reports.media_file_id -> watchclub.database.media_files.id
+  watchclub.database.conversations.content_id -> watchclub.database.contents.id
+  watchclub.database.participants.conversation_id -> watchclub.database.conversations.id
+  watchclub.database.participants.user_id -> watchclub.database.users.id
+  watchclub.database.participants.last_read_message_id -> watchclub.database.messages.id
+  watchclub.database.messages.conversation_id -> watchclub.database.conversations.id
+  watchclub.database.messages.author_id -> watchclub.database.users.id
+  watchclub.database.recommended_contents.user_id -> watchclub.database.users.id
+  watchclub.database.recommended_contents.content_id -> watchclub.database.contents.id
+  watchclub.database.playlists.owner_id -> watchclub.database.users.id
+  watchclub.database.playlist_items.playlist_id -> watchclub.database.playlists.id
+  watchclub.database.playlist_items.content_id -> watchclub.database.contents.id
+  watchclub.database.playlist_items.added_by_id -> watchclub.database.users.id
+  watchclub.database.playlist_accesses.playlist_id -> watchclub.database.playlists.id
+  watchclub.database.playlist_accesses.user_id -> watchclub.database.users.id
+  watchclub.database.content_requests.content_id -> watchclub.database.contents.id
+  watchclub.database.content_requests.requested_by_id -> watchclub.database.users.id
+  watchclub.database.request_subscribers.content_id -> watchclub.database.content_requests.content_id
+  watchclub.database.request_subscribers.user_id -> watchclub.database.users.id
+  watchclub.database.source_requests.content_id -> watchclub.database.content_requests.content_id
+  watchclub.database.source_requests.source_id -> watchclub.database.sources.id
+  watchclub.database.text_tracks.media_file_id -> watchclub.database.media_files.id
+  watchclub.database.text_tracks.subtitle_file_id -> watchclub.database.subtitle_files.id
+}

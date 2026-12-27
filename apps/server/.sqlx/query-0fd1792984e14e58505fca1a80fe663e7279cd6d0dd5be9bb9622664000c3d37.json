@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE text_tracks SET is_sdh = true WHERE media_file_id = $1 AND stream_index = 3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0fd1792984e14e58505fca1a80fe663e7279cd6d0dd5be9bb9622664000c3d37"
+}

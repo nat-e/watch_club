@@ -1,0 +1,241 @@
+{
+  "data": {
+    "search": {
+      "results": {
+        "found": 43,
+        "hits": [
+          {
+            "document": {
+              "id": "9100001",
+              "title": "Balthazar the Baker",
+              "subtitle": "A Tale of Flour and Fire",
+              "slug": "balthazar-the-baker",
+              "release_year": 1972,
+              "release_date": "1972-10-04",
+              "description": "Balthazar wants to bake the longest loaf in Little Crumb. His oven is too short, so he takes a hammer to the bakery's back wall, and then to the neighbor's...",
+              "author_names": ["Rémi Castellane", "Hugo Berthier"],
+              "contribution_types": ["Author"],
+              "contributions": [
+                {
+                  "author": {
+                    "id": 9110001,
+                    "name": "Rémi Castellane",
+                    "slug": "remi-castellane"
+                  },
+                  "contribution": "Author"
+                },
+                {
+                  "author": {
+                    "id": 9110002,
+                    "name": "Hugo Berthier",
+                    "slug": "hugo-berthier"
+                  },
+                  "contribution": "Author"
+                }
+              ],
+              "image": {
+                "color": "#dae4e6",
+                "color_name": "Beige",
+                "height": 500,
+                "id": 9130001,
+                "url": "https://assets.hardcover.app/edition/9120001/0000000000000000000000000000000000000001.jpeg",
+                "width": 377
+              },
+              "users_count": 180,
+              "rating": 4.112345678901234
+            }
+          },
+          {
+            "document": {
+              "id": "9100002",
+              "title": "Balthazar and the Copper Whisk",
+              "subtitle": "Das kupferne Rührwerk",
+              "slug": "balthazar-and-the-copper-whisk-1973",
+              "release_year": 1973,
+              "release_date": "1973-01-01",
+              "description": "Every cake in Little Crumb falls flat on the same morning. Balthazar blames the weather—his sister blames his whisk—and the two of them set out to beat an egg on the highest hill in the county.",
+              "author_names": [
+                "Rémi Castellane",
+                "Hugo Berthier",
+                "Clara Whitfield",
+                "Owen Prescott"
+              ],
+              "contribution_types": ["Author", "Illustrator", "Translator"],
+              "contributions": [
+                {
+                  "author": {
+                    "id": 9110001,
+                    "name": "Rémi Castellane",
+                    "slug": "remi-castellane"
+                  },
+                  "contribution": "Author"
+                },
+                {
+                  "author": {
+                    "id": 9110002,
+                    "name": "Hugo Berthier",
+                    "slug": "hugo-berthier"
+                  },
+                  "contribution": "Illustrator"
+                },
+                {
+                  "author": {
+                    "id": 9110003,
+                    "name": "Clara Whitfield",
+                    "slug": "clara-whitfield"
+                  },
+                  "contribution": "Translator"
+                },
+                {
+                  "author": {
+                    "id": 9110004,
+                    "name": "Owen Prescott",
+                    "slug": "owen-prescott"
+                  },
+                  "contribution": "Translator"
+                }
+              ],
+              "image": {
+                "color": "#d9e9ea",
+                "color_name": "Beige",
+                "height": 500,
+                "id": 9130002,
+                "url": "https://assets.hardcover.app/edition/9120002/0000000000000000000000000000000000000002.jpeg",
+                "width": 376
+              },
+              "users_count": 160,
+              "rating": 4.012345678901234
+            }
+          },
+          {
+            "document": {
+              "id": "9100003",
+              "title": "Balthazar and the Goslings",
+              "subtitle": "Balthazar et les Oisons",
+              "slug": "balthazar-and-the-goslings",
+              "release_year": 1974,
+              "release_date": "1974-11-06",
+              "description": "Sept oisons suivent Balthazar jusqu'à la boulangerie, et refusent d'en sortir. à partir de 6 ans.",
+              "author_names": ["Rémi Castellane", "Hugo Berthier"],
+              "contribution_types": ["Author", "Illustrator"],
+              "contributions": [
+                {
+                  "author": {
+                    "id": 9110001,
+                    "name": "Rémi Castellane",
+                    "slug": "remi-castellane"
+                  },
+                  "contribution": "Author"
+                },
+                {
+                  "author": {
+                    "id": 9110002,
+                    "name": "Hugo Berthier",
+                    "slug": "hugo-berthier"
+                  },
+                  "contribution": "Illustrator"
+                }
+              ],
+              "image": {
+                "color": "#f0f1ee",
+                "color_name": "Beige",
+                "height": 500,
+                "id": 9130003,
+                "url": "https://assets.hardcover.app/edition/9120003/0000000000000000000000000000000000000003.jpeg",
+                "width": 377
+              },
+              "users_count": 140,
+              "rating": 3.912345678901235
+            }
+          },
+          {
+            "document": {
+              "id": "9100004",
+              "title": "Balthazar and the Windmill",
+              "subtitle": null,
+              "slug": "balthazar-and-the-windmill",
+              "release_year": 1975,
+              "release_date": "1975-01-01",
+              "description": "La Grande Meunerie",
+              "author_names": ["Rémi Castellane", "Hugo Berthier"],
+              "contribution_types": ["Author", "Illustrator"],
+              "contributions": [
+                {
+                  "author": {
+                    "id": 9110001,
+                    "name": "Rémi Castellane",
+                    "slug": "remi-castellane"
+                  },
+                  "contribution": "Author"
+                },
+                {
+                  "author": {
+                    "id": 9110002,
+                    "name": "Hugo Berthier",
+                    "slug": "hugo-berthier"
+                  },
+                  "contribution": "Illustrator"
+                }
+              ],
+              "image": {
+                "color": "#996c14",
+                "color_name": "Brown",
+                "height": 500,
+                "id": 9130004,
+                "url": "https://assets.hardcover.app/external_data/9120004/0000000000000000000000000000000000000004.jpeg",
+                "width": 377
+              },
+              "users_count": 120,
+              "rating": 3.812345678901234
+            }
+          },
+          {
+            "document": {
+              "id": "9100005",
+              "title": "Balthazar and the Tallest Cake",
+              "subtitle": "Álbum 4",
+              "slug": "balthazar-and-the-tallest-cake",
+              "release_year": 1976,
+              "release_date": "1976-01-01",
+              "description": "<p>Balthazar promet un gâteau plus haut que le clocher !</p> <p>Il lui faut une échelle, trois cents œufs et un jour sans vent.</p>",
+              "author_names": ["Rémi Castellane", "Hugo Berthier"],
+              "contribution_types": ["Author", "Illustrator"],
+              "contributions": [
+                {
+                  "author": {
+                    "id": 9110001,
+                    "name": "Rémi Castellane",
+                    "slug": "remi-castellane"
+                  },
+                  "contribution": "Author"
+                },
+                {
+                  "author": {
+                    "id": 9110002,
+                    "name": "Hugo Berthier",
+                    "slug": "hugo-berthier"
+                  },
+                  "contribution": "Illustrator"
+                }
+              ],
+              "image": {
+                "color": "#e1e4ea",
+                "color_name": "Pink",
+                "height": 500,
+                "id": 9130005,
+                "url": "https://assets.hardcover.app/edition/9120005/0000000000000000000000000000000000000005.jpeg",
+                "width": 376
+              },
+              "users_count": 100,
+              "rating": 3.712345678901234
+            }
+          }
+        ],
+        "out_of": 2693735,
+        "page": 1,
+        "search_cutoff": false,
+        "search_time_ms": 12
+      }
+    }
+  }
+}

@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        WITH target AS (\n            SELECT id, username, is_instance_administrator FROM users WHERE id = $1\n        ),\n        deleted AS (\n            DELETE FROM users\n            WHERE id IN (SELECT id FROM target WHERE NOT is_instance_administrator)\n            RETURNING profile_picture_id\n        )\n        SELECT target.username AS \"username!\",\n            target.is_instance_administrator AS \"is_instance_administrator!\",\n            deleted.profile_picture_id AS \"profile_picture_id?: ProfilePictureId\"\n        FROM target\n        LEFT JOIN deleted ON true\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "username!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "username"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "is_instance_administrator!",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "is_instance_administrator"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "profile_picture_id?: ProfilePictureId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "profile_picture_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "91925081e62c7daebae290f0a88e5bcbe6091703dff99117a395a153515b7576"
+}

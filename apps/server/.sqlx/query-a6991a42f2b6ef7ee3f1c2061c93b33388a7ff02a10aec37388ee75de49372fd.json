@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT media_file_id FROM marker_searches WHERE has_fingerprints",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "media_file_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "marker_searches",
+            "name": "media_file_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "a6991a42f2b6ef7ee3f1c2061c93b33388a7ff02a10aec37388ee75de49372fd"
+}

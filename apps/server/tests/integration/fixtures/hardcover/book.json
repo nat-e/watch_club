@@ -1,0 +1,36 @@
+{
+  "data": {
+    "books_by_pk": {
+      "title": "Balthazar the Baker",
+      "description": "Balthazar wants to bake the longest loaf in Little Crumb. His oven is too short, so he takes a hammer to the bakery's back wall, and then to the neighbor's...",
+      "release_date": "1972-10-04",
+      "image": {
+        "url": "https://assets.hardcover.app/edition/9120001/0000000000000000000000000000000000000001.jpeg",
+        "width": 377,
+        "height": 500
+      },
+      "contributions": [
+        {
+          "contribution": "Author",
+          "author": {
+            "id": 9110001,
+            "name": "Rémi Castellane",
+            "image": {
+              "url": "https://assets.hardcover.app/authors/9110001/9110001-L.jpg",
+              "width": 317,
+              "height": 500
+            }
+          }
+        },
+        {
+          "contribution": "Author",
+          "author": {
+            "id": 9110002,
+            "name": "Hugo Berthier",
+            "image": null
+          }
+        }
+      ]
+    }
+  }
+}

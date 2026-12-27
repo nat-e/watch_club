@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        DELETE FROM watch_progress w\n        USING media m\n        WHERE w.user_id = $1\n            AND m.id = w.media_id\n            AND m.content_id = $2\n            AND ($3::integer IS NULL OR m.group_number = $3)\n            AND ($4::uuid IS NULL OR m.id = $4)\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int4",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "93977d53232b84d53ff1e72d0e8ea07111a7beb68a5bad8e3c1e31c41a45a5d2"
+}

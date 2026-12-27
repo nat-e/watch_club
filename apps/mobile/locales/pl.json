@@ -1,0 +1,6 @@
+{
+  "ios": {
+    "NSLocalNetworkUsageDescription": "Używamy twojej sieci lokalnej, aby odtwarzać wideo na telewizorze lub łączyć się z aplikacją WatchClub w tej samej sieci.",
+    "NSPhotoLibraryUsageDescription": "Używamy twoich zdjęć, aby można było wybrać zdjęcie profilowe."
+  }
+}

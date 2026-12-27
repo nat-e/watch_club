@@ -1,0 +1,88 @@
+{
+  "id": 9000002,
+  "original_language": "en",
+  "origin_country": ["US"],
+  "overview": "L'histoire d'une tempête qui coupa une petite île du monde pendant cinq nuits, et de ceux qui gardèrent ses lampes allumées.",
+  "poster_path": "/cinder-cove-poster-en.jpg",
+  "backdrop_path": "/cinder-cove-backdrop.jpg",
+  "vote_average": 7.4,
+  "vote_count": 2310,
+  "genres": [
+    {
+      "id": 18,
+      "name": "Drame"
+    }
+  ],
+  "production_countries": [
+    {
+      "iso_3166_1": "GB",
+      "name": "United Kingdom"
+    },
+    {
+      "iso_3166_1": "US",
+      "name": "United States of America"
+    }
+  ],
+  "name": "Cinder Cove",
+  "original_name": "Cinder Cove",
+  "first_air_date": "2017-03-07",
+  "seasons": [
+    {
+      "season_number": 1,
+      "episode_count": 5,
+      "name": "Mini-série"
+    }
+  ],
+  "season/1": {
+    "season_number": 1,
+    "air_date": "2017-03-07",
+    "name": "Mini-série",
+    "episodes": [
+      {
+        "episode_number": 1,
+        "season_number": 1,
+        "name": "2:34:56",
+        "overview": "La tempête atteint Cinder Cove en pleine nuit. L'équipe du port compte les bateaux rentrés, et il en manque un.",
+        "air_date": "2017-03-07",
+        "runtime": 52,
+        "still_path": "/cinder-cove-s01e01.jpg"
+      },
+      {
+        "episode_number": 2,
+        "season_number": 1,
+        "name": "Gardez les lampes allumées",
+        "overview": "Bruno Sorley envoie Victor Halden au phare. Una Brandt comprend l'imminence du danger.",
+        "air_date": "2017-03-14",
+        "runtime": 57,
+        "still_path": "/cinder-cove-s01e02.jpg"
+      },
+      {
+        "episode_number": 3,
+        "season_number": 1,
+        "name": "Que la marée s’éveille !",
+        "overview": "Après la première nuit de tempête, la situation devient de plus en plus critique. Il faut sauver ce qui peut l'être et l'équipe du port va devoir faire des choix radicaux...",
+        "air_date": "2017-03-21",
+        "runtime": 49,
+        "still_path": "/cinder-cove-s01e03.jpg"
+      },
+      {
+        "episode_number": 4,
+        "season_number": 1,
+        "name": "La Patience de toute l’île",
+        "overview": "Victor Halden et Bruno Sorley envisagent d'utiliser des cerfs-volants pour tendre une ligne au-dessus du détroit, tandis qu'Una Brandt cherche qui a coupé le câble...",
+        "air_date": "2017-03-28",
+        "runtime": 55,
+        "still_path": "/cinder-cove-s01e04.jpg"
+      },
+      {
+        "episode_number": 5,
+        "season_number": 1,
+        "name": "Le Dernier Ferry",
+        "overview": "Victor Halden, Bruno Sorley et Una Brandt prennent des risques pour révéler toute la vérité sur la tempête...",
+        "air_date": "2017-04-04",
+        "runtime": 63,
+        "still_path": "/cinder-cove-s01e05.jpg"
+      }
+    ]
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO sources (\n            source_type, media_type, url, api_key_encrypted, quality_profile_id,\n            quality_profile_name, root_folder_path, local_root_folder_path, metadata_profile_id,\n            metadata_profile_name\n        )\n        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)\n        RETURNING id\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "sources",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        {
+          "Custom": {
+            "name": "source_type",
+            "kind": {
+              "Enum": [
+                "filesystem",
+                "radarr",
+                "sonarr",
+                "sportarr",
+                "chaptarr"
+              ]
+            }
+          }
+        },
+        {
+          "Custom": {
+            "name": "media_type",
+            "kind": {
+              "Enum": [
+                "movie",
+                "tv_show_episode",
+                "sports_event",
+                "ebook"
+              ]
+            }
+          }
+        },
+        "Text",
+        "Bytea",
+        "Int4",
+        "Text",
+        "Text",
+        "Text",
+        "Int4",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "4d55e18fda0bf02a01d9a1b1eaadde233add4c1e28d9e3c99cc406033ecb62f0"
+}

@@ -1,0 +1,36 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT count(*) = cardinality($1::uuid[]) AND count(DISTINCT content_id) <= 1\n            AS \"is_suitable!\"\n        FROM media\n        WHERE id = ANY($1) AND media_type = $2\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "is_suitable!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        {
+          "Custom": {
+            "name": "media_type",
+            "kind": {
+              "Enum": [
+                "movie",
+                "tv_show_episode",
+                "sports_event",
+                "ebook"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "0463b71670735b54cb00014d635187348aa5527f9e863c9496b8f4f9074ebfae"
+}

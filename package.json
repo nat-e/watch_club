@@ -1,1 +1,27 @@
-{}
+{
+  "private": true,
+  "packageManager": "pnpm@11.12.0",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "dev:start": "process-compose project state >/dev/null 2>&1 || process-compose up --use-uds --detached",
+    "build": "turbo run build",
+    "test": "node --test 'scripts/tests/*.test.mjs' && turbo run test",
+    "test:e2e": "pnpm --filter @watchclub/e2e exec e2e run",
+    "postinstall": ".harness/internal/generate_harness.py",
+    "check": "pnpm check:harness && biome check --error-on-warnings . && pnpm check:l10n && scripts/architecture.sh --check && turbo run check",
+    "check:harness": ".harness/internal/generate_harness.py && ruff check .harness && ruff format --check .harness",
+    "check:l10n": "i18next-cli lint && i18next-cli status && i18next-cli extract --ci --dry-run",
+    "fix": "i18next-cli extract && biome check --write . && ruff check --fix .harness && ruff format .harness && scripts/architecture.sh && turbo run format",
+    "c4": "node scripts/architecture-layout.mjs && env -u PORT likec4 start docs/architecture --customization docs/architecture/customization.tsx",
+    "generate": "turbo run generate",
+    "dev:shared": "scripts/dev/postgres.sh",
+    "catalog": "scripts/catalog.sh",
+    "catalog:reset": "scripts/catalog.sh --reset",
+    "prototype": "scripts/prototype.sh"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.6",
+    "i18next-cli": "^1.87.0",
+    "likec4": "^1.61.0"
+  }
+}

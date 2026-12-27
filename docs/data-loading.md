@@ -1,73 +1,25 @@
-# Data Loading in the Phoenix WebApp
+# Data loading in the apps
 
-## Data Loading in LiveView
+The web and mobile apps read the API through [TanStack Query](https://tanstack.com/query), with the queries they share in `packages/core`. Each screen asks for what it shows, and the API tells the app when to read it again, over the changes stream.
 
-Data is loaded in `mount()` or in `handle_params()` when it depends on URL parameters
-To keep code simple, ONLY EXPECTED ERRORS that can be fixed are handled
-  - Data depends on user input or URL parameters we don't control
-Database failures or weird race conditions are not expected and it's ok to fail around those, no need to code defensively.
-All data being loaded in the application should be subscribed to via PubSub and refresh in real time, whether the action was triggerred by the user locally, in a different component, tab, or another user completely.
+## One query per Content
 
-## Mutations
+A screen such as Browse shows many Contents, each with its own Play or Request button. Every button and poster reads its Content's play state: whether it's in the Library or can be requested, how far the User got in it, and what they watch next. Each Content has its own query, keyed by its ID, so a Content that changes reloads alone, wherever it shows.
 
-### Forms
+## One call for a screen's Contents
 
-When user input is necessary, we use forms with `AshPhoenix.Form` to validate and submit the form.
-Failed submissions should re-assign the form on the socket and the errors are displayed inline.
+One call per Content would mean forty calls for a page of Browse. Instead, the queries that start in the same tick go into a batcher ([TanStack Pacer](https://tanstack.com/pacer)), which asks for all their Contents in one call to `GET /api/contents/play-state` and hands each query its own answer. It asks about fifty Contents at most per call, under the hundred the API accepts, so a long page splits into a few calls.
 
-### Without user input
+## The changes stream
 
-When there is no or very limited user input (e.g. a deletion confirmation modal), we call the mutation function directly.
-For most cases, we prefer to call the bang version since those actions should not fail. It is better UX to gate actions which will fail in the UI before they are call.
-Race conditions should be very rare, since all the data is reloaded through PubSub. It is not worth adding complexity to handle those rare occurrences.
+Downloads move on while a User looks at a screen, and other Users request Content. Rather than ask the API again and again, each app opens `GET /api/changes` once, a stream of Server-Sent Events, and keeps it open: the web app while the User is signed in, the mobile app while it's also in front of them. Both open it at their root, so every page hears it, the Player's included.
 
-### Reloading data
+The server sends a change for what moved: a kind, and an ID when there can be several, never the data itself, such as "what this Content offers changed". It sends every change to those it concerns: everyone when a download moves on, when a Content joins or leaves the Library, when who is Watching Now changes, or when a User finishes something, and one User when they start or stop following a Content Request, mark a Content as watched or not, hide one from Continue Watching or play it again, start, get past 10% of or finish a Media, or play on another screen. The positions a Player saves in between send none, but what a TV or a web Player reports does, as the Remote shows it. A `ping`, at once then every fifteen seconds, shows the stream is alive.
 
-We do not patch or reload the data explicitely upon completion of a mutation. We rely on PubSub to reload it for us.
-This has the benefit of using the same code path for any update to the data. We might introduce optimistic update later if it feels laggy.
+## From a change to a reload
 
-### External mutations
+`listenToChanges`, in `packages/core/src/changes.ts`, turns each change into the queries that show it. A change about what a Content offers reloads that Content's play state, My Requests, the number of Unseen Content Requests and For You, and one about its Watch Progress reloads its play state, its Episodes' checks and progress bars, its Watchers, and Continue Watching. One about the User's Playback Session reloads the one answer about it, which tells their Player whether it still plays, and the Remote what the Screen it controls plays. Those about who is Watching Now and about the Activity Feed each reload their section of Home. Each domain names its own queries, so a new kind of change only touches its domain.
 
-Mutations that are expected to fail (e.g. calling an external API), should often be scheduled through an Oban job so that they can be retried.
+Reloading marks those queries as old: TanStack Query asks the API again for the ones on screen, and leaves the rest until a screen needs them.
 
-## PubSub
-
-All PubSub messages are `%Ash.Notifier.Notification{}`.
-Our topics are voluntarily coarse, and are mainly built around the `scope` of the change, which represents the user of group of users affected by the change, sometimes prefixed by a `domain`.
-The idea is to reduce complexity in managing the PubSub topic subscriptions by only having a few topics and pattern matching on the Notification resource / action type to figure out how to process it.
-It is OK if not all events are relevant in a subscribed topic. As a self-hosted product, we expect a low number of users per instance.
-
-Data can be upated directly from the Notification payload if straight forward. If not, we prefer to reload the data entirely rather than introduce too much complexity.
-
-### PubSub topics
-
-| Topic | Domain | Scope | Description | Triggered | Subscribers |
-|---|---|---|---|---|---|
-| `users:admin` | Users | Admin | Notifications for admin about Users | `User:CUD`, `InvitationCode:CUD` | `/admin/users` |
-| `user:<user_id>` | - | User | Notifications about Current User  | `User:U`, `UserSettings:U`, `Participant:C` (a new Conversation), `Participant:U` (read), `RequestSubscriber:U` (ready unseen), `Playlist:C` (owner), `PlaylistAccess:CD`, `PlaylistAccess:U` (shared unseen) | Every page for current user |
-| `playlist:<playlist_id>` | Playlists | Playlist | Notifications about a Playlist, for everyone who sees it | `Playlist:UD`, `PlaylistItem:CD` | `/playlists`, `/movies/:tmdb_id`, `/shows/:tmdb_id`: each subscribes to the Playlists it loads |
-| `media_sources:admin` | MediaSources | Admin | Notifications about a a Media Source or Import  | `MediaSource:CUD`, `Import:CU` | `/admin/media_sources/*` |
-| `content:user:<user_id>` | Contents | User | Notification about a Content that only affects a User | `RequestSubscriber:CD`, `WatchProgress:CUD` | Any page that display content (Content page, Browse...) |
-| `content:global` | Contents | Global | Notification about a Content that affects everybody | `ContentRequest:CUD`, `Media:CUD`, `Content:CUD` | Any page that displays content (Content page, Browse...) |
-| `history:global` | History | Global | Every User's Watch Progress, for the Watchers of a Content | `WatchProgress:CD` | `/movies/:tmdb_id`, `/shows/:tmdb_id` |
-| `conversation:<conversation_id>` | Conversations | Conversation | A Message posted in a Conversation | `Message:C` | Every page of its Participants, subscribed to all their Conversations |
-| `feed:global` | ActivityFeed | Global | A Feed Event joined a Feed Entry | `ContentWatchedEvent:C` | `/` (Home) |
-| `video:<video_id>` | Markers | Video | The Markers of a Video, found in the background after its import | `Marker:CD` | `/play/:media_id`, subscribed to each Video it plays |
-
-
-## LiveComponents
-
-To provide a better separation of concern, some complex interactive components (PlayOrRequestButton, ...) are extracted to `LiveComponents` that handle their own data loading and mutation.
-For these, data loading is performed in `update_many()` in order to avoir N+1 queries in lists.
-They cannot directly receive PubSub event since they share the same process as the LiveView that host them, but they provide a `handle_pubsub_message()` function to collocate notification handling and make it easy for the host LiveViews to deal with.
-
-## Error handling
-
-Handling errors and corner cases is a huge source of complexity in code. Most often than not, developers tend to be too defensive and handle errors without providing much value to the user.
-
-We follow the "let it crash" Elixir mantra. We believe there is no point in adding code complexity to handle errors unless they are **expected** and can be **acted upon**.
-
-- **In LiveView**: In production, crashing the LiveView will simply reload the page. This can act as a retry with a clear state and can actually fix the issue more often than not. Even if it doesn't, this is not a much worse user experience than a useless generic flash message like `Something went wrong`.
-Also, crashing processes will show us debuggable errors for free.
-
-- **In Oban Jobs**: Oban by nature already takes care of re-scheduling failed jobs, and will display actionable errors when the process crashes. There is no value in handling errors (unless they are not fatal and the job should actually continue).
+A stream that breaks makes the app miss the changes sent meanwhile. The app opens it again by itself, after a failure or a silence, and waits longer after each failure in a row. Each time it opens, it marks every query as old, so the screen shows what happened while it was away.

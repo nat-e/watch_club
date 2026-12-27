@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO source_requests (content_id, source_id, item_id)\n        VALUES ($1, $2, $3)\n        ON CONFLICT (content_id, source_id) DO NOTHING\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d8b4bf9f0941473da9777599cfa45b5454a7ea0c4c9eb2d079b5580f3ea8b7ed"
+}

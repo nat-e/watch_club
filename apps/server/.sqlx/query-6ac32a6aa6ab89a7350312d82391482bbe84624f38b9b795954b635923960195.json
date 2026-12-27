@@ -1,0 +1,174 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT id, stream_index, codec, profile, level, width, height, frame_rate, bit_rate,\n            bit_depth, hdr_format, is_default\n        FROM video_tracks\n        WHERE media_file_id = $1\n        ORDER BY stream_index\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "video_tracks",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "stream_index",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "video_tracks",
+            "name": "stream_index"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "codec",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "video_tracks",
+            "name": "codec"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "profile",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "video_tracks",
+            "name": "profile"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "level",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "video_tracks",
+            "name": "level"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "width",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "video_tracks",
+            "name": "width"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "height",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "video_tracks",
+            "name": "height"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "frame_rate",
+        "type_info": "Float8",
+        "origin": {
+          "Table": {
+            "table": "video_tracks",
+            "name": "frame_rate"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "bit_rate",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "video_tracks",
+            "name": "bit_rate"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "bit_depth",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "video_tracks",
+            "name": "bit_depth"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "hdr_format",
+        "type_info": {
+          "Custom": {
+            "name": "hdr_format",
+            "kind": {
+              "Enum": [
+                "hdr10",
+                "hlg",
+                "dolby_vision",
+                "dolby_vision_hdr10",
+                "dolby_vision_hlg",
+                "dolby_vision_sdr"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "video_tracks",
+            "name": "hdr_format"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "is_default",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "video_tracks",
+            "name": "is_default"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "6ac32a6aa6ab89a7350312d82391482bbe84624f38b9b795954b635923960195"
+}

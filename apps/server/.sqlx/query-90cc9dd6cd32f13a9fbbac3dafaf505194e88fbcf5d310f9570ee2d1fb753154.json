@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO content_requests (content_id, requested_by_id)\n        VALUES ($1, $2)\n        ON CONFLICT (content_id) DO NOTHING\n        RETURNING content_id\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "content_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "content_requests",
+            "name": "content_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "90cc9dd6cd32f13a9fbbac3dafaf505194e88fbcf5d310f9570ee2d1fb753154"
+}

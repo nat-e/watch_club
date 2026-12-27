@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT p.id\n        FROM playlist_items i\n        JOIN playlists p ON p.id = i.playlist_id\n        WHERE i.content_id = $2\n            AND (\n                p.owner_id = $1\n                OR EXISTS (\n                    SELECT FROM playlist_accesses a WHERE a.playlist_id = p.id AND a.user_id = $1\n                )\n            )\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "playlists",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "7161a782855f816fc6cdcb6952b50c31b826c1b5cc82cdd47257954c3eb2500a"
+}

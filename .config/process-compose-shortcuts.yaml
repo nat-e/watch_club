@@ -1,0 +1,7 @@
+# The keys of the live view of the dev processes, `wt dev`, which start and stop the selected one.
+# mise.toml gives them to process-compose
+shortcuts:
+  process_start:
+    shortcut: s
+  process_stop:
+    shortcut: x

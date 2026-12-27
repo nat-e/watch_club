@@ -1,0 +1,77 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                SELECT s.media_file_id, s.path, s.size, s.modified_at, s.changed_at\n                FROM subtitle_files s\n                JOIN media_files f ON f.id = s.media_file_id\n                WHERE f.source_id = $1 AND f.path = ANY($2)\n                ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "media_file_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "subtitle_files",
+            "name": "media_file_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "path",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "subtitle_files",
+            "name": "path"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "size",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "subtitle_files",
+            "name": "size"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "modified_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "subtitle_files",
+            "name": "modified_at"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "changed_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "subtitle_files",
+            "name": "changed_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "9059c64b082447135e0ca8e6dfc7045d2938f51b1f7e27bb3a29c10241ae74de"
+}

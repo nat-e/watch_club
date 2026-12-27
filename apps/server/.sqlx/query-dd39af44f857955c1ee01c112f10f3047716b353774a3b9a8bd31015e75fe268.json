@@ -1,0 +1,222 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE users\n        SET locale = $2,\n            audio_language = $3,\n            subtitle_language = $4,\n            languages_without_subtitles = $5,\n            prefers_sdh = $6\n        WHERE id = $1\n        RETURNING id, username, profile_picture_id, locale, audio_language, subtitle_language,\n            languages_without_subtitles, prefers_sdh, is_instance_administrator,\n            old.locale AS previous_locale,\n            old.audio_language AS previous_audio_language,\n            old.subtitle_language AS previous_subtitle_language,\n            old.languages_without_subtitles AS previous_languages_without_subtitles,\n            old.prefers_sdh AS previous_prefers_sdh\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "username",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "username"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "profile_picture_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "profile_picture_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "locale",
+        "type_info": {
+          "Custom": {
+            "name": "locale",
+            "kind": {
+              "Enum": [
+                "en-US",
+                "fr-FR",
+                "pl-PL"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "locale"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "audio_language",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "audio_language"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "subtitle_language",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "subtitle_language"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "languages_without_subtitles",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "languages_without_subtitles"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "prefers_sdh",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "prefers_sdh"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "is_instance_administrator",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "is_instance_administrator"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "previous_locale",
+        "type_info": {
+          "Custom": {
+            "name": "locale",
+            "kind": {
+              "Enum": [
+                "en-US",
+                "fr-FR",
+                "pl-PL"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "locale"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "previous_audio_language",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "audio_language"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "previous_subtitle_language",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "subtitle_language"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "previous_languages_without_subtitles",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "languages_without_subtitles"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "previous_prefers_sdh",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "prefers_sdh"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        {
+          "Custom": {
+            "name": "locale",
+            "kind": {
+              "Enum": [
+                "en-US",
+                "fr-FR",
+                "pl-PL"
+              ]
+            }
+          }
+        },
+        "Text",
+        "Text",
+        "TextArray",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "dd39af44f857955c1ee01c112f10f3047716b353774a3b9a8bd31015e75fe268"
+}

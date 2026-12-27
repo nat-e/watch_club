@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE watch_progress\n        SET last_watched_at = last_watched_at - make_interval(days => $2)\n        WHERE user_id = $1\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ec0725b3267613fb5b977774c7ce0e12b836bb5eb5f39440effb735020116ff2"
+}

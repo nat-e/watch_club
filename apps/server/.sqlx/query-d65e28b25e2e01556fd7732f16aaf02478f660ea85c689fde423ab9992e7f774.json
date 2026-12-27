@@ -1,0 +1,63 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT m.kind, m.start_seconds, m.end_seconds\n        FROM markers m\n        JOIN marker_searches s ON s.media_file_id = m.media_file_id\n        JOIN media_files f\n            ON f.id = s.media_file_id AND f.size = s.size AND f.modified_at = s.modified_at\n        WHERE m.media_file_id = $1\n        ORDER BY m.start_seconds, m.end_seconds, m.kind\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "kind",
+        "type_info": {
+          "Custom": {
+            "name": "marker_kind",
+            "kind": {
+              "Enum": [
+                "intro",
+                "recap",
+                "credits"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "markers",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "start_seconds",
+        "type_info": "Float8",
+        "origin": {
+          "Table": {
+            "table": "markers",
+            "name": "start_seconds"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "end_seconds",
+        "type_info": "Float8",
+        "origin": {
+          "Table": {
+            "table": "markers",
+            "name": "end_seconds"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "d65e28b25e2e01556fd7732f16aaf02478f660ea85c689fde423ab9992e7f774"
+}

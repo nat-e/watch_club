@@ -1,14 +1,31 @@
 {
-	"$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
-	"bootstrap-sha": "e20bbc79b7249b48cf185c9752530398bd149976",
-	"include-component-in-tag": false,
-	"packages": {
-		".": {
-			"release-type": "elixir",
-			"package-name": "watch_club",
-			"bump-minor-pre-major": true,
-			"bump-patch-for-minor-pre-major": true,
-			"prerelease": true
-		}
-	}
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "last-release-sha": "41e1a9050d932693f6775c214e30a8884a7046e2",
+  "include-component-in-tag": false,
+  "packages": {
+    ".": {
+      "release-type": "simple",
+      "package-name": "watch_club",
+      "bump-minor-pre-major": true,
+      "bump-patch-for-minor-pre-major": true,
+      "prerelease": true,
+      "extra-files": [
+        {
+          "type": "toml",
+          "path": "apps/server/Cargo.toml",
+          "jsonpath": "$.package.version"
+        },
+        {
+          "type": "toml",
+          "path": "apps/server/Cargo.lock",
+          "jsonpath": "$.package[?(@.name.value=='watch_club')].version"
+        },
+        {
+          "type": "json",
+          "path": "packages/api/openapi.json",
+          "jsonpath": "$.info.version"
+        }
+      ]
+    }
+  }
 }

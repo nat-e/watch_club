@@ -1,0 +1,12 @@
+<!-- Material's play_arrow, solid: @expo/material-symbols only has its outline. Cropped around the
+     triangle, so that its middle is the picture's -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="640"
+    android:viewportHeight="640"
+    android:tint="?attr/colorControlNormal">
+  <path
+      android:fillColor="@android:color/white"
+      android:pathData="M173,600L173,40L613,320L173,600Z"/>
+</vector>

@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO media_files (source_id, path, size, modified_at, changed_at, format)\n        VALUES ($1, $2, 1000000, now(), now(), 'epub')\n        RETURNING id AS \"id: MediaFileId\"\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id: MediaFileId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "media_files",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "0856e7bb2d0f1ffe1505166172ac2d948a611f68117e2f05f2a2c968bfb811ef"
+}

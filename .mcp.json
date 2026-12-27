@@ -1,10 +1,8 @@
 {
-	"mcpServers": {
-		"tidewave-mcp": {
-			"type": "stdio",
-			"command": "sh",
-			"args": ["-c", "mix compile >&2; exec mix tidewave.proxy"],
-			"directTools": true
-		}
-	}
+  "mcpServers": {
+    "e2e": {
+      "command": "pnpm",
+      "args": ["--silent", "--filter", "@watchclub/e2e", "exec", "e2e", "mcp"]
+    }
+  }
 }

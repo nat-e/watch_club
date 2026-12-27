@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO playlists (owner_id, is_to_watch) VALUES ($1, true)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9fd07e5a78c5477e68728f58f646349dc525edb20312e331d1b43711ffe4bed8"
+}

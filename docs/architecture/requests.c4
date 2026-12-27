@@ -1,0 +1,10 @@
+// Requests: Users request Content that isn't in the Library, and follow it until it's ready.
+model {
+  extend watchclub.server.domains {
+    requests = component 'Requests' {
+      description 'Content Requests, their Request Subscribers, and the Source Requests that download them'
+      link ../../apps/server/src/domain/requests.rs 'Server code'
+      link ../../packages/core/src/requests 'Apps code'
+    }
+  }
+}

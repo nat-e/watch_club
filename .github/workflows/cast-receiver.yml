@@ -1,6 +1,6 @@
 name: Cast receiver
 
-# Publishes WatchClub's receiver pages on GitHub Pages (see docs/chromecast.md):
+# Publishes WatchClub's receiver pages on GitHub Pages (see docs/playback/casting.md):
 # - chromecast_receiver/, for the release Cast app, from the latest release
 # - chromecast_receiver_edge/, for the edge Cast app, from main
 # Pages hosts a single site, so every run publishes both.

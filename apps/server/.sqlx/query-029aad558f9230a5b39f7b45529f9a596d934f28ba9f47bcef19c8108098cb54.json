@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        WITH video AS (\n            INSERT INTO video_tracks (\n                media_file_id, stream_index, codec, profile, level, width, height, frame_rate,\n                bit_rate, bit_depth, hdr_format, is_default\n            )\n            VALUES ($1, 0, 'h264', 'High', 30, 64, 48, 10, 100000, 8, NULL, true)\n        )\n        INSERT INTO audio_tracks (\n            media_file_id, stream_index, codec, language, title, channels, is_default,\n            is_commentary, is_audio_description\n        )\n        VALUES ($1, 1, 'aac', 'fr', 'Français VFQ', 2, true, false, false)\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "029aad558f9230a5b39f7b45529f9a596d934f28ba9f47bcef19c8108098cb54"
+}

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM request_subscribers WHERE content_id = $1 AND user_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a45d70d5ec9b2e3aa84cf2f0bebba012d5d4c9389ac1e982fe7c64fcdb6eff7f"
+}

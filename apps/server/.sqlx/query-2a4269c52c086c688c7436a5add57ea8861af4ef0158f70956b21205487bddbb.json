@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        WITH subtitle_file AS (\n            INSERT INTO subtitle_files (media_file_id, path, size, modified_at, changed_at)\n            VALUES ($1, 'Adélie (2003)/Adélie (2003).en.srt', 1, now(), now())\n            RETURNING id\n        ),\n        video AS (\n            UPDATE video_tracks\n            SET codec = 'hevc', profile = 'Main 10', level = 153, width = 3840, height = 1600,\n                frame_rate = 23.976, bit_rate = 40000000, bit_depth = 10\n            WHERE media_file_id = $1\n        ),\n        audio AS (\n            INSERT INTO audio_tracks (\n                media_file_id, stream_index, codec, language, title, channels, is_default,\n                is_commentary, is_audio_description\n            )\n            VALUES ($1, 1, 'eac3', 'fr', 'Français', 6, true, false, false)\n        )\n        INSERT INTO text_tracks (\n            media_file_id, subtitle_file_id, stream_index, codec, language, title, is_default,\n            is_forced, is_sdh\n        )\n        SELECT $1, id, 0, 'subrip', 'en', 'en', false, false, false\n        FROM subtitle_file\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2a4269c52c086c688c7436a5add57ea8861af4ef0158f70956b21205487bddbb"
+}

@@ -1,0 +1,10 @@
+// Playback Sessions: what each User is watching now, on one Screen at a time.
+model {
+  extend watchclub.server.domains {
+    playbackSessions = component 'Playback Sessions' {
+      description 'What each User is watching now, on the one Player or TV that saves where they are, the TVs and the web Players connected to the server, which the Remote controls, and who is Watching Now'
+      link ../../apps/server/src/domain/playback_sessions.rs 'Server code'
+      link ../../packages/core/src/playback-sessions 'Apps code'
+    }
+  }
+}

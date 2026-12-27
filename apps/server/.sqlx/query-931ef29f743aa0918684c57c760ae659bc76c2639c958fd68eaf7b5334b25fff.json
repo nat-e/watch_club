@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO instance_settings (is_singleton, name) VALUES ($1, 'Second')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "931ef29f743aa0918684c57c760ae659bc76c2639c958fd68eaf7b5334b25fff"
+}

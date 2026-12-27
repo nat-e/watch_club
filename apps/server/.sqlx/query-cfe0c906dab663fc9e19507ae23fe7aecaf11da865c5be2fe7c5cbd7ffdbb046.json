@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE jobs SET run_at = now() WHERE kind = 'submit_content_request'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "cfe0c906dab663fc9e19507ae23fe7aecaf11da865c5be2fe7c5cbd7ffdbb046"
+}

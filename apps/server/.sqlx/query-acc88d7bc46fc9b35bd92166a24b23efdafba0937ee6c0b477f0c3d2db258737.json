@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT t.language, t.title\n        FROM audio_tracks t\n        JOIN media_files f ON f.id = t.media_file_id\n        WHERE f.source_id = $1\n        ORDER BY f.path, t.stream_index\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "language",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "audio_tracks",
+            "name": "language"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "title",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "audio_tracks",
+            "name": "title"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      true
+    ]
+  },
+  "hash": "acc88d7bc46fc9b35bd92166a24b23efdafba0937ee6c0b477f0c3d2db258737"
+}

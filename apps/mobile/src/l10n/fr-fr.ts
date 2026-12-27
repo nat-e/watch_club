@@ -1,0 +1,37 @@
+export default {
+  editScreen: {
+    cancel: 'Annuler',
+    done: 'Terminé',
+  },
+  player: {
+    audioAndSubtitles: 'Audio et sous-titres',
+    hideControls: 'Masquer les commandes',
+    showControls: 'Afficher les commandes',
+  },
+  playlists: {
+    remove: 'Retirer',
+  },
+  settings: {
+    noLanguages: 'Aucune',
+  },
+  signIn: {
+    address: 'Adresse de ton WatchClub',
+    addressPlaceholder: 'watchclub.example.com',
+    description:
+      'Connecte-toi au même WatchClub que dans ton navigateur. Saisis son adresse pour commencer.',
+    enterAddress: "Saisis l'adresse de ton WatchClub, par exemple watchclub.example.com",
+    needsSetup:
+      "Ce WatchClub n'est pas encore configuré. Ouvre-le dans un navigateur pour terminer sa configuration.",
+    unreachable: "On n'arrive pas à joindre WatchClub à cette adresse. Vérifie-la et réessaie.",
+  },
+  unreachable: {
+    description: 'Vérifie ta connexion à internet, puis réessaie.',
+    title: "On n'arrive pas à joindre ton WatchClub",
+    tryAgain: 'Réessayer',
+  },
+  you: {
+    photosRefused:
+      "On n'arrive pas à ouvrir tes photos. Autorise WatchClub à y accéder dans les réglages de ton téléphone.",
+    title: 'Moi',
+  },
+} as const;

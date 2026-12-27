@@ -1,0 +1,10 @@
+// Conversations: Users recommend Content to each other, and talk about it in their Inboxes.
+model {
+  extend watchclub.server.domains {
+    conversations = component 'Conversations' {
+      description 'Conversations, their Participants and Messages'
+      link ../../apps/server/src/domain/conversations.rs 'Server code'
+      link ../../packages/core/src/conversations 'Apps code'
+    }
+  }
+}

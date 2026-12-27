@@ -1,0 +1,6 @@
+{
+  // The app with its prototypes, which Git ignores, for `pnpm --filter web check:prototypes`: a
+  // broken prototype can't fail `pnpm check`
+  "extends": "./tsconfig.app.json",
+  "include": ["src", "prototypes"]
+}

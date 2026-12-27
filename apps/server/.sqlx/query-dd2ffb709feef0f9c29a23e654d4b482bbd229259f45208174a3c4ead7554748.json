@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE playback_sessions\n        SET position = make_interval(secs => $4), is_paused = $5, position_updated_at = now()\n        WHERE user_id = $1 AND screen_id = $2 AND media_file_id = $3\n        RETURNING old.position <> new.position AS \"has_moved!\",\n            old.is_paused <> new.is_paused AS \"has_paused_or_resumed!\"\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "has_moved!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "has_paused_or_resumed!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Float8",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "dd2ffb709feef0f9c29a23e654d4b482bbd229259f45208174a3c4ead7554748"
+}

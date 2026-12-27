@@ -1,0 +1,43 @@
+{
+  "data": [
+    {
+      "idEvent": "ev-9000001",
+      "hubShortId": "ev-9000001",
+      "hubId": "00000000-0000-4000-8000-000000000001",
+      "tsdbId": "9000001",
+      "strEvent": "Toro Ávila vs Edgar Lindholm",
+      "strEventAlternate": null,
+      "strSport": "Combat",
+      "idLeague": "lg-900001",
+      "strLeague": "Boxing",
+      "strSeason": "2024",
+      "intRound": "101",
+      "strHomeTeam": null,
+      "idHomeTeam": "",
+      "strAwayTeam": null,
+      "idAwayTeam": "",
+      "dateEvent": "2024-11-09",
+      "strTime": "00:00:00",
+      "strTimestamp": "2024-11-09T00:00:00+00:00",
+      "broadcastDate": "2024-11-08",
+      "broadcastTimezone": "America/New_York",
+      "strVenue": "Lantern Hall",
+      "strCountry": "US",
+      "strPoster": "https://sportarr.net/static/images/event/00/00000000-0000-4000-8000-000000000001/poster_thesportsdb_000000000011.jpg?v=g1-000000000011",
+      "strThumb": "https://sportarr.net/static/images/event/00/00000000-0000-4000-8000-000000000001/thumbnail_thesportsdb_000000000012.jpg?v=g1-000000000012",
+      "strBanner": null,
+      "strFanart": "https://sportarr.net/static/images/event/00/00000000-0000-4000-8000-000000000001/backdrop_thesportsdb_000000000014.jpg?v=g1-000000000014",
+      "strSquare": "https://sportarr.net/static/images/event/00/00000000-0000-4000-8000-000000000001/square_thesportsdb_000000000015.jpg?v=g1-000000000015",
+      "strMap": null,
+      "strVideo": null,
+      "strFilename": "Boxing 2024-11-09 Toro Ávila vs Edgar Lindholm",
+      "strCity": "Port Ellery, Example State",
+      "strResult": null,
+      "intSpectators": null,
+      "intHomeScore": null,
+      "intAwayScore": null,
+      "strStatus": "completed",
+      "strDescriptionEN": "Toro Ávila (31-2-1) defends his title against the unbeaten Edgar Lindholm (18-0) in the harbor city of Port Ellery. The bout is set for 12 rounds."
+    }
+  ]
+}

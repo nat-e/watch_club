@@ -1,0 +1,163 @@
+# The Rust types the SQLx macros give columns, so queries don't repeat them with `AS "id: UserId"`.
+# Table overrides only apply to output columns that come straight from a table. Paths start with
+# `::watch_club` to work in the library, the binaries and the tests alike.
+
+[macros.type-overrides]
+# SQLx has no Jiff support, see jiff-sqlx. Also checks the parameters bound to `timestamptz` and
+# `date`.
+'TIMESTAMPTZ' = "jiff_sqlx::Timestamp"
+'DATE' = "jiff_sqlx::Date"
+'job_state' = "::watch_club::jobs::JobState"
+'locale' = "::watch_club::domain::accounts::preferences::Locale"
+'content_type' = "::watch_club::domain::contents::ContentType"
+'metadata_provider' = "::watch_club::domain::contents::metadata::MetadataProvider"
+'media_type' = "::watch_club::domain::contents::MediaType"
+'credit_kind' = "::watch_club::domain::contents::CreditKind"
+'genre' = "::watch_club::domain::contents::Genre"
+'source_type' = "::watch_club::domain::sources::SourceType"
+'hdr_format' = "::watch_club::domain::library::tracks::HdrFormat"
+'download_state' = "::watch_club::domain::requests::DownloadStateKind"
+'playlist_access' = "::watch_club::domain::playlists::PlaylistAccess"
+'marker_kind' = "::watch_club::domain::playback::MarkerKind"
+'problem_category' = "::watch_club::domain::problem_reports::ProblemCategory"
+
+[macros.table-overrides.'users']
+'id' = "::watch_club::domain::accounts::users::UserId"
+'profile_picture_id' = "::watch_club::domain::accounts::profile_pictures::ProfilePictureId"
+'audio_language' = "::watch_club::domain::accounts::preferences::AudioLanguage"
+'subtitle_language' = "::watch_club::domain::accounts::preferences::TrackLanguage"
+'languages_without_subtitles' = "Vec<::watch_club::domain::accounts::preferences::TrackLanguage>"
+
+[macros.table-overrides.'sessions']
+'user_id' = "::watch_club::domain::accounts::users::UserId"
+
+[macros.table-overrides.'password_reset_links']
+'user_id' = "::watch_club::domain::accounts::users::UserId"
+
+[macros.table-overrides.'invitations']
+'id' = "::watch_club::domain::accounts::invitations::InvitationId"
+
+[macros.table-overrides.'jobs']
+'id' = "::watch_club::jobs::JobId"
+'queue' = "::watch_club::jobs::Queue"
+
+[macros.table-overrides.'contents']
+'id' = "::watch_club::domain::contents::ContentId"
+'genres' = "Vec<::watch_club::domain::contents::Genre>"
+'backdrop' = "::sqlx::types::Json<::watch_club::domain::contents::Image>"
+'external_ids' = "::sqlx::types::Json<::watch_club::domain::contents::metadata::ExternalIds>"
+
+[macros.table-overrides.'content_localizations']
+'content_id' = "::watch_club::domain::contents::ContentId"
+'poster' = "::sqlx::types::Json<::watch_club::domain::contents::Image>"
+
+[macros.table-overrides.'content_credits']
+'content_id' = "::watch_club::domain::contents::ContentId"
+'photo' = "::sqlx::types::Json<::watch_club::domain::contents::Image>"
+'external_ids' = "::sqlx::types::Json<::watch_club::domain::contents::metadata::ExternalIds>"
+
+[macros.table-overrides.'media']
+'id' = "::watch_club::domain::contents::MediaId"
+'content_id' = "::watch_club::domain::contents::ContentId"
+'image' = "::sqlx::types::Json<::watch_club::domain::contents::Image>"
+
+[macros.table-overrides.'media_localizations']
+'media_id' = "::watch_club::domain::contents::MediaId"
+
+[macros.table-overrides.'media_parts']
+'media_id' = "::watch_club::domain::contents::MediaId"
+
+[macros.table-overrides.'media_files']
+'source_id' = "::watch_club::domain::sources::SourceId"
+
+[macros.table-overrides.'video_tracks']
+'id' = "::watch_club::domain::library::tracks::TrackId"
+
+[macros.table-overrides.'audio_tracks']
+'id' = "::watch_club::domain::library::tracks::TrackId"
+
+[macros.table-overrides.'text_tracks']
+'id' = "::watch_club::domain::library::tracks::TrackId"
+
+[macros.table-overrides.'sources']
+'id' = "::watch_club::domain::sources::SourceId"
+'path' = "::watch_club::utils::filesystem::AbsoluteFolder"
+'local_root_folder_path' = "::watch_club::utils::filesystem::AbsoluteFolder"
+'api_key_encrypted' = "::watch_club::utils::encryption::EncryptedSecret"
+
+[macros.table-overrides.'content_requests']
+'content_id' = "::watch_club::domain::contents::ContentId"
+'requested_by_id' = "::watch_club::domain::accounts::users::UserId"
+
+[macros.table-overrides.'request_subscribers']
+'content_id' = "::watch_club::domain::contents::ContentId"
+'user_id' = "::watch_club::domain::accounts::users::UserId"
+
+[macros.table-overrides.'conversations']
+'id' = "::watch_club::domain::conversations::ConversationId"
+'content_id' = "::watch_club::domain::contents::ContentId"
+
+[macros.table-overrides.'messages']
+'id' = "::watch_club::domain::conversations::MessageId"
+'conversation_id' = "::watch_club::domain::conversations::ConversationId"
+'author_id' = "::watch_club::domain::accounts::users::UserId"
+
+[macros.table-overrides.'participants']
+'conversation_id' = "::watch_club::domain::conversations::ConversationId"
+'user_id' = "::watch_club::domain::accounts::users::UserId"
+'last_read_message_id' = "::watch_club::domain::conversations::MessageId"
+
+[macros.table-overrides.'source_requests']
+'content_id' = "::watch_club::domain::contents::ContentId"
+'source_id' = "::watch_club::domain::sources::SourceId"
+'item_id' = "::watch_club::domain::sources::servarr::ServarrItemId"
+
+[macros.table-overrides.'playlists']
+'id' = "::watch_club::domain::playlists::PlaylistId"
+'owner_id' = "::watch_club::domain::accounts::users::UserId"
+
+[macros.table-overrides.'playlist_items']
+'id' = "::watch_club::domain::playlists::PlaylistItemId"
+'playlist_id' = "::watch_club::domain::playlists::PlaylistId"
+'content_id' = "::watch_club::domain::contents::ContentId"
+'added_by_id' = "::watch_club::domain::accounts::users::UserId"
+
+[macros.table-overrides.'playlist_accesses']
+'playlist_id' = "::watch_club::domain::playlists::PlaylistId"
+'user_id' = "::watch_club::domain::accounts::users::UserId"
+
+[macros.table-overrides.'watch_progress']
+'user_id' = "::watch_club::domain::accounts::users::UserId"
+'media_id' = "::watch_club::domain::contents::MediaId"
+'last_media_file_id' = "::watch_club::domain::library::media_files::MediaFileId"
+
+[macros.table-overrides.'hidden_from_continue_watching']
+'user_id' = "::watch_club::domain::accounts::users::UserId"
+'content_id' = "::watch_club::domain::contents::ContentId"
+
+[macros.table-overrides.'playback_sessions']
+'user_id' = "::watch_club::domain::accounts::users::UserId"
+'screen_id' = "::watch_club::domain::playback_sessions::ScreenId"
+'media_file_id' = "::watch_club::domain::library::media_files::MediaFileId"
+'audio_track_id' = "::watch_club::domain::library::tracks::TrackId"
+'text_track_id' = "::watch_club::domain::library::tracks::TrackId"
+
+[macros.table-overrides.'feed_entries']
+'id' = "::watch_club::domain::activity_feed::FeedEntryId"
+'user_id' = "::watch_club::domain::accounts::users::UserId"
+
+[macros.table-overrides.'feed_events']
+'feed_entry_id' = "::watch_club::domain::activity_feed::FeedEntryId"
+'media_id' = "::watch_club::domain::contents::MediaId"
+
+[macros.table-overrides.'marker_searches']
+'media_file_id' = "::watch_club::domain::library::media_files::MediaFileId"
+'compared_content_id' = "::watch_club::domain::contents::ContentId"
+
+[macros.table-overrides.'markers']
+'media_file_id' = "::watch_club::domain::library::media_files::MediaFileId"
+
+[macros.table-overrides.'problem_reports']
+'id' = "::watch_club::domain::problem_reports::ProblemReportId"
+'reporter_id' = "::watch_club::domain::accounts::users::UserId"
+'media_file_id' = "::watch_club::domain::library::media_files::MediaFileId"

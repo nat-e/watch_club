@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE feed_entries SET started_at = started_at - make_interval(hours => $1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "af8c07d9ce7348b9b1b312ee1fc6bf387f794092286f4eb18c2ed86955329d42"
+}

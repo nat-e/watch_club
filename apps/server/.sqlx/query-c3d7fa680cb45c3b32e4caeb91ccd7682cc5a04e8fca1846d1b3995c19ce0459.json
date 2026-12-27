@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        WITH matched AS (\n            SELECT DISTINCT ON (matched.media_id, matched.number)\n                matched.media_id, matched.number, matched.name\n            FROM UNNEST($1::uuid[], $2::integer[], $3::text[]) AS matched (media_id, number, name)\n            JOIN media m ON m.id = matched.media_id\n            ORDER BY matched.media_id, matched.number, matched.name NULLS LAST\n        )\n        INSERT INTO media_parts (media_id, number, name)\n        SELECT matched.media_id, matched.number, matched.name\n        FROM matched\n        WHERE NOT EXISTS (\n            SELECT FROM media_parts part\n            WHERE part.media_id = matched.media_id AND part.number = matched.number\n                AND (part.name IS NOT NULL OR matched.name IS NULL)\n        )\n        ORDER BY matched.media_id, matched.number\n        ON CONFLICT (media_id, number) DO UPDATE\n        SET name = excluded.name\n        WHERE media_parts.name IS NULL AND excluded.name IS NOT NULL\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Int4Array",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c3d7fa680cb45c3b32e4caeb91ccd7682cc5a04e8fca1846d1b3995c19ce0459"
+}

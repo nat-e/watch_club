@@ -1,0 +1,104 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT c.id, c.content_type, c.main_external_id\n        FROM unnest($2::content_type[], $3::metadata_provider[], $4::text[])\n            AS asked (content_type, metadata_provider, external_id)\n        JOIN contents c ON c.content_type = asked.content_type\n            AND c.metadata_provider = asked.metadata_provider\n            AND c.main_external_id = asked.external_id\n        WHERE EXISTS (\n            SELECT FROM playlist_items i WHERE i.playlist_id = $1 AND i.content_id = c.id\n        )\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "contents",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "content_type",
+        "type_info": {
+          "Custom": {
+            "name": "content_type",
+            "kind": {
+              "Enum": [
+                "movie",
+                "tv_show",
+                "sports_event",
+                "book"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "contents",
+            "name": "content_type"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "main_external_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "contents",
+            "name": "main_external_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        {
+          "Custom": {
+            "name": "content_type[]",
+            "kind": {
+              "Array": {
+                "Custom": {
+                  "name": "content_type",
+                  "kind": {
+                    "Enum": [
+                      "movie",
+                      "tv_show",
+                      "sports_event",
+                      "book"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "Custom": {
+            "name": "metadata_provider[]",
+            "kind": {
+              "Array": {
+                "Custom": {
+                  "name": "metadata_provider",
+                  "kind": {
+                    "Enum": [
+                      "tmdb",
+                      "sportarr",
+                      "hardcover"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "664c3597248dbcaec1061869c6492fc52ae31b036098a43c4ac6dfd9782227ab"
+}

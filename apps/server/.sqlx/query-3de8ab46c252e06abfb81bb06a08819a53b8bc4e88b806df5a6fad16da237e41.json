@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM markers WHERE media_file_id = $1 AND source = 'audio'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3de8ab46c252e06abfb81bb06a08819a53b8bc4e88b806df5a6fad16da237e41"
+}

@@ -1,0 +1,10 @@
+// Playlists: Users keep Content in Playlists, and share them with other Users.
+model {
+  extend watchclub.server.domains {
+    playlists = component 'Playlists' {
+      description 'Playlists, their Playlist Items and Playlist Access'
+      link ../../apps/server/src/domain/playlists.rs 'Server code'
+      link ../../packages/core/src/playlists 'Apps code'
+    }
+  }
+}

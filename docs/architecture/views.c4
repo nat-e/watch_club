@@ -1,0 +1,116 @@
+// The diagrams, numbered: the data model, then from the whole system down to the server's
+// components.
+
+views {
+  view data-model of watchclub.database {
+    title '0. Data Model'
+    description '''
+      The database\'s tables, by domain, and their columns. Arrows are foreign keys. They leave out
+      `inserted_at`, the time a row was created. docs/glossary.md has the terms and rules of each
+      domain.
+    '''
+    group 'Accounts' {
+      include watchclub.database.* where metadata.domain is 'accounts'
+    }
+    group 'Contents' {
+      include watchclub.database.* where metadata.domain is 'contents'
+    }
+    group 'Library' {
+      include watchclub.database.* where metadata.domain is 'library'
+    }
+    group 'Watch Progress' {
+      include watchclub.database.* where metadata.domain is 'watch_progress'
+    }
+    group 'Activity Feed' {
+      include watchclub.database.* where metadata.domain is 'activity_feed'
+    }
+    group 'Playback' {
+      include watchclub.database.* where metadata.domain is 'playback'
+    }
+    group 'Playback Sessions' {
+      include watchclub.database.* where metadata.domain is 'playback_sessions'
+    }
+    group 'Problem Reports' {
+      include watchclub.database.* where metadata.domain is 'problem_reports'
+    }
+    group 'Sources' {
+      include watchclub.database.* where metadata.domain is 'sources'
+    }
+    group 'Conversations' {
+      include watchclub.database.* where metadata.domain is 'conversations'
+    }
+    group 'Playlists' {
+      include watchclub.database.* where metadata.domain is 'playlists'
+    }
+    group 'Requests' {
+      include watchclub.database.* where metadata.domain is 'requests'
+    }
+    group 'Jobs' {
+      include watchclub.database.* where metadata.domain is 'jobs'
+    }
+    // The tables' columns, which each table's `domain` puts in its domain's group
+    include watchclub.database.** where kind is column
+  }
+
+  view index {
+    title '1. WatchClub Context'
+    description '''
+      Who uses WatchClub, and the systems it calls. Dashed frames group what\'s inside them, and an
+      arrow to a frame stands for arrows to what\'s inside. The small grey box is optional.
+    '''
+    include user, administrator, watchclub, metadataProviders, metadataProviders.*, automationApps, automationApps.*, filesystem, observability
+    // One arrow to each group: the apps' downloads of posters are left out
+    exclude watchclub.web -> metadataProviders, watchclub.mobile -> metadataProviders, watchclub.tv -> metadataProviders
+    // One label for the arrows that stand for several relationships
+    include
+      user -> watchclub with {
+        title 'browses, searches, opens and requests Content'
+      }
+    include
+      watchclub -> observability with {
+        title 'sends logs, traces, metrics and errors'
+        technology 'OTLP, Sentry SDK'
+      }
+    include
+      watchclub -> filesystem with {
+        title 'reads the Sources\' folders and their Media Files, keeps Profile Pictures, Thumbnails and audio fingerprints, and caches the video it streams'
+        technology 'file system'
+      }
+  }
+
+  view containers of watchclub {
+    title '2. WatchClub Containers'
+    description '''
+      The apps share their logic in `packages/core`. They also download posters from the Metadata
+      Providers, as the TV does, and send their errors to Sentry.
+    '''
+    include *, metadataProviders.*, automationApps.*
+    // One arrow to each group, from the server: the apps' arrows are in the description
+    exclude watchclub.web -> metadataProviders, watchclub.mobile -> metadataProviders, watchclub.tv -> metadataProviders
+    exclude watchclub.web -> observability, watchclub.mobile -> observability
+    include
+      watchclub.server -> observability with {
+        title 'sends logs, traces, metrics and errors'
+        technology 'OTLP, Sentry SDK'
+      }
+    include
+      watchclub.server -> watchclub.database with {
+        title 'stores its data and its job queue'
+        technology 'SQL, SQLx'
+      }
+    include
+      watchclub.server -> filesystem with {
+        title 'reads the Sources\' folders and their Media Files, keeps Profile Pictures, Thumbnails and audio fingerprints, and caches the video it streams'
+        technology 'file system'
+      }
+  }
+
+  view server of watchclub.server {
+    title '3. Server Components'
+    description '''
+      The API and the jobs are the entry points. Each domain has its module in
+      `apps/server/src/domain`, and those the apps use their folder in `packages/core/src`.
+    '''
+    include *, watchclub.server.domains.*, metadataProviders.*, automationApps.*
+  }
+}

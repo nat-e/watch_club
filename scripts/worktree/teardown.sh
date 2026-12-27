@@ -1,32 +1,36 @@
 #!/usr/bin/env bash
 # Stops and deletes what setup.sh created. Safe to run again after a failure.
 #
-# Names come from the arguments and never from .env: after a failed setup, .env
-# can still hold main's values.
-# Usage: teardown.sh <slug> <db-suffix> <port>
+# Names come from the arguments and never from .env: after a failed setup, .env can still hold the
+# primary worktree's.
+# Usage: teardown.sh <slug> <port> [<database>]
 set -euo pipefail
 
-db="watch_club_$2"
-test_db="watch_club_test_$2"
-port=$3
+slug=$1
+port=$2
+# Worktrees set up before Postgres was shared don't pass it
+database=${3:-}
 
-lsof -ti "tcp:$port" -sTCP:LISTEN | xargs kill 2>/dev/null || true
+# The dev processes. The hook runs in the worktree, whose mise.toml says where they are
+mise exec -- process-compose down 2>/dev/null || true
+# And a server or web app started outside them
+lsof -ti "tcp:$port,$((port + 1))" -sTCP:LISTEN | xargs kill 2>/dev/null || true
 
-# A worktree that copied main's database, before worktrees were seeded, has
-# webhooks in main's Radarr and Sonarr. Only this worktree's match.
-docker exec wc-db psql -U postgres -At -F $'\t' -d "$db" 2>/dev/null \
-  -c "select base_url, api_key, notification_id from servarr_media_sources
-      where webhook_callback_base_url = 'http://host.docker.internal:$port'" |
-  while IFS=$'\t' read -r base_url api_key notification_id; do
-    curl -sS -o /dev/null -X DELETE -H "X-Api-Key: $api_key" \
-      "$base_url/api/v3/notification/$notification_id" ||
-      echo "Could not delete webhook $notification_id from $base_url" >&2
-  done || true
+# The worktree's database, and the test databases named after it: those that killed test runs left,
+# see apps/server/tests/integration/support/database.rs, and the end-to-end tests', see
+# scripts/e2e/start.sh
+if [[ -n $database ]]; then
+  docker compose --file "$(dirname "$0")/../../docker-compose.dev.yml" exec -T db \
+    psql -U postgres -v ON_ERROR_STOP=1 -v database="$database" <<'SQL'
+SELECT format('DROP DATABASE %I WITH (FORCE)', datname)
+FROM pg_database
+WHERE datname = :'database' OR starts_with(datname, :'database' || '-test-')
+\gexec
+SQL
+fi
 
-# The worktree's own Radarr, Sonarr and Sportarr, which `mix dev.catalog.seed` started. Their
-# ports and files don't matter to remove them.
-RADARR_PORT=0 SONARR_PORT=0 SPORTARR_PORT=0 CATALOG_MEDIA=/tmp docker compose --project-name "${db}_servarrs" \
-  --file "$(dirname "$0")/../../dev/catalog/docker-compose.yml" down --volumes
+# The iOS Simulator and Android Emulator of the end-to-end tests, see scripts/e2e/devices.sh
+mise exec -- "$(dirname "$0")/../e2e/devices.sh" delete "watchclub-$slug" || true
 
-docker exec wc-db dropdb -U postgres --if-exists --force "$db"
-docker exec wc-db dropdb -U postgres --if-exists --force "$test_db"
+# Worktrees set up before Postgres was shared have their own
+docker compose --project-name "watch-club-rs-$slug" down --volumes

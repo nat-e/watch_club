@@ -1,0 +1,151 @@
+# This worktree's dev processes, which `pnpm dev` turns on and off in the background.
+# `process-compose` controls them and `process-compose attach` shows them: both reach this worktree's
+# through PC_SOCKET_PATH, set in mise.toml. See docs/dev.md.
+# A new component also goes in scripts/dev.mjs, with its URL.
+version: "0.5"
+
+processes:
+  # The Postgres the worktrees share, in Docker: starts it unless it runs, and waits until it's ready
+  database:
+    command: pnpm dev:shared
+
+  # The API client and Expo Router's types, which Git ignores
+  generate:
+    command: turbo run generate:client generate:routes
+
+  server:
+    working_dir: apps/server
+    command: cargo run
+    environment:
+      # This worktree's cache of the segments it makes for the Player, which `process-compose down`
+      # leaves behind: the next start keeps them, minus what its runs left half-written
+      - "CACHE_DIR=../../tmp/cache"
+      # This worktree's Profile Pictures and Thumbnails
+      - "DATA_DIR=../../tmp/data"
+    depends_on:
+      database:
+        condition: process_completed_successfully
+    watch:
+      paths:
+        - path: src
+        - path: migrations
+        - path: Cargo.toml
+        - path: sqlx.toml
+    readiness_probe:
+      http_get:
+        host: 127.0.0.1
+        port: "${PORT}"
+        path: /api/health
+      period_seconds: 1
+      # A failed probe stops the server, and Cargo can take minutes to build it
+      failure_threshold: 600
+
+  web:
+    working_dir: apps/web
+    command: pnpm exec vite
+    depends_on:
+      generate:
+        condition: process_completed_successfully
+    readiness_probe:
+      http_get:
+        host: localhost
+        port: "${WEB_PORT}"
+        path: /
+      period_seconds: 1
+      failure_threshold: 60
+
+  # Expo's dev server, for the mobile app. Started on demand, with `pnpm dev on expo`, as it takes
+  # about 1 GB of memory. Not interactive, as `process-compose attach` can't show interactive processes
+  expo:
+    working_dir: apps/mobile
+    command: pnpm exec expo start
+    disabled: true
+    depends_on:
+      generate:
+        condition: process_completed_successfully
+    readiness_probe:
+      http_get:
+        host: localhost
+        port: "${RCT_METRO_PORT}"
+        path: /status
+      period_seconds: 1
+      failure_threshold: 60
+
+  # The end-to-end tests' stack: a second server, web app and Expo dev server, on the tests' database.
+  # The tests start them, with scripts/e2e/start.sh, and they run until `process-compose down`
+  e2e-server:
+    namespace: e2e
+    working_dir: apps/server
+    # The binary of the dev server's build: building here would check the SQL against the tests'
+    # database, which can be behind the migrations
+    command: target/debug/watch_club
+    disabled: true
+    environment:
+      - "PORT=${E2E_PORT}"
+      - "DATABASE_URL=${E2E_DATABASE_URL}"
+      - "CACHE_DIR=../../tmp/cache-e2e"
+      - "DATA_DIR=../../tmp/data-e2e"
+      # Keeps the tests' errors and traffic out of Sentry and the dev telemetry
+      - "SENTRY_DSN="
+      - "OTEL_SDK_DISABLED=true"
+    # Restarts with each build of the dev server
+    watch:
+      paths:
+        - path: target/debug/watch_club
+    readiness_probe:
+      http_get:
+        host: 127.0.0.1
+        port: "${E2E_PORT}"
+        path: /api/health
+      period_seconds: 1
+      failure_threshold: 60
+
+  e2e-web:
+    namespace: e2e
+    working_dir: apps/web
+    command: pnpm exec vite
+    disabled: true
+    environment:
+      - "PORT=${E2E_PORT}"
+      - "WEB_PORT=${E2E_WEB_PORT}"
+    depends_on:
+      generate:
+        condition: process_completed_successfully
+    readiness_probe:
+      http_get:
+        host: localhost
+        port: "${E2E_WEB_PORT}"
+        path: /
+      period_seconds: 1
+      failure_threshold: 60
+
+  e2e-expo:
+    namespace: e2e
+    working_dir: apps/mobile
+    command: pnpm exec expo start
+    disabled: true
+    environment:
+      - "PORT=${E2E_PORT}"
+      - "RCT_METRO_PORT=${E2E_METRO_PORT}"
+    depends_on:
+      generate:
+        condition: process_completed_successfully
+    readiness_probe:
+      http_get:
+        host: localhost
+        port: "${E2E_METRO_PORT}"
+        path: /status
+      period_seconds: 1
+      failure_threshold: 60
+
+  # LikeC4's viewer of the diagrams of docs/architecture. Started on demand, with `pnpm dev on c4`
+  c4:
+    command: pnpm c4 --port ${C4_PORT}
+    disabled: true
+    readiness_probe:
+      http_get:
+        host: localhost
+        port: "${C4_PORT}"
+        path: /
+      period_seconds: 1
+      failure_threshold: 60

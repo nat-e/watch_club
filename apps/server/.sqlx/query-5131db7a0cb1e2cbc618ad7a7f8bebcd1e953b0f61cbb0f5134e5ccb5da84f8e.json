@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT f.path, m.group_number AS \"season!\", m.number_in_group AS \"episode!\",\n            p.number AS part\n        FROM media_files f\n        JOIN media_file_parts fp ON fp.media_file_id = f.id\n        JOIN media_parts p ON p.id = fp.media_part_id\n        JOIN media m ON m.id = p.media_id\n        WHERE f.source_id = $1\n        ORDER BY f.path, m.group_number, m.number_in_group, p.number\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "path",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_files",
+            "name": "path"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "season!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "media",
+            "name": "group_number"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "episode!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "media",
+            "name": "number_in_group"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "part",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "media_parts",
+            "name": "number"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "5131db7a0cb1e2cbc618ad7a7f8bebcd1e953b0f61cbb0f5134e5ccb5da84f8e"
+}

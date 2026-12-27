@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        WITH gone AS (\n            DELETE FROM media_files WHERE id = $1\n            RETURNING id\n        )\n        SELECT DISTINCT m.content_id\n        FROM gone\n        JOIN media_file_parts f ON f.media_file_id = gone.id\n        JOIN media_parts p ON p.id = f.media_part_id\n        JOIN media m ON m.id = p.media_id\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "content_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "media",
+            "name": "content_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "36b0b98f23ae7cee800aace82f441a2143652339f8d28eef16880369442a71da"
+}

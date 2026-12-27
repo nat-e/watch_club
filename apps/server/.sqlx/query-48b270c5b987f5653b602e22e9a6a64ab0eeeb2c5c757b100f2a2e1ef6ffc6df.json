@@ -1,0 +1,124 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT media_file_id AS \"media_file_id: MediaFileId\", stream_index, codec, language, title,\n            channels, is_default, is_commentary, is_audio_description\n        FROM audio_tracks\n        WHERE media_file_id = ANY($1)\n        ORDER BY stream_index\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "media_file_id: MediaFileId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "audio_tracks",
+            "name": "media_file_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "stream_index",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "audio_tracks",
+            "name": "stream_index"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "codec",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "audio_tracks",
+            "name": "codec"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "language",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "audio_tracks",
+            "name": "language"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "title",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "audio_tracks",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "channels",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "audio_tracks",
+            "name": "channels"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "is_default",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "audio_tracks",
+            "name": "is_default"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "is_commentary",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "audio_tracks",
+            "name": "is_commentary"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "is_audio_description",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "audio_tracks",
+            "name": "is_audio_description"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "48b270c5b987f5653b602e22e9a6a64ab0eeeb2c5c757b100f2a2e1ef6ffc6df"
+}

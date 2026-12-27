@@ -1,0 +1,49 @@
+{
+  "$schema": "https://turborepo.dev/schema.json",
+  "ui": "tui",
+  "globalDependencies": ["tsconfig.base.json"],
+  "globalPassThroughEnv": [
+    "DATABASE_URL",
+    "PORT",
+    "WEB_PORT",
+    "RCT_METRO_PORT",
+    "TMDB_API_TOKEN",
+    "HARDCOVER_API_TOKEN",
+    "ENCRYPTION_KEY",
+    "LOG_LEVEL",
+    "LOG_FORMAT",
+    "RUSTUP_TOOLCHAIN",
+    "DEV_SERVICES",
+    "SOFA_WORKSPACE",
+    "SOFA_PREVIEW_URL_*",
+    "OTEL_*",
+    "SENTRY_*"
+  ],
+  "globalEnv": ["SQLX_OFFLINE"],
+  "tasks": {
+    "build": {
+      "description": "Builds each app for release",
+      "dependsOn": ["^build", "^generate:client"],
+      "outputs": ["dist/**"]
+    },
+    "check": {
+      "description": "Checks each package: TypeScript with tsc, Rust with rustfmt and Clippy",
+      "dependsOn": ["transit", "^generate:client"]
+    },
+    "test": {
+      "description": "Runs each package's tests: TypeScript with Vitest, Rust with cargo test",
+      "dependsOn": ["transit", "^generate:client"]
+    },
+    "transit": {
+      "description": "Runs nothing. Its hash covers the files of the packages a package imports, so the tasks that depend on it miss the cache when those change",
+      "dependsOn": ["^transit"]
+    },
+    "generate:client": {
+      "description": "Generates the API client before running tasks in packages that depend on it"
+    },
+    "format": {
+      "description": "Formats the Rust code; Biome formats the rest from the root, in `pnpm fix`",
+      "cache": false
+    }
+  }
+}

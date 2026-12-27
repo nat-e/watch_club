@@ -1,0 +1,11 @@
+// Problem Reports: Users report what's wrong with the video they're playing, for the Instance
+// Administrator.
+model {
+  extend watchclub.server.domains {
+    problemReports = component 'Problem Reports' {
+      description 'What Users report from the Player and the Remote, with what the Screen showed, until the Instance Administrator archives it'
+      link ../../apps/server/src/domain/problem_reports.rs 'Server code'
+      link ../../packages/core/src/problem-reports 'Apps code'
+    }
+  }
+}

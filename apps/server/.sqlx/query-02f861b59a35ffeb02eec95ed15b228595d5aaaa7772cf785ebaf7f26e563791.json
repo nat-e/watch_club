@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        WITH unlinked AS (\n            DELETE FROM media_file_parts\n            WHERE media_file_id = $1\n                AND media_part_id NOT IN (\n                    SELECT id FROM media_parts WHERE media_id = ANY($2) AND number = $3\n                )\n            RETURNING media_part_id\n        )\n        SELECT DISTINCT m.content_id\n        FROM unlinked\n        JOIN media_parts p ON p.id = unlinked.media_part_id\n        JOIN media m ON m.id = p.media_id\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "content_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "media",
+            "name": "content_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "02f861b59a35ffeb02eec95ed15b228595d5aaaa7772cf785ebaf7f26e563791"
+}

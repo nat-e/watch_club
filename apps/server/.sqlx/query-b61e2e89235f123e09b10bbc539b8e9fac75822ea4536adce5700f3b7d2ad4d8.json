@@ -1,0 +1,111 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        WITH held_parts AS (\n            SELECT fp.media_file_id, p.media_id, m.group_number, m.number_in_group, p.number,\n                o.watching_order\n            FROM media m\n            JOIN media_in_watching_order o ON o.media_id = m.id\n            JOIN media_parts p ON p.media_id = m.id\n            JOIN media_file_parts fp ON fp.media_part_id = p.id\n            WHERE m.content_id = $1 AND m.media_type = 'tv_show_episode'\n        ),\n        first_parts AS (\n            SELECT DISTINCT ON (media_file_id) media_file_id, group_number, number_in_group, number\n            FROM held_parts\n            ORDER BY media_file_id, watching_order, number\n        ),\n        held_media AS (\n            SELECT media_file_id, array_agg(DISTINCT media_id) AS media_ids\n            FROM held_parts\n            GROUP BY media_file_id\n        ),\n        chapter_markers AS (\n            SELECT k.media_file_id, array_agg(k.kind) AS kinds\n            FROM first_parts first\n            JOIN markers k ON k.media_file_id = first.media_file_id\n            WHERE first.group_number = $2 AND k.source = 'chapter'\n            GROUP BY k.media_file_id\n        )\n        SELECT f.id AS \"media_file_id: MediaFileId\", f.size, f.modified_at,\n            extract(epoch FROM f.duration)::float8 AS \"duration_seconds!\",\n            held.media_ids AS \"media_ids!: Vec<MediaId>\",\n            s.has_fingerprints,\n            (s.compared_content_id, s.compared_season) IS DISTINCT FROM ($1, $2)\n                AS \"needs_comparison!\",\n            coalesce(c.kinds, '{}') AS \"chapter_kinds!: Vec<MarkerKind>\"\n        FROM first_parts first\n        JOIN held_media held ON held.media_file_id = first.media_file_id\n        JOIN media_files f ON f.id = first.media_file_id\n        JOIN marker_searches s\n            ON s.media_file_id = f.id AND s.size = f.size AND s.modified_at = f.modified_at\n        LEFT JOIN chapter_markers c ON c.media_file_id = f.id\n        WHERE first.group_number = $2 AND f.duration IS NOT NULL\n        ORDER BY first.number_in_group, first.number, f.id\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "media_file_id: MediaFileId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "media_files",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "size",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "media_files",
+            "name": "size"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "modified_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "media_files",
+            "name": "modified_at"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "duration_seconds!",
+        "type_info": "Float8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "media_ids!: Vec<MediaId>",
+        "type_info": "UuidArray",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "has_fingerprints",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "marker_searches",
+            "name": "has_fingerprints"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "needs_comparison!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "chapter_kinds!: Vec<MarkerKind>",
+        "type_info": {
+          "Custom": {
+            "name": "marker_kind[]",
+            "kind": {
+              "Array": {
+                "Custom": {
+                  "name": "marker_kind",
+                  "kind": {
+                    "Enum": [
+                      "intro",
+                      "recap",
+                      "credits"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      null,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "b61e2e89235f123e09b10bbc539b8e9fac75822ea4536adce5700f3b7d2ad4d8"
+}

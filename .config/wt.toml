@@ -1,9 +1,18 @@
-# Gives each worktree its own server and databases.
+# Gives each worktree its own database, in the Postgres of docker-compose.dev.yml that they share,
+# and its own ports.
 # Scripts run from the primary worktree so that they don't depend on the branch.
+# A worktree's ports, URL, database and test devices all come from its folder, which stays the same
+# when it switches branches, so that removing the worktree cleans them up.
+# Its server port is the folder's hash_port + 20000, and the web app's, Expo's and LikeC4's dev
+# servers are on the next three ports, then the end-to-end tests' server, web app and Expo dev
+# server.
+# A worktree's database name keeps the end of sanitize_db, with its hash, short enough for the names
+# of its test databases, see apps/server/tests/integration/support/database.rs and scripts/e2e/start.sh.
 
-# Copies the files in .worktreeinclude from the primary worktree, including the local prototypes
-# (dev/prototypes, ignored by git). Each worktree gets its own copy, so a prototype that doesn't
-# compile on one branch can't break the others. prototypes.sh copies them back on removal.
+# Copies the files in .worktreeinclude from the primary worktree: .env, the build cache and the
+# prototypes (apps/web/prototypes, ignored by Git). Each worktree gets its own copy of the
+# prototypes, so one that breaks on a branch can't break the others. prototypes.sh copies them back
+# on removal.
 [[pre-start]]
 copy = "wt step copy-ignored"
 
@@ -11,22 +20,26 @@ copy = "wt step copy-ignored"
 prototypes = "{{ primary_worktree_path }}/scripts/worktree/prototypes.sh snapshot"
 
 [[pre-start]]
-setup = "{{ primary_worktree_path }}/scripts/worktree/setup.sh {{ branch | sanitize | replace('.', '-') }} {{ branch | sanitize_db }} {{ branch | hash_port }}"
+setup = "{{ primary_worktree_path }}/scripts/worktree/setup.sh {{ worktree_name | replace('.', '-') }} {{ (worktree_name | hash_port) + 20000 }} watch_club_{{ (worktree_name | sanitize_db)[-30:] }}"
 
 # Steps run in order: the prototypes are saved before the teardown starts.
 [[pre-remove]]
 prototypes = "{{ primary_worktree_path }}/scripts/worktree/prototypes.sh save {{ primary_worktree_path }}"
 
 [[pre-remove]]
-teardown = "{{ primary_worktree_path }}/scripts/worktree/teardown.sh {{ branch | sanitize | replace('.', '-') }} {{ branch | sanitize_db }} {{ branch | hash_port }}"
+teardown = "{{ primary_worktree_path }}/scripts/worktree/teardown.sh {{ worktree_name | replace('.', '-') }} {{ (worktree_name | hash_port) + 20000 }} watch_club_{{ (worktree_name | sanitize_db)[-30:] }}"
 
+# Pulls the merged commit first, so that update_primary.sh runs as merged
 [post-merge]
-update = "{{ primary_worktree_path }}/scripts/worktree/update_main.sh"
+update = "git pull --ff-only && {{ primary_worktree_path }}/scripts/worktree/update_primary.sh"
 
+# Finds the folder from the branch, as Worktrunk doesn't give worktree_name to this template. Keep it
+# short: Worktrunk makes the URL column as wide as the template's text, so a longer one hides the
+# column on more terminals.
 [list]
-url = "{% if branch == 'main' %}http://localhost:4000{% else %}http://{{ branch | sanitize | replace('.', '-') }}.localhost:{{ branch | hash_port }}{% endif %}"
+url = "{% if branch == 'main' %}http://localhost:4101{% else %}{% set name = worktree_path_of_branch(branch) | split('/') | last %}http://{{ name | replace('.', '-') }}.localhost:{{ (name | hash_port) + 20001 }}{% endif %}"
 
 [aliases]
-dev = "mix ecto.migrate && iex -S mix phx.server"
-# Signs in as WC_DEV_USERNAME from .env when it is set.
+# Starts the dev processes unless they run, then shows them. Quitting the view leaves them running
+dev = "pnpm dev:start && process-compose attach"
 open = "{{ primary_worktree_path }}/scripts/worktree/open.sh {{ worktree_path }}"

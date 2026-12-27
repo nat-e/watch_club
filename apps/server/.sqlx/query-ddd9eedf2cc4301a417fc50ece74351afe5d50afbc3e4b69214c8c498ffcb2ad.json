@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE video_tracks SET width = 1920, height = 1080 WHERE media_file_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ddd9eedf2cc4301a417fc50ece74351afe5d50afbc3e4b69214c8c498ffcb2ad"
+}

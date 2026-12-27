@@ -1,0 +1,79 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@watchclub/core/theme.css";
+/* The static weights, as Google Fonts serves them: the variable fonts draw each weight heavier */
+@import "@fontsource/reddit-sans/400.css";
+@import "@fontsource/reddit-sans/600.css";
+@import "@fontsource/oxanium/400.css";
+@import "@fontsource/oxanium/600.css";
+@import "@fontsource-variable/fira-code";
+
+/* The prototypes, which Tailwind skips as Git ignores them, see .harness/INSTRUCTIONS.md. The dev
+   server restyles new ones, see vite.config.ts */
+@source "../prototypes";
+
+/* WatchClub is dark only, so `<html>` always carries `dark` */
+@custom-variant dark (&:is(.dark *));
+
+@theme {
+  --font-sans: "Reddit Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-heading: "Oxanium", serif;
+  --font-mono: "Fira Code Variable", monospace;
+  /* Two weights, regular and semibold: shadcn's medium text, such as its labels and buttons, is
+     semibold */
+  --font-weight-medium: 600;
+
+  /* A page's margins, which grow with the window */
+  --spacing-page: clamp(1rem, 3vw, 2rem);
+  --spacing-page-y: clamp(1.5rem, 4vw, 3rem);
+  /* A line of text, 45–75 characters, then the widest a page's content gets: narrow pages such as
+     Settings, and the others */
+  --container-readable: 34em;
+  --container-panel: 56rem;
+  --container-page: 72rem;
+}
+
+@layer base {
+  /* The room that the TV bar takes at the bottom of the window, 0 while it doesn't show: pages as
+     tall as the window and the toasts stay above it. As tall as the User's menu beside it */
+  :root {
+    --tv-bar-height: 0px;
+    &:has([data-tv-bar]) {
+      --tv-bar-height: calc(var(--spacing-row-lg) + 1px);
+    }
+  }
+  * {
+    @apply border-border outline-ring;
+  }
+  /* The focus indicator of everything that doesn't draw its own: a solid outline with a
+     gap, which reads on any background and any fill. Fields draw a halo instead */
+  :focus-visible {
+    @apply outline-2 outline-offset-2;
+  }
+  body {
+    @apply bg-background font-sans text-foreground antialiased;
+  }
+  /* Tailwind leaves buttons with the arrow: the hand shows what's clickable. Radios,
+     such as a search's scopes, are often drawn as buttons */
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  [role="radio"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+  /* What Base UI lays over the page while a menu or a select is open, so that a click outside only
+     closes it: as high as our popups, or the page's own layers, such as the sidebar, would stay above
+     it and get the click */
+  [role="presentation"][data-base-ui-inert] {
+    z-index: 50;
+  }
+  /* Raises the browser's caption box above the Player's bottom bar when the controls show */
+  [data-player-container] video::-webkit-media-text-track-container {
+    z-index: 20;
+    scale: 0.98;
+    translate: 0 var(--media-caption-track-y, -0.75rem);
+    transition: translate var(--media-caption-track-duration, 150ms) ease-out;
+    transition-delay: 25ms;
+    font-family: inherit;
+  }
+}

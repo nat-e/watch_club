@@ -1,0 +1,151 @@
+# The server, and the crates only its tests use
+[workspace]
+members = ["test-macros"]
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+# The crates only serve the server's binaries and tests, not other crates
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+must_use_candidate = "allow"
+# A long function can be the clearest way to say one thing
+too_many_lines = "allow"
+# A module with children lives in `name.rs` next to `name/`
+mod_module_files = "deny"
+# `expect` says which invariant broke. Tests may unwrap
+unwrap_used = "warn"
+
+[package]
+name = "watch_club"
+version = "0.1.18"
+edition = "2024"
+rust-version = "1.99"
+description = "A self-hosted media server for small private groups"
+license = "MIT"
+publish = false
+default-run = "watch_club"
+
+[features]
+# The features that the tests' dependencies turn on, so that Cargo builds the server once for the dev
+# server, the seed and the tests: scripts/shared-build.sh checks it. Production leaves them out, with
+# `--no-default-features`
+default = ["shared-build"]
+shared-build = ["dep:bitflags", "dep:hyper", "dep:regex", "tokio/test-util"]
+
+[dependencies]
+aes-gcm = "0.11.1"
+anyhow = "1.0.104"
+# `ws` is the socket of TVs
+axum = { version = "0.8.9", features = ["macros", "ws"] }
+axum-extra = { version = "0.12.6", features = ["cookie", "query", "typed-header"] }
+base64 = "0.23.1"
+# Checks the passwords that the Elixir app hashed, until their Users sign in
+bcrypt = "0.19.3"
+croner = { version = "4.0.3", default-features = false, features = ["jiff"] }
+# Jellyfin's naming rules, which read a file's title, year and IDs with lookarounds that the regex
+# crate doesn't support
+fancy-regex = "0.20.2"
+# `catch_unwind`, which turns a panicking job into a failed attempt, and the `Stream` the changes
+# of a User are read as
+futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
+getrandom = "0.4.3"
+# Makes the language tags of tracks canonical with Unicode's CLDR data, so that `fre`, `fra` and `fr`
+# are one language, and names them in a User's Locale in the Player's menus. ICU4X calls its display
+# names unstable: they change with its minor versions, which Cargo.lock pins
+icu_locale = { version = "2.4.0", features = ["unstable"] }
+# Reads the Profile Pictures that Users upload, and makes them small JPEGs
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
+# The image crate's own decoder of WebP, used directly to limit the memory it takes
+image-webp = "0.2.5"
+# The ISO 639 codes and names of languages, which a track's title can name
+isolang = { version = "2.4.0", features = ["list_languages", "local_names"] }
+jiff = { version = "0.2.43", features = ["serde"] }
+jiff-sqlx = { version = "0.2.2", features = ["postgres"] }
+# Reads the index of a Matroska file: `utils` gives the view that reads its elements without its
+# Clusters, which hold its frames
+mkv-element = { version = "0.4.0", features = ["utils"] }
+# Mozilla's reader of MP4 boxes, as Firefox reads them, which gives a file's sample tables
+mp4parse = "0.17.0"
+opentelemetry = "0.33.1"
+# `experimental_span_attributes` copies the fields of the request's or job's span onto its logs
+opentelemetry-appender-tracing = { version = "0.33.1", features = ["experimental_span_attributes"] }
+opentelemetry-instrumentation-tower = { version = "0.19.0", features = ["axum"] }
+opentelemetry-otlp = { version = "0.33.1", default-features = false, features = ["http-proto", "reqwest-blocking-client", "reqwest-rustls", "trace", "metrics", "logs", "internal-logs"] }
+opentelemetry-semantic-conventions = { version = "0.33.1", features = ["semconv_experimental"] }
+opentelemetry_sdk = "0.33.1"
+password-auth = "2.0.0"
+# Writes the names of downloads in a header, which only takes ASCII
+percent-encoding = "2.3.2"
+# Calls TMDB and Hardcover. `query` builds query strings, `json` sends Hardcover's GraphQL queries,
+# `gzip` shrinks their large answers
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "http2", "query", "json", "gzip"] }
+# Trace the calls to other services
+reqwest-middleware = { version = "0.5.2", features = ["query", "json"] }
+reqwest-tracing = "0.7.1"
+rust-embed = { version = "8.14.0", features = ["mime-guess"] }
+# Fingerprints the audio of TV Show Episodes, as Chromaprint's own `fpcalc` does, to find what they share
+rusty-chromaprint = "0.3.0"
+secrecy = { version = "0.10.3", features = ["serde"] }
+sentry = { version = "0.49.6", default-features = false, features = ["backtrace", "contexts", "panic", "reqwest", "rustls", "tracing", "tower-http"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.149"
+sha2 = "0.11.1"
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "uuid", "json", "macros", "migrate", "sqlx-toml"] }
+# Traces each query, and reports the pool in metrics, with OpenTelemetry's database conventions. Its
+# minor versions follow OpenTelemetry's: with two copies of OpenTelemetry, its spans silently vanish
+sqlx-otel = { version = "0.6.0", features = ["postgres", "runtime-tokio"] }
+thiserror = "2.0.21"
+# The `Duration` cookies take
+time = { version = "0.3.55", default-features = false }
+# `process` runs ffprobe, which reads videos
+tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "sync", "net", "fs", "signal", "time", "process"] }
+tokio-util = "0.7.20"
+# `catch-panic` answers a panicking handler with a 500, as any internal error. `cors` lets TVs read
+# the streams. `fs` sends the files that Users download
+tower-http = { version = "0.7.1", features = ["catch-panic", "cors", "fs", "trace"] }
+tracing = "0.1.44"
+tracing-opentelemetry = { version = "0.34.0", default-features = false }
+tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json"] }
+# Takes the accents off the titles of tracks, which name languages and regions
+unicode-normalization = "0.1.26"
+utoipa = { version = "6.0.0", features = ["uuid"] }
+utoipa-axum = "0.3.0"
+uuid = { version = "1.29.2", features = ["serde", "v4"] }
+# Walks a Filesystem Source's folder, where imports look for videos
+walkdir = "2.5.1"
+
+# The server doesn't use these three directly: only `shared-build` turns them on
+bitflags = { version = "2.13.2", features = ["std"], optional = true }
+hyper = { version = "1.12.0", features = ["full"], optional = true }
+regex = { version = "1.13.1", optional = true }
+
+[dev-dependencies]
+http-body-util = "0.1.5"
+# The folders of files that the tests of imports read
+tempfile = "3.27.0"
+# `test-util` skips the time a test would wait for
+tokio = { version = "1.54.1", features = ["test-util"] }
+# Stands in for a TV, at the version axum uses
+tokio-tungstenite = "0.29.0"
+tower = { version = "0.5.3", features = ["util"] }
+watch_club_test_macros = { path = "test-macros" }
+# Stands in for TMDB and Hardcover
+wiremock = "0.6.5"
+
+[lints]
+workspace = true
+
+# Speed up compilation while keeping file and line numbers in error backtraces.
+[profile.dev]
+debug = "line-tables-only"
+# Packs that information into a .dSYM bundle per binary. Since Rust 1.88, the default on macOS
+# leaves a new set of object files in target/ on every build and never deletes them, which slows
+# builds and worktree copies. Remove once rust-lang/rust#161824 is fixed in the Rust version we use.
+split-debuginfo = "packed"
+
+# Speed up compilation by skipping debug information for dependencies.
+[profile.dev.package."*"]
+debug = false

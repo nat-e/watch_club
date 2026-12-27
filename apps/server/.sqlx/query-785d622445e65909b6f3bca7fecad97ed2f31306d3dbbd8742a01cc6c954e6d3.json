@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT s.path\n        FROM subtitle_files s\n        JOIN media_files f ON f.id = s.media_file_id\n        WHERE f.source_id = $1\n        ORDER BY s.path\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "path",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "subtitle_files",
+            "name": "path"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "785d622445e65909b6f3bca7fecad97ed2f31306d3dbbd8742a01cc6c954e6d3"
+}

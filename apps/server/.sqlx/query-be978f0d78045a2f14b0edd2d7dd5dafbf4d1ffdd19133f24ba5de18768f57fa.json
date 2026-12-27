@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO media (content_id, media_type, group_number, number_in_group)\n            VALUES ($1, 'tv_show_episode', 1, 1), ($1, 'tv_show_episode', 1, 2)\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "be978f0d78045a2f14b0edd2d7dd5dafbf4d1ffdd19133f24ba5de18768f57fa"
+}

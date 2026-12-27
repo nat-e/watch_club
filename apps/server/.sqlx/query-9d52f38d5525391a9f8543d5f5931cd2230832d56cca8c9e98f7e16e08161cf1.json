@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE playlist_accesses\n        SET is_shared_unseen = false\n        WHERE user_id = $1 AND is_shared_unseen\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9d52f38d5525391a9f8543d5f5931cd2230832d56cca8c9e98f7e16e08161cf1"
+}

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        WITH entries AS (\n            INSERT INTO feed_entries (user_id, started_at, latest_at)\n            SELECT $1, now() - interval '1 day', now() - interval '1 day'\n            FROM generate_series(1, 8)\n            RETURNING id\n        )\n        INSERT INTO feed_events (feed_entry_id, media_id)\n        SELECT id, $2\n        FROM entries\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4c6b5bceac3a7daa5bc00eb1c7543d0fdbde86128c6bf4fe30bbfc6fe2477664"
+}

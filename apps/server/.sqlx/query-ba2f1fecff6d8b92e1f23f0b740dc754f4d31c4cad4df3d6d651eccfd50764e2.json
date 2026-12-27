@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE media_files SET format = 'pdf', size = 25000000 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ba2f1fecff6d8b92e1f23f0b740dc754f4d31c4cad4df3d6d651eccfd50764e2"
+}

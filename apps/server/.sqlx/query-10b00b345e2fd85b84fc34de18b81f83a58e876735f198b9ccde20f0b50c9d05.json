@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE media_files\n        SET keyframe_bytes = array_fill(5000000 * 10 / 8, ARRAY[cardinality(keyframe_times)])\n        WHERE id = $1\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "10b00b345e2fd85b84fc34de18b81f83a58e876735f198b9ccde20f0b50c9d05"
+}

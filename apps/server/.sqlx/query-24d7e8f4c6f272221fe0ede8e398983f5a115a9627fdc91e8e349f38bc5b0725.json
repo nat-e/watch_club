@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT m.id\n        FROM media m\n        JOIN contents c ON c.id = m.content_id\n        WHERE c.content_type = 'tv_show' AND c.main_external_id = $1\n            AND m.group_number = 1 AND m.number_in_group = $2\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "media",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "24d7e8f4c6f272221fe0ede8e398983f5a115a9627fdc91e8e349f38bc5b0725"
+}

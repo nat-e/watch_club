@@ -6,26 +6,29 @@ Open a [GitHub issue](https://github.com/nat-e/watch_club/issues). For security 
 
 ## Setup
 
-1. Install [mise](https://mise.jdx.dev) and run `mise install`. It installs Erlang, Elixir, Node, Biome and ffmpeg at the versions in `mise.lock`. The Docker image ships the same ffmpeg.
-2. Install Chromaprint's `fpcalc` and Git LFS, for example with `brew install chromaprint git-lfs`, and Docker.
-3. Copy `.env.example.dev` to `.env`, and set `WC_TMDB_API_KEY`.
-4. Start Postgres, for example with `docker compose -f docker-compose.dev.yml up -d db`.
-5. Run `mix setup`. It also seeds the database with the dev catalog: see [dev/catalog/README.md](dev/catalog/README.md).
+See [docs/dev.md](docs/dev.md).
 
 ## Checks
 
-`mix ci` runs every check that CI runs: compilation without warnings, formatting, unused dependencies, Credo, Gettext and Ash codegen being up to date, Biome, and the tests. Run it before opening a pull request.
+`pnpm check` runs every check that CI runs: Biome, rustfmt, Clippy, the TypeScript type checks, the translations, the architecture model, and that `packages/api/openapi.json` matches the server's API. `pnpm test` runs the tests. Run both before opening a pull request. `pnpm fix` formats the code.
 
-CI also builds the Docker image, starts it with `docker-compose.yml` and checks that the app responds.
+CI also builds the Docker image, starts it and checks that the app responds.
+
+## Documentation
+
+- [`docs/glossary.md`](docs/glossary.md) describes each domain: its terms, which the code, the docs and the interface use, and its rules.
+- [`docs/domains`](docs/domains) shows each domain's main flows, as sequence diagrams between the people, the apps, the server, the database and the systems it calls: [Accounts](docs/domains/accounts.md), [Contents](docs/domains/contents.md), [Library](docs/domains/library.md), [Playback](docs/domains/playback.md), [Requests](docs/domains/requests.md) and [Sources](docs/domains/sources.md).
+- [`docs/architecture`](docs/architecture) describes how WatchClub is built, as a [LikeC4](https://likec4.dev) model, down to the server's components and the database's tables. `pnpm c4` opens its diagrams: the database opens the data model. Update the model and the flows with the code and the migrations. After changing the model, run `pnpm fix` to format it. `scripts/architecture-layout.mjs` lays out the System Context, Container and Component diagrams: a new element there needs its place in it.
+- The other files of [`docs`](docs) are guides, such as [setting up](docs/dev.md) and [how the apps load data](docs/data-loading.md).
 
 ## Translations
 
-The app is translated into English, French and Polish with Gettext. After changing text in the code:
+The apps are translated into English, French and Polish with i18next. After changing text in the code:
 
-1. Run `mix gettext.extract --merge` to update the `.po` files in `priv/gettext/`.
-2. Fill in the `msgstr` of the new messages.
+1. Run `pnpm fix` to add the new messages to the `l10n` files of the app, or of `packages/core` for the messages both apps share.
+2. Write their French and Polish translations.
 
-## Pull request titles
+## Pull requests
 
 Pull requests are squash merged, so the title becomes the commit message on `main`. [release-please](https://github.com/googleapis/release-please) reads these messages to pick the next version and write `CHANGELOG.md`, so titles must follow [Conventional Commits](https://www.conventionalcommits.org):
 
@@ -45,6 +48,6 @@ Examples:
 
 - `fix: next episode returns the wrong episode`
 - `feat(player): resume playback where you left off`
-- `chore(deps): update ash to 3.38`
+- `chore(deps): update axum`
 
 A CI check rejects titles that don't follow this format.

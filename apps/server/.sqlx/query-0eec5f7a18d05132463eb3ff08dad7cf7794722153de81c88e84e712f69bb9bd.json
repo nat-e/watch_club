@@ -1,0 +1,60 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT w.media_id, w.last_media_file_id, w.resume_part_number AS \"resume_part_number!\",\n            extract(epoch FROM w.resume_position)::float8 AS \"resume_seconds!\"\n        FROM watch_progress w\n        JOIN media_in_watching_order o ON o.media_id = w.media_id\n        WHERE w.user_id = $1 AND w.media_id = ANY($2) AND w.position IS NOT NULL\n        ORDER BY w.last_watched_at DESC, o.watching_order\n        LIMIT 1\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "media_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "watch_progress",
+            "name": "media_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "last_media_file_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "watch_progress",
+            "name": "last_media_file_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "resume_part_number!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "watch_progress",
+            "name": "resume_part_number"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "resume_seconds!",
+        "type_info": "Float8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      null
+    ]
+  },
+  "hash": "0eec5f7a18d05132463eb3ff08dad7cf7794722153de81c88e84e712f69bb9bd"
+}

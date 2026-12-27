@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO text_tracks (\n            media_file_id, subtitle_file_id, stream_index, codec, language, is_default, is_forced,\n            is_sdh\n        )\n        VALUES ($1, $2, 0, 'subrip', $3, false, false, false)\n        RETURNING id\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "text_tracks",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "c64b2a7136fc88b255e2a2075cd92a9ce24b3f9219ce2935ef9e0bffc06ddeea"
+}

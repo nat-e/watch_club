@@ -1,0 +1,36 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE sources\n        SET url = $3,\n            api_key_encrypted = COALESCE($4, api_key_encrypted),\n            quality_profile_id = $5,\n            quality_profile_name = $6,\n            root_folder_path = $7,\n            local_root_folder_path = $8,\n            metadata_profile_id = $9,\n            metadata_profile_name = $10\n        WHERE id = $1 AND source_type = $2\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        {
+          "Custom": {
+            "name": "source_type",
+            "kind": {
+              "Enum": [
+                "filesystem",
+                "radarr",
+                "sonarr",
+                "sportarr",
+                "chaptarr"
+              ]
+            }
+          }
+        },
+        "Text",
+        "Bytea",
+        "Int4",
+        "Text",
+        "Text",
+        "Text",
+        "Int4",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1180da36cdebe47301eaaa94783f2a83dd83c339edf4b818516e7befc191ccc3"
+}
