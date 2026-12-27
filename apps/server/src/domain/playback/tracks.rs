@@ -310,7 +310,7 @@ fn dialogue_tracks_in<'a>(
 fn dialogue_tracks(tracks: &[SavedAudioTrack]) -> Vec<&SavedAudioTrack> {
     let dialogue: Vec<&SavedAudioTrack> = tracks
         .iter()
-        .filter(|saved| !saved.track.is_commentary && !saved.track.is_audio_description)
+        .filter(|saved| saved.track.is_dialogue())
         .collect();
     if dialogue.is_empty() {
         tracks.iter().collect()
@@ -323,7 +323,8 @@ fn dialogue_tracks(tracks: &[SavedAudioTrack]) -> Vec<&SavedAudioTrack> {
 ///
 /// Files often leave out the language of the audio they were made with, so a track without one
 /// counts as in the Content's original language, unless another of the file's tracks says it's in
-/// that language.
+/// that language. A commentary or an audio description that says so doesn't count, as it goes with
+/// audio in any language.
 fn audio_track_language<'a>(
     saved: &'a SavedAudioTrack,
     tracks_of_file: &[SavedAudioTrack],
@@ -332,6 +333,7 @@ fn audio_track_language<'a>(
     let assumed_language = original_language.filter(|original| {
         !tracks_of_file
             .iter()
+            .filter(|other| other.track.is_dialogue())
             .filter_map(|other| other.track.language.as_deref())
             .any(|language| same_language(language, original))
     });
@@ -844,6 +846,39 @@ mod tests {
             [
                 expected("Unknown language (Commentary)", None, false),
                 expected("Unknown language", None, false),
+            ]
+        );
+    }
+
+    #[test]
+    fn starts_on_untagged_audio_whose_commentary_is_in_the_original_language() {
+        let mut film = video(Vec::new(), "en");
+        let mut french_dub = track(2, Some("fr"));
+        french_dub.track.is_default = true;
+        let mut commentary = track(3, Some("en"));
+        commentary.track.is_commentary = true;
+        let mut audio_description = track(4, Some("en"));
+        audio_description.track.is_audio_description = true;
+        film.audio_tracks = vec![track(1, None), french_dub, commentary, audio_description];
+        let preferences = preferences(AudioLanguage::Original);
+
+        let names: Vec<String> = player_tracks(&film, &preferences)
+            .audio
+            .into_iter()
+            .map(|audio| audio.track.name)
+            .collect();
+
+        assert_eq!(
+            preferred_tracks(&film, &preferences).audio_track_id,
+            Some(film.audio_tracks[0].id)
+        );
+        assert_eq!(
+            names,
+            [
+                "English - Original",
+                "French",
+                "English (Commentary)",
+                "English (Audio description)",
             ]
         );
     }

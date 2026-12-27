@@ -140,6 +140,14 @@ pub struct AudioTrack {
     pub is_audio_description: bool,
 }
 
+impl AudioTrack {
+    /// Returns whether it's the video's own sound, in the original language or dubbed, rather than a
+    /// commentary or an audio description.
+    pub(crate) const fn is_dialogue(&self) -> bool {
+        !self.is_commentary && !self.is_audio_description
+    }
+}
+
 /// A stream of subtitles, as text or pictures, in a video or in one of its Subtitle Files.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
 pub struct TextTrack {

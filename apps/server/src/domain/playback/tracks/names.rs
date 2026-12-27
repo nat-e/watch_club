@@ -110,8 +110,7 @@ fn audio_track_name(
     original_language: Option<&str>,
     locale: Locale,
 ) -> TrackName {
-    let is_original = !track.is_commentary
-        && !track.is_audio_description
+    let is_original = track.is_dialogue()
         && language
             .zip(original_language)
             .is_some_and(|(language, original)| same_language(language, original));
