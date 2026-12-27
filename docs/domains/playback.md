@@ -1,6 +1,6 @@
 # Playback
 
-Playback says which Media Files a Media can start with, what a Player or a TV plays before and after each one, and streams them in HLS: it makes their playlists from the tracks and Keyframes the [Library](library.md) saved, and ffmpeg makes their segments from the files while someone watches. ffmpeg also makes the Thumbnails that the seek bars show, and helps find the Markers of each video, ahead of playing. The [glossary](../glossary.md#playback) has its terms and rules, and [the Player](../playback/player.md) and [Streaming](../playback/streaming.md) describe both for Users and hosts.
+Playback says which Media Files a Media can start with, what a Screen plays before and after each one, and streams them in HLS: it makes their playlists from the tracks and Keyframes the [Library](library.md) saved, and ffmpeg makes their segments from the files while someone watches. ffmpeg also makes the Thumbnails that the seek bars show, and helps find the Markers of each video, ahead of playing. The [glossary](../glossary.md#playback) has its terms and rules, and [the Player](../playback/player.md) and [Streaming](../playback/streaming.md) describe both for Users and hosts.
 
 ## Play a Movie
 
@@ -25,7 +25,7 @@ sequenceDiagram
     App->>User: shows them in a pop-up
     User->>App: picks one, and presses Play
   end
-  App->>Server: PUT /api/me/playback-session, with the Media File, from the last position
+  App->>Server: PUT /api/me/playback-session, with the Media File
   Server->>Database: reads what it holds, its tracks, and where the User stopped
   Server-->>App: its stream URL, which names the tracks it starts on, and where to start
   App->>Server: GET …/stream/main.m3u8?token=…
@@ -46,7 +46,7 @@ Of several files that can come next, the server takes the closest to the one pla
 
 The server also picks the tracks each file starts with: those in the languages of the last one, in the same Content, else the User's preferred ones. Nothing saves what the User picked: the Player sends the tracks of the last file with each move, and the stream URL names those that the server picked, which the master playlist marks as the defaults.
 
-A TV follows the same rules: to list what [plays next](playback-sessions.md#control-the-tv), the server goes from each file to the one a Player would play after it. A TV's master playlist leaves out the Qualities whose codecs it can't name, which Google's player would take for H.264, and lists the one the User picked alone, as that player can't be told to switch.
+The Remote lists what plays next with the same rules: the server goes from each file to the one a Player would play after it. A Chromecast's master playlist leaves out the Qualities whose codecs it can't name, which Google's player would take for H.264, and lists the one the User picked alone, as that player can't be told to switch.
 
 ```mermaid
 sequenceDiagram
@@ -56,11 +56,11 @@ sequenceDiagram
   participant Database
 
   User->>App: plays a TV Show, and picks a Version of the Episode they watch next
-  App->>Server: PUT /api/me/playback-session, with the Media File, from the last position
+  App->>Server: PUT /api/me/playback-session, with the Media File
   Server->>Database: reads the Episodes around it, and their Media Files
   Server-->>App: the Media File, and the ones before and after it
   Note over App: the countdown or the Media File ends, or the User asks for the next one
-  App->>Server: PUT /api/me/playback-session, with the next Media File, from the beginning, and the tracks that played
+  App->>Server: PUT /api/screen/media-file, with the next Media File, from the beginning, and the tracks that played
   Server-->>App: the Media File, the tracks it starts on, in the same languages, and the ones before and after it
   App->>Server: GET …/stream/main.m3u8?token=…, with the tracks it starts on
   Server-->>App: the tracks, with those as the defaults

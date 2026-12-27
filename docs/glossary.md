@@ -308,7 +308,7 @@ The **Text Track** a **Media File** starts with, from its **User**'s **User Pref
 - On the web, the **Player** offers Auto and one **Quality** per height, highest first, using the **Original** when the browser decodes it and hiding the menu when only one **Quality** exists
 - Audio plays in stereo, from any **Audio Track**
 - A **Media File** starts with its **Preferred Audio Track** and **Preferred Text Track**. The **User** can switch to any **Audio Track** or **Text Track Choice**, or turn subtitles off
-- The next **Media File** of the same **Content** that a **Player** or a **TV** moves to keeps the language of the audio and the subtitles, or no subtitles. Another **Content**, and a **Media File** without that language, start with the **Preferred Audio Track** and the **Preferred Text Track**. None of it changes the **User Preferences**, and it ends when the **Player** closes
+- The next **Media File** of the same **Content** that a **Screen** moves to keeps the language of the audio and the subtitles, or no subtitles. Another **Content**, and a **Media File** without that language, start with the **Preferred Audio Track** and the **Preferred Text Track**. None of it changes the **User Preferences**, and it ends when the **Player** closes
 - The **Preferred Audio Track** is in the **Preferred Audio Language**, else in the **Content**'s original language, else the file's default **Audio Track**. It's never a commentary or an audio description unless the file has nothing else. An **Audio Track** without a language counts as in the **Content**'s original language
 - A **Media File** has at most one **Intro**, one **Recap** and one **Credits**. They come from its named chapters, else, for an **Intro** or **Credits**, from the audio that the **TV Show Episodes** of a season share. A **Sports Event** has none
 - An **Intro** and a **Recap** end in the first half of the video. **Credits** start in its second half, and end in its last minute. When in doubt, WatchClub gives none
@@ -325,42 +325,43 @@ The **Text Track** a **Media File** starts with, from its **User**'s **User Pref
 What a **User** is watching now, and the **Screen** it plays on. It belongs to the **User**, not to a device.
 
 **Screen**:
-Where a **Playback Session** plays: a **Player**, for as long as it stays open, or a **TV**.
+An app that plays a **User**'s videos: a **Player**, in a browser or on a phone, or a **TV**. It drives itself, and says what it shows.
 
 **TV**:
-A television with Google Cast, such as one with a Chromecast, that plays a **User**'s **Media** in place of their **Player**.
+A **Screen** on a television: one with Google Cast, such as a Chromecast, or the app on a TV.
 
 **Cast**:
-A **User** moves their **Playback Session** from the **Player** to a **TV**, which goes on from the same position.
+A **User** moves their **Playback Session** from the **Player** to a **TV** with Google Cast, which goes on from the same position.
 
 **Remote**:
-The WatchClub interface where a **User** controls what their **TV**, or their **Player** in a browser, plays, from any of their other devices.
+The WatchClub interface where a **User** controls what their connected **Screen** plays, from any of their other devices.
 
 **Up next**:
 The **Media Files** that play after the one on the **Screen** that the **Remote** controls, which it lists.
 
-**Stop Casting**:
-A **User** ends the **Playback Session** that plays on their **TV**.
+**Watch here**:
+A **User** moves what their **Screen** plays to the device they hold, which becomes the **Screen**.
+
+**Stop**:
+A **User** ends the **Playback Session** from the **Remote**, which closes the **Player** or the **TV**.
 
 **Watching Now**:
-A **User** whose **Screen** saved a position in the last minute, with what it plays.
+A **User** whose **Screen** is connected and isn't paused, with what it plays.
 
 ### Rules
 
 - A **User** has at most one **Playback Session**, which plays on one **Screen** at a time. Others only see that they're **Watching Now**, and what
-- **Play** makes the **Player** the **Screen** of the **User**'s **Playback Session**. It stays the same **Screen** when it moves to another **Media File**. While a **TV** is the **Screen**, **Play** plays on the **TV** instead, and changes nothing when the **TV** already plays that **Media File**
-- A **Player** that is no longer the **Screen** stops, and tells the **User** that they're watching somewhere else. It never takes the **Playback Session** back by itself: the **User** has to **Play** again
-- Only the **Screen** saves the **User**'s **Watch Progress**
-- A **User** is **Watching Now** from the first position their **Screen** saves until one minute after the last. A paused **TV** doesn't count
+- **Play** plays on the **Screen** that's already connected, playing or paused, and changes nothing when it already plays that **Media File**. Without one, the **Player** in hand becomes the **Screen**. It stays the same **Screen** when it moves to another **Media File**, and two tabs of a browser are two **Screens**
+- A **Screen** that lost the **Playback Session** stops, and a **Player** tells the **User** that they're watching somewhere else. It never takes the **Playback Session** back by itself: the **User** has to **Play** again
+- Only the **Screen** that has the **Playback Session** saves the **User**'s **Watch Progress**, and one that they just **Stopped** saves where it was
+- A **Screen** that isn't connected, such as on a locked phone, shows nowhere, and **Play** on another device takes the **Playback Session**. It comes back by itself, unless another **Screen** has the **Playback Session** or the **User** **Stopped** it
+- **Watch here** goes on at the same position, with the same audio and subtitles
 - A **User** can **Cast** from the **Player** in Chrome, and in the mobile app on a phone. Until the **TV** takes over, within 30 seconds, the **Player** stays the **Screen**
-- A **Cast** keeps the position of the **Player** and, from Chrome, its audio, its subtitles and its **Quality**. From the mobile app, it starts with the **Preferred Audio Track** and the **Preferred Text Track**, in Auto
-- The **TV** plays on its own: the device that cast can close WatchClub. Signing out on that device stops the **TV**
-- A **TV** that loses its connection can come back for 2 minutes. Meanwhile, the **Remote** shows nothing, and **Play** in a **Player** takes the **Playback Session**
-- When a **Media File** ends, the **TV** plays the first one of **Up next** from its beginning, as the **Player** would, up to the first **TV Show Episode** missing from the **Library**. When there's none, the **Playback Session** ends. An item the **User** picks in **Up next** starts at its beginning too
-- On a **TV**, the **Quality** stays for the next **Media Files**, and one without it plays in Auto
-- The **Remote** controls a **Player** in a browser while it's connected. **Play** on another device still takes the **Playback Session**, and **Watch here** takes it at the same position. A **Player** in the mobile app can't be controlled
-- The **Remote** offers the **Media File**'s **Audio Tracks** and **Text Track Choices**, and on a **TV** its **Qualities**, leaving out an **Original** that **TVs** may not play
-- A **TV** follows changes to its **User**'s **Prefer SDH** and **Locale**: its subtitles stay in the same language, SDH or not as they now prefer
+- A **Cast** keeps the position of the **Player**, its audio, its subtitles and its **Quality**
+- A **TV** with Google Cast plays on its own: the device that cast can close WatchClub. Signing out on that device stops the **TV**
+- When a **Media File** ends, that **TV** plays the first one of **Up next** from its beginning, as the **Player** would, up to the first **TV Show Episode** missing from the **Library**. When there's none, it closes. An item the **User** picks in **Up next** starts at its beginning too, on every **Screen**
+- On that **TV**, the **Quality** stays for the next **Media Files**, and one without it plays in Auto
+- The **Remote** offers the **Audio Tracks**, the **Text Track Choices** and the **Qualities** that its **Screen** can play. A phone's **Player** offers no **Quality**, and a **TV** with Google Cast leaves out an **Original** that it may not play
 
 ## Watch Progress
 
@@ -580,7 +581,7 @@ The **Instance Administrator** sets a handled **Problem Report** aside, without 
 
 ### Rules
 
-- Any **User** can **Report a Problem** with the **Media File** that their **Player** or their **TV** plays, even once an error stopped it
+- Any **User** can **Report a Problem** with the **Media File** that their **Screen** plays, even once an error stopped it
 - A **Problem Report** sent from the **Remote** describes what the **Screen** it controls plays
 - A **Problem Report**'s details have up to 1,000 characters
 - Only the **Instance Administrator** reads and **Archives Problem Reports**. An archived **Problem Report** stays archived
