@@ -1,16 +1,15 @@
 //! The pool of connections to the app's database.
 
-use std::{
-    future::{Future, poll_fn},
-    pin::{Pin, pin},
-    task::Poll,
-};
+use std::{future::poll_fn, pin::pin, task::Poll};
 
 use sqlx::{PgPool, postgres::PgPoolOptions};
 use watch_club::db::Pool;
 use watch_club_test_macros::database_test;
 
 use crate::support;
+
+/// How many times the test tries to cancel `begin` in time.
+const MAX_CANCEL_ATTEMPTS: usize = 20;
 
 /// A browser that disconnects cancels its request, at any await.
 #[database_test]
@@ -24,13 +23,15 @@ async fn saves_the_writes_that_follow_a_request_cancelled_as_its_transaction_sta
         .unwrap();
     let one_connection = watch_club::db::instrument(one_connection);
 
-    // Cancelled once Postgres started the transaction, before the server reads its answer
-    {
-        let mut begin = pin!(one_connection.begin());
-        while !is_a_transaction_open(&other_connections).await {
-            poll_until_woken(begin.as_mut()).await;
-        }
+    let mut attempts = 1;
+    while !cancel_begin_once_open(&one_connection, &other_connections).await {
+        assert!(
+            attempts < MAX_CANCEL_ATTEMPTS,
+            "`begin` ended before the test could cancel it, in each of {attempts} attempts"
+        );
+        attempts += 1;
     }
+
     let ada = support::create_user(&one_connection, "ada").await;
 
     let saved_users = sqlx::query_scalar!("SELECT id FROM users")
@@ -40,21 +41,22 @@ async fn saves_the_writes_that_follow_a_request_cancelled_as_its_transaction_sta
     assert_eq!(saved_users, [ada.id], "the write was never committed");
 }
 
-/// Polls the future once, then waits until it can go on, without polling it again.
-async fn poll_until_woken<T>(mut future: Pin<&mut impl Future<Output = T>>) {
-    let mut is_polled = false;
-    poll_fn(|context| {
-        if is_polled {
-            return Poll::Ready(());
+/// Cancels `begin` once Postgres opened the transaction, before the server reads its answer. Returns
+/// false if the server read it first, as can happen on a busy machine.
+async fn cancel_begin_once_open(one_connection: &Pool, other_connections: &Pool) -> bool {
+    let mut begin = pin!(one_connection.begin());
+    loop {
+        let begin_progress = poll_fn(|context| Poll::Ready(begin.as_mut().poll(context))).await;
+        if let Poll::Ready(transaction) = begin_progress {
+            // Waits for the rollback, or the next attempt could take this transaction for its own
+            transaction.unwrap().rollback().await.unwrap();
+            return false;
         }
-        is_polled = true;
-        assert!(
-            future.as_mut().poll(context).is_pending(),
-            "the future ended before the test could cancel it"
-        );
-        Poll::Pending
-    })
-    .await;
+
+        if is_a_transaction_open(other_connections).await {
+            return true;
+        }
+    }
 }
 
 /// Says whether a connection to the test's database waits for the next query of its transaction.
