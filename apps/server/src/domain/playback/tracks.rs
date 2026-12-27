@@ -26,14 +26,14 @@ use crate::domain::{
 /// could turn them into the WebVTT the Player shows
 const PICTURE_CODECS: [&str; 4] = ["hdmv_pgs_subtitle", "dvd_subtitle", "dvb_subtitle", "xsub"];
 
-/// What the Player offers the User for a Media File: the tracks of its audio and subtitle menus,
-/// in the order those menus show them.
+/// What the Player plays of a Media File for the User: the tracks of its audio and subtitle menus, in
+/// the order those menus show them, and its forced subtitles, which no menu shows.
 pub(super) struct PlayerTracks {
     /// Every Audio Track, in the file's order
     pub(super) audio: Vec<PlayerAudioTrack>,
     /// Its Text Track Choices, by name
     pub(super) subtitles: Vec<PlayerTrack>,
-    /// The Forced Text Tracks that show while subtitles are off, which no menu offers
+    /// The Forced Text Tracks that show while subtitles are off
     pub(super) forced_subtitles: Vec<PlayerTrack>,
 }
 
@@ -481,6 +481,17 @@ fn region_of(tag: &str) -> Option<Region> {
     tag.parse::<LanguageIdentifier>()
         .ok()
         .and_then(|tag| tag.region)
+}
+
+/// Returns the IDs of the video's Forced Text Tracks that the Player can stream, for any User.
+pub(super) fn forced_text_track_ids(video: &SavedVideo) -> HashSet<TrackId> {
+    let original_language = video.original_language.as_deref();
+    video
+        .text_tracks
+        .iter()
+        .filter(|saved| saved.track.is_forced && is_streamable(&saved.track, original_language))
+        .map(|saved| saved.id)
+        .collect()
 }
 
 /// Returns whether the Player can stream the Text Track: its subtitles are text, in a language the

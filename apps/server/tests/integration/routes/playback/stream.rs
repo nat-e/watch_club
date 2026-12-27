@@ -736,6 +736,30 @@ async fn lists_the_forced_track_last_and_starts_on_it_while_subtitles_are_off(db
 }
 
 #[database_test]
+async fn lets_players_select_the_forced_track_when_it_starts_on_another(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let user = support::create_user(&db, "ada").await;
+    let media_file_id = save_video(&db, videos::with_subtitles(), 30).await;
+    // The User reads English subtitles over French audio, which has forced ones
+    save_text_track(&db, media_file_id, 2, "subrip", "en").await;
+    let forced = save_text_track(&db, media_file_id, 3, "subrip", "fr").await;
+    support::mark_as_forced(&db, &forced).await;
+    let mut browser = Client::new(&db).await;
+    browser.sign_in(&user).await;
+
+    let master = browser
+        .get(&stream_url(&mut browser.clone(), media_file_id).await)
+        .await;
+
+    let master = master.body.as_str().unwrap();
+    let forced_line = master.lines().find(|line| line.contains(&forced)).unwrap();
+    assert!(
+        forced_line.contains("DEFAULT=NO,AUTOSELECT=YES,FORCED=YES"),
+        "{master}"
+    );
+}
+
+#[database_test]
 async fn never_streams_a_text_track_that_is_no_choice(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;

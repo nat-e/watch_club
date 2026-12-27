@@ -177,12 +177,7 @@ pub async fn get_stream_choices(
             })
             .collect(),
         text_track_choice_by_track: tracks::text_track_choice_by_track(&video, preferences),
-        forced_text_track_ids: video
-            .text_tracks
-            .iter()
-            .filter(|saved| saved.track.is_forced)
-            .map(|saved| saved.id)
-            .collect(),
+        forced_text_track_ids: tracks::forced_text_track_ids(&video),
     }))
 }
 

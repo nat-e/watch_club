@@ -6,16 +6,10 @@
  */
 import type {AudioTrackChoice, ScreenPlayback, TrackChoice} from '@watchclub/api';
 
-/** Returns the forced subtitles that go with these Audio Tracks, each once. */
-export function forcedSubtitles(audioTracks: readonly AudioTrackChoice[]): TrackChoice[] {
-  const forcedById = new Map<string, TrackChoice>();
-  for (const {forced_text_track: forced} of audioTracks) {
-    // An older server leaves it out
-    if (forced) {
-      forcedById.set(forced.id, forced);
-    }
-  }
-  return [...forcedById.values()];
+/** Returns whether one of these Audio Tracks has forced subtitles. */
+export function hasForcedSubtitles(audioTracks: readonly AudioTrackChoice[]): boolean {
+  // An older server leaves them out
+  return audioTracks.some(({forced_text_track: forced}) => Boolean(forced));
 }
 
 /**
@@ -32,7 +26,7 @@ export function forcedSubtitlesOnScreen(playing: ScreenPlayback): TrackChoice | 
 
 /** Returns whether the subtitles with this name are forced, which show while subtitles are off. */
 export function isForcedSubtitles(audioTracks: readonly AudioTrackChoice[], name: string): boolean {
-  return forcedSubtitles(audioTracks).some(track => track.name === name);
+  return audioTracks.some(({forced_text_track: forced}) => forced?.name === name);
 }
 
 /**

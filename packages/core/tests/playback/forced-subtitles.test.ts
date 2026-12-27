@@ -1,6 +1,6 @@
 import type {AudioTrackChoice} from '@watchclub/api';
 import {describe, expect, it} from 'vitest';
-import {forcedSubtitles, subtitlesToShow} from '../../src/playback/forced-subtitles';
+import {hasForcedSubtitles, subtitlesToShow} from '../../src/playback/forced-subtitles';
 
 const FRENCH_FORCED = {id: 'forced-fr', name: 'French (forced)'};
 const ENGLISH_FORCED = {id: 'forced-en', name: 'English (forced)'};
@@ -14,9 +14,10 @@ const AUDIO_TRACKS: AudioTrackChoice[] = [
 ];
 // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
 
-describe('forcedSubtitles', () => {
-  it('lists the ones that Audio Tracks share once, in their order', () => {
-    expect(forcedSubtitles(AUDIO_TRACKS)).toEqual([FRENCH_FORCED, ENGLISH_FORCED]);
+describe('hasForcedSubtitles', () => {
+  it('tells whether an Audio Track has some', () => {
+    expect(hasForcedSubtitles(AUDIO_TRACKS)).toBe(true);
+    expect(hasForcedSubtitles(AUDIO_TRACKS.slice(3))).toBe(false);
   });
 });
 

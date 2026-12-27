@@ -73,7 +73,9 @@ export function subtitlesToSwitchTo(
   if (wanted === names.subtitles) {
     return undefined;
   }
-  return availableSubtitleTracks.find(track => trackLabel(track) === wanted) ?? null;
+  const track = availableSubtitleTracks.find(available => trackLabel(available) === wanted) ?? null;
+  // The player doesn't have them, and shows none already
+  return track === null && names.subtitles === null ? undefined : track;
 }
 
 /** Returns the track's name in the stream, in the User's language, else the platform's name for it. */

@@ -49,7 +49,7 @@ pub(super) fn master_playlist(
         let _ = writeln!(
             playlist,
             "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"{AUDIO_GROUP}\",{},CHANNELS=\"{}\",URI=\"{}\"",
-            track_attributes(track, is_default),
+            track_attributes(track, is_default, false),
             audio::CHANNELS,
             url(
                 &StreamId::Audio { track: track.id }.playlist_path(),
@@ -75,7 +75,7 @@ pub(super) fn master_playlist(
         let _ = writeln!(
             playlist,
             "#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"{SUBTITLES_GROUP}\",{}{forced_attribute},URI=\"{}\"",
-            track_attributes(track, is_default),
+            track_attributes(track, is_default, !forced_attribute.is_empty()),
             url(
                 &StreamId::Subtitles { track: track.id }.playlist_path(),
                 stream_token
@@ -173,17 +173,19 @@ fn stream_codecs(quality: &Quality, has_audio: bool) -> Option<String> {
 /// Locale, its language, and whether it's the default, which the Media File starts with.
 ///
 /// A track the Media File doesn't start with is never selected on its own, so that the player's
-/// own language settings don't override the User's.
-fn track_attributes(track: &PlayerTrack, is_default: bool) -> String {
+/// own language settings don't override the User's. A Forced Text Track is: Apple's players only show
+/// it by themselves, once subtitles are off, when they may select it.
+fn track_attributes(track: &PlayerTrack, is_default: bool, is_forced: bool) -> String {
     let language = track
         .language
         .as_deref()
         .map(|language| format!(",LANGUAGE=\"{}\"", language.replace(['"', '\r', '\n'], "")))
         .unwrap_or_default();
     let default = if is_default { "YES" } else { "NO" };
+    let autoselect = if is_default || is_forced { "YES" } else { "NO" };
 
     format!(
-        "NAME=\"{}\"{language},DEFAULT={default},AUTOSELECT={default}",
+        "NAME=\"{}\"{language},DEFAULT={default},AUTOSELECT={autoselect}",
         track.name,
     )
 }
