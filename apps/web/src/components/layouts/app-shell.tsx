@@ -36,14 +36,21 @@ import {
   SidebarProvider,
   useSidebar,
 } from '@/components/ui/sidebar';
+import {TooltipProvider} from '@/components/ui/tooltip';
+import {useMediaQuery} from '@/hooks/use-media-query';
+
+/** The windows wide enough for the full sidebar beside the page: Tailwind's `lg` and up */
+const FULL_SIDEBAR_WINDOW = '(width >= 64rem)';
 
 /**
  * The frame of the pages for signed-in Users: a sidebar with the navigation and their menu, beside
- * the page, over the TV bar while they're on a TV. On phones, the sidebar slides in from each page's
+ * the page, over the TV bar while they're on a TV. The window's width alone decides how the sidebar
+ * shows: in full, as a strip of icons on medium windows, or on phones, sliding in from each page's
  * bar. Its route must send visitors to sign in, with `requireSignIn`.
  */
 export function AppShell({children}: {children: ReactNode}) {
   const {data: user} = useSuspenseQuery(currentUserQuery);
+  const hasFullSidebar = useMediaQuery(FULL_SIDEBAR_WINDOW);
   const router = useRouter();
   const isSignedIn = user !== null;
   // Once nobody is signed in, however the session ended, running `beforeLoad` again sends the
@@ -57,10 +64,12 @@ export function AppShell({children}: {children: ReactNode}) {
     return null;
   }
 
-  // `open` keeps the sidebar on wide screens, which have no button to bring it back
   return (
-    <SidebarProvider open>
-      <AppSidebar user={user} />
+    <SidebarProvider open={hasFullSidebar}>
+      {/* The strip's names show without the usual delay, as its icons alone may not say enough */}
+      <TooltipProvider>
+        <AppSidebar user={user} />
+      </TooltipProvider>
       <SidebarInset>
         {children}
         <TvBar />
@@ -70,8 +79,8 @@ export function AppShell({children}: {children: ReactNode}) {
 }
 
 /**
- * The navigation and the User's menu. On phones, it slides in over the page, and hides once one of
- * its links opens a page.
+ * The navigation and the User's menu. On medium windows, it's a strip of icons, with their names as
+ * tooltips. On phones, it slides in over the page, and hides once one of its links opens a page.
  */
 function AppSidebar({user}: {user: CurrentUser}) {
   const {t} = useTranslation(['web', 'core']);
@@ -91,17 +100,27 @@ function AppSidebar({user}: {user: CurrentUser}) {
 
   return (
     // No border: the sidebar's color sets it apart from the page
-    <Sidebar className="group-data-[side=left]:border-r-0">
+    <Sidebar collapsible="icon" className="group-data-[side=left]:border-r-0">
       <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton size="lg" render={<Link to="/" />}>
-              <span className="font-heading text-base font-semibold">{instanceName}</span>
+            <SidebarMenuButton
+              size="lg"
+              tooltip={instanceName}
+              className="font-heading text-base font-semibold group-data-[collapsible=icon]:justify-center"
+              render={<Link to="/" />}
+            >
+              {/* The strip only has room for the initial */}
+              <span aria-hidden="true" className="hidden group-data-[collapsible=icon]:block">
+                {[...instanceName].at(0)}
+              </span>
+              <span className="group-data-[collapsible=icon]:sr-only">{instanceName}</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarHeader>
-      <SidebarContent>
+      {/* The strip scrolls too, in a window too short for every section */}
+      <SidebarContent className="group-data-[collapsible=icon]:overflow-y-auto">
         <SidebarGroup>
           <SidebarGroupContent>
             <nav aria-label={t($ => $.web.shell.navigation)}>
@@ -183,6 +202,7 @@ function SectionLink({
     <SidebarMenuItem>
       <SidebarMenuButton
         isActive={isActive}
+        tooltip={label}
         // Taller for fingers. The current section's text and icon stand out from the others'
         className="h-9 font-semibold text-muted-foreground pointer-coarse:h-11 hover:text-foreground data-active:bg-selected data-active:font-semibold data-active:text-foreground data-active:hover:bg-selected [&_svg]:text-subtle-foreground data-active:[&_svg]:text-muted-foreground"
         render={
@@ -195,10 +215,18 @@ function SectionLink({
         }
       >
         <Icon />
-        <span className="min-w-0 flex-1 truncate">{label}</span>
+        <span className="min-w-0 flex-1 truncate group-data-[collapsible=icon]:sr-only">
+          {label}
+        </span>
         {count > 0 && (
           <>
-            <Badge variant="highlight" size="sm" aria-hidden="true">
+            {/* On the icon's corner in the strip */}
+            <Badge
+              variant="highlight"
+              size="sm"
+              aria-hidden="true"
+              className="group-data-[collapsible=icon]:absolute group-data-[collapsible=icon]:top-0 group-data-[collapsible=icon]:-right-1 group-data-[collapsible=icon]:px-tight group-data-[collapsible=icon]:py-0"
+            >
               {count}
             </Badge>
             <span className="sr-only">{countLabel}</span>
@@ -230,9 +258,18 @@ function UserMenu({user}: {user: CurrentUser}) {
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger render={<SidebarMenuButton size="lg" />}>
-        <UserAvatar user={user} />
-        <span className="flex min-w-0 flex-1 flex-col">
+      <DropdownMenuTrigger
+        render={
+          <SidebarMenuButton
+            size="lg"
+            tooltip={user.username}
+            className="group-data-[collapsible=icon]:justify-center"
+          />
+        }
+      >
+        {/* Without the pointer, the avatar doesn't show the username too, beside the tooltip */}
+        <UserAvatar user={user} className="pointer-events-none" />
+        <span className="flex min-w-0 flex-1 flex-col group-data-[collapsible=icon]:sr-only">
           <span className="truncate font-medium">{user.username}</span>
           {user.is_instance_administrator && (
             <span className="truncate text-xs text-muted-foreground">
@@ -240,9 +277,10 @@ function UserMenu({user}: {user: CurrentUser}) {
             </span>
           )}
         </span>
-        <icons.ChevronsUpDownIcon className="ml-auto" />
+        <icons.ChevronsUpDownIcon className="ml-auto group-data-[collapsible=icon]:hidden" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent side="top">
+      {/* At least as wide as the full sidebar's button, as the strip's is only as wide as its icon */}
+      <DropdownMenuContent side="top" className="min-w-60">
         <DropdownMenuItem render={<Link to="/settings" />}>
           <icons.SettingsIcon />
           {t($ => $.core.settings.title)}
