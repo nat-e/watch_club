@@ -84,7 +84,11 @@ describe('formatTimeAgo', () => {
 
 describe('languageLabel', () => {
   it('names a language and flags its country, or the one that speaks it most', () => {
-    expect(languageLabel('fr', 'en-US')).toEqual({name: 'French', flag: '🇫🇷'});
+    expect(languageLabel('fr', 'en-US')).toEqual({
+      name: 'French',
+      nameInText: 'French',
+      flag: '🇫🇷',
+    });
     expect(languageLabel('pt-BR', 'fr-FR')?.flag).toBe('🇧🇷');
   });
 
@@ -93,7 +97,20 @@ describe('languageLabel', () => {
     expect(languageLabel('eo', 'en-US')?.flag).toBe('🌐');
   });
 
-  it("has nothing for a tag that isn't a language", () => {
+  it('names the language, then its region, in lower case only within a text', () => {
+    expect(languageLabel('fr-CA', 'en-US')).toMatchObject({
+      name: 'French (Canada)',
+      nameInText: 'French (Canada)',
+    });
+    expect(languageLabel('fr-CA', 'fr-FR')).toMatchObject({
+      name: 'Français (Canada)',
+      nameInText: 'français (Canada)',
+    });
+    expect(languageLabel('nn', 'pl-PL')?.name).toBe('Norweski (nynorsk)');
+  });
+
+  it("has nothing for a tag that isn't a language, or that has no name", () => {
     expect(languageLabel('not a language', 'en-US')).toBeNull();
+    expect(languageLabel('cn', 'en-US')).toBeNull();
   });
 });

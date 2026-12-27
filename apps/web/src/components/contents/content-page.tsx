@@ -267,7 +267,7 @@ function Details({content}: {content: Content}) {
   const {t} = useTranslation('core');
   const details = useContentDetails(content);
   const languageLabel = details.originalLanguage
-    ? t($ => $.core.contents.originalLanguage, {language: details.originalLanguage.name})
+    ? t($ => $.core.contents.originalLanguage, {language: details.originalLanguage.nameInText})
     : '';
 
   const items: ReactNode[] = [];

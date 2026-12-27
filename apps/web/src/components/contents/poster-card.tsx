@@ -179,7 +179,7 @@ function DetailsLine({details}: {details: PosterDetails}) {
       {details.originalLanguage && (
         <span
           title={t($ => $.core.contents.originalLanguage, {
-            language: details.originalLanguage.name,
+            language: details.originalLanguage.nameInText,
           })}
           className="text-base leading-none"
         >
