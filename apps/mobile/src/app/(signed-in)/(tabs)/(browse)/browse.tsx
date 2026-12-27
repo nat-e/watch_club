@@ -1,9 +1,11 @@
+import filterAltIcon from '@expo/material-symbols/filter_alt.xml';
+import filterListIcon from '@expo/material-symbols/filter_list.xml';
+import searchIcon from '@expo/material-symbols/search.xml';
 import {countMoreFilters, useLibrary} from '@watchclub/core/library/browse';
 import {router, Stack} from 'expo-router';
-import {type AndroidSymbol, type SFSymbol, SymbolView} from 'expo-symbols';
+import type {ComponentProps} from 'react';
 import {useTranslation} from 'react-i18next';
-import {Pressable, View} from 'react-native';
-import {useCSSVariable} from 'uniwind';
+import {Platform} from 'react-native';
 import {useBrowseQuery} from '@/components/library/browse-query';
 import {LibraryPosters} from '@/components/library/library-posters';
 
@@ -12,79 +14,45 @@ import {LibraryPosters} from '@/components/library/library-posters';
  * open its filters and search in its header.
  */
 export default function Browse() {
+  const {t} = useTranslation('core');
   const {query, setQuery} = useBrowseQuery();
   const library = useLibrary(query);
   const filterCount = countMoreFilters(query);
+  const isFiltered = filterCount > 0;
 
   return (
     <>
-      <Stack.Screen
-        options={{
-          headerRight: () => (
-            <View className="flex-row items-center gap-5">
-              <FiltersButton filterCount={filterCount} />
-              <SearchButton />
-            </View>
-          ),
-        }}
-      />
+      <Stack.Toolbar placement="right">
+        <Stack.Toolbar.Button
+          icon={filtersIcon(isFiltered)}
+          accessibilityLabel={
+            isFiltered
+              ? t($ => $.core.browse.moreFiltersOn, {count: filterCount})
+              : t($ => $.core.browse.moreFilters)
+          }
+          onPress={() => {
+            router.push('/browse-filters');
+          }}
+        />
+        <Stack.Toolbar.Button
+          // Android can't draw SF Symbols
+          icon={Platform.OS === 'android' ? searchIcon : 'magnifyingglass'}
+          accessibilityLabel={t($ => $.core.search.search)}
+          onPress={() => {
+            router.push('/search');
+          }}
+        />
+      </Stack.Toolbar>
       <LibraryPosters library={library} query={query} onQueryChange={setQuery} />
     </>
   );
 }
 
-/** The button that opens Browse's sort and filters, filled while a filter is on. */
-function FiltersButton({filterCount}: {filterCount: number}) {
-  const {t} = useTranslation('core');
-  const isFiltered = filterCount > 0;
-  return (
-    <HeaderButton
-      label={
-        isFiltered
-          ? t($ => $.core.browse.moreFiltersOn, {count: filterCount})
-          : t($ => $.core.browse.moreFilters)
-      }
-      icon={
-        isFiltered
-          ? {ios: 'line.3.horizontal.decrease.circle.fill', android: 'filter_alt'}
-          : {ios: 'line.3.horizontal.decrease.circle', android: 'filter_list'}
-      }
-      onPress={() => {
-        router.push('/browse-filters');
-      }}
-    />
-  );
-}
-
-/** The magnifying glass that opens search. */
-function SearchButton() {
-  const {t} = useTranslation('core');
-  return (
-    <HeaderButton
-      label={t($ => $.core.search.search)}
-      icon={{ios: 'magnifyingglass', android: 'search'}}
-      onPress={() => {
-        router.push('/search');
-      }}
-    />
-  );
-}
-
-/** A button of Browse's header, as an icon. */
-function HeaderButton({
-  label,
-  icon,
-  onPress,
-}: {
-  /** Its action, which screen readers announce */
-  label: string;
-  icon: {ios: SFSymbol; android: AndroidSymbol};
-  onPress: () => void;
-}) {
-  const foreground = useCSSVariable('--color-foreground');
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} hitSlop={12} onPress={onPress}>
-      <SymbolView name={icon} tintColor={String(foreground)} size={24} />
-    </Pressable>
-  );
+/** Returns the icon of the button that opens the sort and filters, filled while a filter is on. */
+function filtersIcon(isFiltered: boolean): ComponentProps<typeof Stack.Toolbar.Button>['icon'] {
+  if (Platform.OS === 'android') {
+    return isFiltered ? filterAltIcon : filterListIcon;
+  }
+  // Without a circle while no filter is on, as iOS 26 draws the button in its own
+  return isFiltered ? 'line.3.horizontal.decrease.circle.fill' : 'line.3.horizontal.decrease';
 }
