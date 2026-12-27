@@ -234,6 +234,24 @@ export async function createPlaylist(name: string): Promise<void> {
   await call('POST', '/api/playlists', {name}, await signIn(ADMIN));
 }
 
+/**
+ * Creates a Playlist of the Instance Administrator, with this name, which holds more Movies than a
+ * phone shows at once.
+ */
+export async function createLongPlaylist(name: string): Promise<void> {
+  const token = await signIn(ADMIN);
+  const playlistId = idOf(await call('POST', '/api/playlists', {name}, token));
+
+  const library = await call('GET', '/api/library?content_type=movie', undefined, token);
+  if (!hasProperty(library, 'contents') || !Array.isArray(library.contents)) {
+    throw new Error("the API answered without the Library's Movies");
+  }
+  const movies: unknown[] = library.contents;
+  for (const movie of movies.slice(0, 20)) {
+    await call('PUT', `/api/playlists/${playlistId}/items/${idOf(movie)}`, undefined, token);
+  }
+}
+
 /** A Problem Report, as the Instance Administrator reads it. */
 export interface ProblemReport {
   category: unknown;

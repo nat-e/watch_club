@@ -1,5 +1,5 @@
 import {expect} from 'e2e';
-import {createPlaylist} from '../api.ts';
+import {createLongPlaylist, createPlaylist} from '../api.ts';
 import {test} from '../fixtures.ts';
 
 test("creating a Playlist from a Movie's page adds the Movie to it", async ({
@@ -85,4 +85,38 @@ test("renaming a Playlist can't be saved until its name changes", async ({
   await nameField.fill(newName);
   await save.tap();
   await expect(screenTitle(newName)).toBeVisible();
+});
+
+test('scrolling a Playlist goes on when the finger drifts sideways', async ({
+  signedIn: _,
+  openSection,
+  platform,
+  screen,
+}) => {
+  test.skip(platform !== 'android', "Only Android's rows could take the touch from their list");
+  const playlistName = 'Long list';
+  await createLongPlaylist(playlistName);
+
+  await openSection('Playlists');
+  // Once the Playlists load, the new one comes last, after those of the other tests
+  await screen.getByRole('button', /^To Watch\b/).waitFor();
+  await screen.scrollTo('bottom');
+  await screen.getByRole('button', new RegExp(`^${playlistName}\\b`)).tap();
+  const firstRowName = await screen
+    .getByRole('button', /· Movie$/)
+    .first()
+    .getAttribute('label');
+  if (firstRowName === null) {
+    throw new Error("the Playlist's first row has no name");
+  }
+  const firstRow = screen.getByRole('button', firstRowName);
+
+  // The first touch of a row since the app started is slow, and its drag could still swipe the row.
+  // This one pulls down the list, which is at its top already
+  await screen.swipe({from: {x: '50%', y: '40%'}, to: {x: '50%', y: '60%'}});
+  await expect(firstRow).toBeInViewport();
+
+  // Up half the screen, drifting left by more than it takes to swipe a row
+  await screen.swipe({from: {x: '60%', y: '75%'}, to: {x: '45%', y: '25%'}, duration: 400});
+  await expect(firstRow).not.toBeInViewport();
 });
