@@ -27,16 +27,16 @@ use crate::{
 
 /// Returns the name of each Audio Track in the Locale, in their order, no two alike.
 ///
-/// A track without a language is named after the Content's original language, which it counts as
-/// being in.
+/// Each comes with the language it counts as, which its file can leave out, or None when nothing
+/// tells it.
 pub(super) fn audio_track_names<'a>(
-    tracks: impl IntoIterator<Item = &'a AudioTrack>,
+    tracks_with_languages: impl IntoIterator<Item = (&'a AudioTrack, Option<&'a str>)>,
     original_language: Option<&str>,
     locale: Locale,
 ) -> Vec<String> {
-    let names = tracks
+    let names = tracks_with_languages
         .into_iter()
-        .map(|track| audio_track_name(track, original_language, locale));
+        .map(|(track, language)| audio_track_name(track, language, original_language, locale));
     number_repeated_names(names)
 }
 
@@ -101,15 +101,15 @@ fn number_repeated_names(names: impl IntoIterator<Item = TrackName>) -> Vec<Stri
         .collect()
 }
 
-/// Returns the name of the Audio Track: its language, whether it's a commentary or
+/// Returns the name of the Audio Track in this language: the language, whether it's a commentary or
 /// an audio description, and what its title adds to that. A commentary or an audio description is never
 /// marked as original: that's the film's own sound.
 fn audio_track_name(
     track: &AudioTrack,
+    language: Option<&str>,
     original_language: Option<&str>,
     locale: Locale,
 ) -> TrackName {
-    let language = track.language.as_deref().or(original_language);
     let is_original = !track.is_commentary
         && !track.is_audio_description
         && language
@@ -491,7 +491,10 @@ mod tests {
         original_language: Option<&str>,
         locale: Locale,
     ) -> Vec<String> {
-        audio_track_names(tracks, original_language, locale)
+        let tracks_with_languages = tracks
+            .into_iter()
+            .map(|track| (track, track.language.as_deref()));
+        audio_track_names(tracks_with_languages, original_language, locale)
     }
 
     fn audio_name(track: &AudioTrack, original_language: Option<&str>, locale: Locale) -> String {
