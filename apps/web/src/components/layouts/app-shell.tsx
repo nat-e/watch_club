@@ -12,7 +12,6 @@ import {useTranslation} from 'react-i18next';
 import {toast} from 'sonner';
 import {UserAvatar} from '@/components/accounts/user-avatar';
 import {TvBar} from '@/components/playback-sessions/tv-bar';
-import {Badge} from '@/components/ui/badge';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -28,6 +27,7 @@ import {
   SidebarFooter,
   SidebarInset,
   SidebarMenu,
+  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuLabel,
   SidebarProvider,
@@ -195,15 +195,7 @@ function SectionLink({
         <SidebarMenuLabel>{label}</SidebarMenuLabel>
         {count > 0 && (
           <>
-            {/* On the icon's corner in the strip */}
-            <Badge
-              variant="highlight"
-              size="sm"
-              aria-hidden="true"
-              className="group-data-[mode=strip]/sidebar:absolute group-data-[mode=strip]/sidebar:top-0 group-data-[mode=strip]/sidebar:-right-1 group-data-[mode=strip]/sidebar:px-tight group-data-[mode=strip]/sidebar:py-0"
-            >
-              {count}
-            </Badge>
+            <SidebarMenuBadge aria-hidden="true">{count}</SidebarMenuBadge>
             <span className="sr-only">{countLabel}</span>
           </>
         )}

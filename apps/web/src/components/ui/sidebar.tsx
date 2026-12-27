@@ -3,6 +3,7 @@ import { cn } from "cn"
 import { PanelLeftIcon } from "lucide-react"
 import * as React from "react"
 import { useTranslation } from "react-i18next"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   Sheet,
@@ -187,7 +188,7 @@ function SidebarMenu({ children }: { children: React.ReactNode }) {
 }
 
 const sidebarMenuButtonVariants = cva(
-  "flex w-full items-center gap-2 overflow-hidden rounded-md px-2 text-left text-sm ring-sidebar-ring outline-hidden group-data-[mode=strip]/sidebar:justify-center group-data-[mode=strip]/sidebar:px-0 hover:bg-sidebar-accent focus-visible:ring-2 active:bg-sidebar-accent data-active:bg-selected data-active:hover:bg-selected [&_svg]:size-4 [&_svg]:shrink-0",
+  "relative flex w-full items-center gap-2 rounded-md px-2 text-left text-sm ring-sidebar-ring outline-hidden group-data-[mode=strip]/sidebar:justify-center group-data-[mode=strip]/sidebar:px-0 hover:bg-sidebar-accent focus-visible:ring-2 active:bg-sidebar-accent data-active:bg-selected data-active:hover:bg-selected [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       size: {
@@ -250,12 +251,31 @@ function SidebarMenuLabel({
   )
 }
 
+/**
+ * The number of new things behind a `SidebarMenuButton`, at its end, or over its icon's corner in the
+ * strip.
+ */
+function SidebarMenuBadge(props: React.ComponentProps<typeof Badge>) {
+  return (
+    <Badge
+      data-slot="sidebar-menu-badge"
+      variant="highlight"
+      size="sm"
+      // In the strip, the button centers its icon, so the badge's place is from the button's center.
+      // A longer number grows over the icon, as the strip ends just after the badge
+      className="group-data-[mode=strip]/sidebar:absolute group-data-[mode=strip]/sidebar:top-[calc(50%-1.125rem)] group-data-[mode=strip]/sidebar:right-[calc(50%-1.25rem)] group-data-[mode=strip]/sidebar:px-tight group-data-[mode=strip]/sidebar:py-0"
+      {...props}
+    />
+  )
+}
+
 export {
   Sidebar,
   SidebarContent,
   SidebarFooter,
   SidebarInset,
   SidebarMenu,
+  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuLabel,
   SidebarProvider,
