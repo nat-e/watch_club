@@ -94,6 +94,8 @@ function playingTracks(adapter: HlsJsAdapter | null) {
     engine,
     audio: engine.audioTracks[engine.audioTrack],
     subtitles: engine.subtitleTracks.find(track => track.name === shownTrack?.label),
+    // Also of captions inside the video, which have no playlist
+    shownName: shownTrack?.label ?? null,
   };
 }
 
@@ -179,7 +181,7 @@ export function keepForcedSubtitles(
     if (playing === null) {
       return;
     }
-    const subtitles = playing.subtitles?.name ?? null;
+    const subtitles = playing.shownName;
     const wanted = subtitlesToShow(audioTracks, {audio: playing.audio?.name ?? null, subtitles});
     if (wanted !== subtitles) {
       showSubtitles(adapter, wanted);
@@ -188,6 +190,8 @@ export function keepForcedSubtitles(
 
   const {textTracks} = adapter;
   textTracks?.addEventListener('change', update);
+  // What the User picks before the video loads, when hls.js can't tell what plays yet
+  adapter.addEventListener('loadedmetadata', update);
   const unfollowEngine = followEngine(adapter, engine => {
     engine.on(Hls.Events.AUDIO_TRACK_SWITCHING, update);
     return () => {
@@ -197,6 +201,7 @@ export function keepForcedSubtitles(
 
   return () => {
     textTracks?.removeEventListener('change', update);
+    adapter.removeEventListener('loadedmetadata', update);
     unfollowEngine();
   };
 }
