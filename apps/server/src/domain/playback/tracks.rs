@@ -33,8 +33,7 @@ pub(super) struct PlayerTracks {
     pub(super) audio: Vec<PlayerAudioTrack>,
     /// Its Text Track Choices, by name
     pub(super) subtitles: Vec<PlayerTrack>,
-    /// The Forced Text Tracks that show while subtitles are off, which no menu offers, in the order of
-    /// their Audio Tracks
+    /// The Forced Text Tracks that show while subtitles are off, which no menu offers
     pub(super) forced_subtitles: Vec<PlayerTrack>,
 }
 

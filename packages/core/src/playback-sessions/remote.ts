@@ -26,6 +26,7 @@ import {useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useFormatRuntime} from '../contents/content';
 import {episodeCode, episodesCode} from '../contents/episode-code';
+import {forcedSubtitlesOnScreen} from '../playback/forced-subtitles';
 import {type Thumbnail, useThumbnails} from '../playback/thumbnails';
 import {mediaSubtitle} from '../playback/titles';
 import {
@@ -58,6 +59,8 @@ export interface Remote {
   /** Null for a video without sound */
   audio: RemoteChoices | null;
   subtitles: RemoteChoices;
+  /** The name of the forced subtitles that show while subtitles are off, or null without */
+  forcedSubtitles: string | null;
   /** Null for a Player in a browser, where only its own menu picks one */
   quality: RemoteChoices | null;
   playOrPause: () => void;
@@ -187,6 +190,7 @@ export function useRemote(onFailed: (message: string) => void): Remote | null | 
     durationSeconds: playing.duration_seconds,
     audio: playing.audio_tracks.length === 0 ? null : audioChoices(playing, send),
     subtitles: subtitlesChoices(playing, send, t),
+    forcedSubtitles: forcedSubtitlesOnScreen(playing)?.name ?? null,
     quality: isOnTv ? qualityChoices(playing, send, t) : null,
     playOrPause: () => {
       void send({kind: playing.is_paused ? 'play' : 'pause'});

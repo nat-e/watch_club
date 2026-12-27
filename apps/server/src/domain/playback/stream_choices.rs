@@ -49,9 +49,7 @@ pub struct AudioTrackChoice {
     pub id: TrackId,
     /// Its name in the User's Locale, such as "French (VFQ)", which its master playlist gives it
     pub name: String,
-    /// The Forced Text Track that shows with it while subtitles are off, which no menu offers. The
-    /// master playlist lists these after the Text Track Choices, each once, in the order of the Audio
-    /// Tracks
+    /// The Forced Text Track that shows with it while subtitles are off, which no menu offers
     #[schema(required = true)]
     pub forced_text_track: Option<TrackChoice>,
 }

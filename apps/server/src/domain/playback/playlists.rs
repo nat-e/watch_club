@@ -31,8 +31,8 @@ const SEGMENT_LINES_LENGTH: usize = 80;
 /// Track Choices, named in their Locale, with the ones it starts with as the defaults.
 ///
 /// It marks the Forced Text Tracks as `FORCED`, which HLS has for the subtitles that show while they're
-/// off: the players with menus of their own, such as an Apple TV's, then show them by themselves
-/// rather than list them.
+/// off: Google's player on TVs, and the players with menus of their own, such as an Apple TV's, then
+/// show them by themselves rather than list them.
 pub(super) fn master_playlist(
     video: &SavedVideo,
     qualities: &[Quality],

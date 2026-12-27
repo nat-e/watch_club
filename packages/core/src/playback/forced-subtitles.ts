@@ -1,14 +1,12 @@
 /**
  * The forced subtitles, which translate what the audio's language doesn't cover, such as signs. No menu
- * offers them: they show by themselves while subtitles are off, in the language of the audio. A player
- * keeps to that with `subtitlesToShow`, each time that its audio or its subtitles change.
+ * offers them: they show by themselves while subtitles are off, in the language of the audio. The Players
+ * keep to that with `subtitlesToShow`, each time that their audio or their subtitles change. A TV does it
+ * by itself.
  */
-import type {AudioTrackChoice, TrackChoice} from '@watchclub/api';
+import type {AudioTrackChoice, ScreenPlayback, TrackChoice} from '@watchclub/api';
 
-/**
- * Returns the forced subtitles that go with these Audio Tracks, each once, in the order of the master
- * playlist, which lists them after the subtitles that the User can pick.
- */
+/** Returns the forced subtitles that go with these Audio Tracks, each once. */
 export function forcedSubtitles(audioTracks: readonly AudioTrackChoice[]): TrackChoice[] {
   const forcedById = new Map<string, TrackChoice>();
   for (const {forced_text_track: forced} of audioTracks) {
@@ -18,6 +16,18 @@ export function forcedSubtitles(audioTracks: readonly AudioTrackChoice[]): Track
     }
   }
   return [...forcedById.values()];
+}
+
+/**
+ * Returns the forced subtitles that show on the Screen, or null: when the User picked subtitles, and when
+ * the audio has none.
+ */
+export function forcedSubtitlesOnScreen(playing: ScreenPlayback): TrackChoice | null {
+  if (playing.text_track_id !== null) {
+    return null;
+  }
+  const audioTrack = playing.audio_tracks.find(track => track.id === playing.audio_track_id);
+  return audioTrack?.forced_text_track ?? null;
 }
 
 /** Returns whether the subtitles with this name are forced, which show while subtitles are off. */
