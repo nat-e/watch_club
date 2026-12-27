@@ -17,6 +17,17 @@ describe("languageLabel with the app's polyfill", () => {
     expect(names('fa')).toEqual(['Persian', 'Persan', 'Perski']);
   });
 
+  it('names it in lower case within a text, in French and Polish', () => {
+    const namesInText = (tag: string) =>
+      ['en-US', 'fr-FR', 'pl-PL'].map(language => languageLabel(tag, language)?.nameInText);
+
+    expect(namesInText('fr-CA')).toEqual([
+      'French (Canada)',
+      'français (Canada)',
+      'francuski (Kanada)',
+    ]);
+  });
+
   it('has nothing for a code that is no language', () => {
     expect(languageLabel('cn', 'en-US')).toBeNull();
   });
