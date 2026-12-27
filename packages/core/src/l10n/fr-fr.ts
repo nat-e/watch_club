@@ -87,7 +87,7 @@ export default {
     notRequestable_movie: 'Impossible de demander des films sur cette instance',
     notRequestable_sportsEvent: 'Impossible de demander des événements sportifs sur cette instance',
     notRequestable_tvShow: 'Impossible de demander des séries sur cette instance',
-    originalLanguage: 'Langue originale : {{language}}',
+    originalLanguage: 'Langue originale : {{language}}',
     percent: '{{percent}} %',
     play: 'Lire',
     play_onTv: 'Lire sur la TV',

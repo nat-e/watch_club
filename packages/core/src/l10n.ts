@@ -190,8 +190,8 @@ export function languageLabel(tag: string, appLanguage: string): LanguageLabel |
   }
 }
 
-/** Returns the text with a capital, in `language`, which starts a label or a list. */
-export function capitalized(text: string, language: string): string {
+/** Returns the text with a capital, in `language`. */
+function capitalized(text: string, language: string): string {
   return text.charAt(0).toLocaleUpperCase(language) + text.slice(1);
 }
 

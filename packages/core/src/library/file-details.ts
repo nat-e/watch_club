@@ -3,7 +3,7 @@
  * Versions and the downloads share.
  */
 import type {Definition} from '@watchclub/api';
-import {capitalized, type LanguageLabel, languageLabel} from '../l10n';
+import {type LanguageLabel, languageLabel} from '../l10n';
 
 /** The API's details that tell an ebook from the others. */
 interface EbookFile {
@@ -48,10 +48,10 @@ export function videoFileDetails(video: VideoFile, language: string): FileDetail
   return {
     // i18next-instrument-ignore: HDR has the same name in every language
     name: video.is_hdr ? `${definition} HDR` : definition,
-    audioLanguages: capitalized(
-      audioLanguages.map(({nameInText}) => nameInText).join(', '),
-      language,
-    ),
+    // Only the first one starts with a capital in French and Polish
+    audioLanguages: audioLanguages
+      .map(({name, nameInText}, index) => (index === 0 ? name : nameInText))
+      .join(', '),
     size: formatSize(video.size, language),
     fileName: video.file_name,
   };
