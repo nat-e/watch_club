@@ -30,7 +30,7 @@ The apps are translated into English, French and Polish with i18next. After chan
 
 ## Pull requests
 
-Open pull requests against the `rust` branch. They are squash merged, so the title becomes the commit message. [release-please](https://github.com/googleapis/release-please) reads these messages to pick the next version and write `CHANGELOG.md`, so titles must follow [Conventional Commits](https://www.conventionalcommits.org):
+Pull requests are squash merged, so the title becomes the commit message on `main`. [release-please](https://github.com/googleapis/release-please) reads these messages to pick the next version and write `CHANGELOG.md`, so titles must follow [Conventional Commits](https://www.conventionalcommits.org):
 
 ```
 <type>(<optional scope>): <what changes>

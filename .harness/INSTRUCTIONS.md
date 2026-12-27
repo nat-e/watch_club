@@ -42,7 +42,6 @@
 - When implementing client code, keep feature parity between web and mobile. Aim to share most business logic code in `packages/core` and keep the two client apps' files organized the same way, under the same folder names.
 - Business logic, such as fetching what a poster card shows and deciding what it shows, goes in `packages/core`, in its domain's folder. Each app only draws it
 - Commit messages and PR titles follow Conventional Commits (`feat: …`, `fix(inbox): …`)
-- The rewrite lives on the `rust` branch of `nat-e/watch_club`, whose `main` is still the Phoenix app. Open pull requests against `rust`: `gh pr create --base rust`
 
 ## Coding Style
 

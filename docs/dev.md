@@ -55,7 +55,7 @@ The repo comes with an optional catalog of free-licensed clips to try the app wi
 
 The worktrees share the catalog, so a change made in one worktree shows in all of them. `pnpm catalog:reset` undoes every change.
 
-The apps start from a snapshot, which for Radarr, Sonarr and Sportarr comes from the Phoenix app's `mix dev.catalog.seed`. WatchClub's seed, `pnpm --filter server seed`, adds the four apps and the catalog's folders of movies, TV shows, sports events and ebooks as Sources, and imports their files.
+The apps start from a snapshot, which for Radarr, Sonarr and Sportarr comes from `mix dev.catalog.seed` in v0.1.18, the last version written in Elixir. WatchClub's seed, `pnpm --filter server seed`, adds the four apps and the catalog's folders of movies, TV shows, sports events and ebooks as Sources, and imports their files.
 
 Chaptarr's snapshot was made by hand. To make it again, start an empty Chaptarr with the catalog at `/media`, and add `/media/chaptarr` as its ebook root folder, on its E-Book quality profile and Ebook Default metadata profile: Chaptarr adds the folder's authors and matches their files. Match the files it leaves unmapped in its Wanted > Manual Import, then copy its `/config`, without `MediaCover` and `logs`, to the `watch_club_rs_chaptarr_snapshot` volume, and put its API key in the seed's `catalog.rs`.
 

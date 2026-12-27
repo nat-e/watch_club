@@ -46,7 +46,7 @@ restore_in_docker() {
   for app in "${apps[@]}"; do
     if ! docker volume inspect "watch_club_rs_${app}_snapshot" >/dev/null 2>&1; then
       echo "The catalog's snapshot volume watch_club_rs_${app}_snapshot is missing: copy it from" \
-        "the snapshot of the Elixir app's mix dev.catalog.seed, or for Chaptarr make it as" \
+        "the snapshot of v0.1.18's mix dev.catalog.seed, or for Chaptarr make it as" \
         "docs/dev.md says" >&2
       exit 1
     fi

@@ -4,8 +4,8 @@ These project rules extend the global `implement` and `review` skills.
 
 ## Branch and pull request
 
-- Do not implement directly on `rust`: create a worktree first (for example with `wt switch --create <branch>` or `wt`).
-- Open pull requests against `rust` (`gh pr create --base rust`), unless stacking on another feature branch.
+- Do not implement directly on `main`: create a worktree first (for example with `wt switch --create <branch>` or `wt`).
+- Open pull requests against `main`, unless stacking on another feature branch.
 - Follow Conventional Commits for commit messages and PR titles (`feat: …`, `fix(inbox): …`).
 
 ## Linear tickets
