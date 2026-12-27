@@ -39,8 +39,8 @@ import {
 
 /**
  * The frame of the pages for signed-in Users: a sidebar with the navigation and their menu, beside
- * the page, over the Screen bar while they're on a TV. On phones, the sidebar slides in from each page's
- * bar. Its route must send visitors to sign in, with `requireSignIn`.
+ * the page, over the Screen bar while they play something on another Screen. On phones, the sidebar
+ * slides in from each page's bar. Its route must send visitors to sign in, with `requireSignIn`.
  */
 export function AppShell({children}: {children: ReactNode}) {
   const {data: user} = useSuspenseQuery(currentUserQuery);

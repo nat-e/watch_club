@@ -16,7 +16,7 @@ While something plays on a User's TV, or in [the Player on another device](playe
 
 - Play and pause, 10-second jumps, and the seek bar. While the User drags it, the picture shows the scene there
 - **Up next**: the files that play after this one, as in the Player. The User can jump to any of them. Each starts at its beginning
-- **Settings**: the audio, the subtitles and, but on a phone, the quality
+- **Settings**: the audio, the subtitles and the quality. The mobile app picks its quality by itself, so it only has the first two
 - **Watch here**, which moves the video to the device in hand, at the same second, with the same audio and subtitles
 - **Stop**, which closes the Player on the other device, or the cast
 - **Report a problem** with what plays, [as in the Player](player.md#controls). It goes on meanwhile

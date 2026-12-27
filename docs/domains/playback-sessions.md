@@ -10,7 +10,7 @@ Every Screen talks to the server the same way, under `/api/screen`, with a Scree
 
 The User's Play and the Screen's own moves are two requests. `PUT /api/me/playback-session` is the User who presses Play: it goes to the Screen that's already connected, else it plays on the device in hand. `PUT /api/screen/media-file` is the Screen that moves on, at the end of a video or when it's told to. The server refuses it from any other Screen, so a Player that just lost the session can't start its next Episode, nor take the session back.
 
-A Screen opens a WebSocket once its first video loads, and keeps it from one Media File to the next. It says what it shows as it plays, pauses, seeks or changes tracks, and the Remote moves the position on in between. The Remote only offers what the Screen says it can play.
+A Player opens a WebSocket once its first video loads, and a Chromecast at once, to hear what to play. Each keeps it from one Media File to the next. It says what it shows as it plays, pauses, seeks or changes tracks, and the Remote moves the position on in between. The Remote only offers what the Screen says it can play.
 
 The video never needs the socket: playing, moving on and saving the position go over HTTP. A proxy that blocks WebSockets only loses the Remote, casting and Watching Now.
 

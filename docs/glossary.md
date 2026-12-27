@@ -362,7 +362,7 @@ A **User** whose **Screen** is connected and isn't paused, with what it plays.
 - A **TV** with Google Cast plays on its own: the device that cast can close WatchClub. Signing out on that device stops the **TV**
 - When a **Media File** ends, that **TV** plays the first one of **Up next** from its beginning, as the **Player** would, up to the first **TV Show Episode** missing from the **Library**. When there's none, it closes. An item the **User** picks in **Up next** starts at its beginning too, on every **Screen**
 - On that **TV**, the **Quality** stays for the next **Media Files**, and one without it plays in Auto
-- The **Remote** offers the **Audio Tracks**, the **Text Track Choices** and the **Qualities** that its **Screen** can play. A phone's **Player** offers no **Quality**, and a **TV** with Google Cast leaves out an **Original** that it may not play
+- The **Remote** offers the **Audio Tracks**, the **Text Track Choices** and the **Qualities** that its **Screen** can play. The mobile app offers no **Quality**, on a phone or on a **TV**, and a **TV** with Google Cast leaves out an **Original** that it may not play
 
 ## Watch Progress
 

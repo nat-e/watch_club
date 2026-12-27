@@ -130,7 +130,7 @@ model {
 
   watchclub.web -> watchclub.server.api 'makes API calls to' {
     technology 'JSON over HTTP, client generated from OpenAPI'
-    description 'Session cookie'
+    description 'Session cookie, or a Screen token for what its Player asks as a Screen'
   }
   watchclub.mobile -> watchclub.server.api 'makes API calls to' {
     technology 'JSON over HTTP, client generated from OpenAPI'

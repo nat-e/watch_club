@@ -3,7 +3,7 @@
 model {
   extend watchclub.server.domains {
     playback = component 'Playback' {
-      description 'The Versions that Play can start a Media with, what a Player or a TV plays before and after a Media File, its HLS playlists, and the segments ffmpeg makes from it in the cache folder while someone watches. Ahead of playing, a job makes the Thumbnails of every video in the data folder, and another finds the Markers of Movies and TV Show Episodes'
+      description 'The Versions that Play can start a Media with, what a Screen plays before and after a Media File, its HLS playlists, and the segments ffmpeg makes from it in the cache folder while someone watches. Ahead of playing, a job makes the Thumbnails of every video in the data folder, and another finds the Markers of Movies and TV Show Episodes'
       link ../../apps/server/src/domain/playback.rs 'Server code'
       link ../../packages/core/src/playback 'Apps code'
     }
