@@ -28,14 +28,16 @@ function RenameForm({playlist}: {playlist: Playlist}) {
       <form.Field name="name">
         {field => (
           <form.EditScreen requiresChange>
-            {isSubmitting => (
+            {() => (
               <FieldGroup.Section>
+                {/* TODO: Disable it while it saves, as the other forms do, once iOS no longer crashes when
+                    the sheet closes on a field that was just disabled with the focus:
+                    https://github.com/expo/expo/issues/51674. A change made meanwhile is dropped */}
                 <TextInput
                   accessibilityLabel={t($ => $.core.playlists.name)}
                   placeholder={t($ => $.core.playlists.namePlaceholder)}
                   defaultValue={field.value}
                   autoFocus
-                  editable={!isSubmitting}
                   onChangeText={text => {
                     field.handleChange(text);
                   }}
