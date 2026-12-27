@@ -275,3 +275,26 @@ async fn shows_nothing_once_its_media_file_is_gone(db: PgPool) {
 
     assert_eq!(viewer.session().await, None);
 }
+
+#[database_test]
+async fn offers_the_forced_subtitles_of_the_audio_that_the_screen_reports(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let viewer = Viewer::new(&db).await;
+    let first = viewer.media_files[0];
+    let offered = viewer.play(phone(), first).await.unwrap();
+    support::mark_as_forced(&db, &offered.text_tracks[1].id.to_string()).await;
+    let offered = viewer.play(phone(), first).await.unwrap();
+    let forced = offered.audio_tracks[1].forced_text_track.clone();
+    assert!(forced.is_some());
+
+    let connection = viewer.connect(&viewer.ticket(phone())).await.unwrap();
+    let mut shown = support::shown(first, 60);
+    shown.audio_tracks.clone_from(&offered.audio_tracks);
+    connection
+        .handle_report(ScreenReport::Shown(shown))
+        .await
+        .unwrap();
+
+    let playing = viewer.session().await.unwrap().playing;
+    assert_eq!(playing.audio_tracks[1].forced_text_track, forced);
+}

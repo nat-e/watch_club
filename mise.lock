@@ -3099,9 +3099,9 @@ url = "https://conda.anaconda.org/conda-forge/win-64/zstd-1.6.0-h49982e4_0.conda
 checksum = "sha256:695ba7625e42c1daf7d8bc1182ffa323c3792c56bda054bf29a2a4536b40b039"
 
 [[tools."cargo:sqlx-cli"]]
-version = "0.9.0"
+version = "0.9.1"
 backend = "cargo:sqlx-cli"
-specifiers = ["0.9.0"]
+specifiers = ["0.9.1"]
 
 [[tools."conda:ffmpeg"]]
 version = "9.0.2"

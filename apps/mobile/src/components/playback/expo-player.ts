@@ -3,10 +3,17 @@
  * their own ways, which this hides.
  */
 import type {PlayingTracks, TrackChoice} from '@watchclub/api';
+import {hasForcedSubtitles} from '@watchclub/core/playback/forced-subtitles';
 import type {ReadyStream} from '@watchclub/core/playback/player';
 import type {ScreenPlayer} from '@watchclub/core/playback-sessions/screen';
 import type {SubtitleTrack, VideoPlayer, VideoPlayerStatus} from 'expo-video';
-import {type PlayingTrackNames, playingTrackNames, trackLabel} from '@/components/playback/tracks';
+import {
+  type PlayingTrackNames,
+  playingTrackNames,
+  subtitlesToSwitchTo,
+  trackLabel,
+  type VideoTracks,
+} from '@/components/playback/tracks';
 
 /** The seconds a video can be from where it was moved to, before its position counts again */
 const MOVE_TOLERANCE_SECONDS = 2;
@@ -51,6 +58,8 @@ export function createExpoPlayer(
   let isReady = false;
   // Its subtitles would read as off until then
   let hasPickedSubtitles = false;
+  // The ones it picked, until the video says that they show: the iPhone's takes a moment
+  let pickedSubtitles: SubtitleTrack | null = null;
   let hasEnded = false;
   // What it does once it stops loading, as it then says that it isn't playing
   let staysPaused = startsPaused;
@@ -94,8 +103,27 @@ export function createExpoPlayer(
   function pickDefaultSubtitles(subtitleTracks: SubtitleTrack[]) {
     if (!hasPickedSubtitles) {
       hasPickedSubtitles = true;
-      video.subtitleTrack = subtitleTracks.find(track => track.isDefault) ?? null;
+      pickedSubtitles = subtitleTracks.find(track => track.isDefault) ?? null;
+      video.subtitleTrack = pickedSubtitles;
       handleChange();
+    }
+  }
+
+  /**
+   * Shows the forced subtitles of the audio while subtitles are off, whatever the phone's own player does
+   * with them.
+   */
+  function showForcedSubtitles(changed: Partial<VideoTracks>) {
+    // Those of the start are among the default ones
+    if (!hasPickedSubtitles) {
+      return;
+    }
+    const {audioTrack, availableAudioTracks, availableSubtitleTracks} = video;
+    const subtitleTrack = pickedSubtitles ?? video.subtitleTrack;
+    const playing = {audioTrack, availableAudioTracks, subtitleTrack, ...changed};
+    const track = subtitlesToSwitchTo(stream.audioTracks, availableSubtitleTracks, playing);
+    if (track !== undefined) {
+      video.subtitleTrack = track;
     }
   }
 
@@ -103,7 +131,8 @@ export function createExpoPlayer(
   function catchUp() {
     const subtitleTracks = video.availableSubtitleTracks;
     // The iPhone's player can be ready before it knows the subtitles: the event then comes later
-    const knowsSubtitles = subtitleTracks.length > 0 || stream.textTracks.length === 0;
+    const hasSubtitles = stream.textTracks.length > 0 || hasForcedSubtitles(stream.audioTracks);
+    const knowsSubtitles = subtitleTracks.length > 0 || !hasSubtitles;
     if (video.status === 'readyToPlay' && knowsSubtitles) {
       pickDefaultSubtitles(subtitleTracks);
     }
@@ -153,8 +182,15 @@ export function createExpoPlayer(
           startedListener.onEnded();
           handleChange();
         }),
-        video.addListener('audioTrackChange', handleChange),
-        video.addListener('subtitleTrackChange', handleChange),
+        video.addListener('audioTrackChange', ({audioTrack}) => {
+          showForcedSubtitles({audioTrack});
+          handleChange();
+        }),
+        video.addListener('subtitleTrackChange', ({subtitleTrack}) => {
+          pickedSubtitles = null;
+          showForcedSubtitles({subtitleTrack});
+          handleChange();
+        }),
       ];
       catchUp();
       return () => {
@@ -247,7 +283,8 @@ function nameOf(tracks: readonly TrackChoice[], trackId: string): string | undef
 /**
  * Returns the IDs of the tracks that play, from their names. The iPhone's player doesn't name the only
  * Audio Track of a video: it's then the one that the stream starts on. Another one that the server
- * didn't name so is null, such as an Audio Track without a language.
+ * didn't name so is null, such as an Audio Track without a language. So are the forced subtitles, which show while subtitles
+ * are off.
  */
 function playingTracksByName(
   {audioTracks, textTracks, startingTracks}: StreamLoad['stream'],

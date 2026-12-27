@@ -5,7 +5,7 @@ use utoipa::ToSchema;
 
 use super::{
     qualities::Quality,
-    tracks::{self, PlayerTrack, PlayingTracks},
+    tracks::{self, PlayerTrack, PlayerTracks, PlayingTracks},
 };
 use crate::{
     db::Pool,
@@ -20,16 +20,27 @@ use crate::{
 
 /// The tracks of a Media File that the User can pick, in the order of its master playlist.
 pub(super) struct TrackChoices {
-    pub(super) audio: Vec<TrackChoice>,
+    pub(super) audio: Vec<AudioTrackChoice>,
     /// Its Text Track Choices
     pub(super) text: Vec<TrackChoice>,
 }
 
-/// A track that the User can pick.
+/// An Audio Track that the User can pick.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct AudioTrackChoice {
+    pub id: TrackId,
+    /// Its name in the User's Locale, such as "French (VFQ)", which its master playlist gives it
+    pub name: String,
+    /// The Forced Text Track that shows with it while subtitles are off, which no menu offers
+    #[schema(required = true)]
+    pub forced_text_track: Option<TrackChoice>,
+}
+
+/// A track that the User can pick, or the Forced Text Track of an `AudioTrackChoice`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct TrackChoice {
     pub id: TrackId,
-    /// Its name in the User's Locale, such as "French (forced)", which its master playlist gives it
+    /// Its name in the User's Locale, such as "English (SDH)", which its master playlist gives it
     pub name: String,
 }
 
@@ -61,14 +72,29 @@ impl From<PlayerTrack> for TrackChoice {
 
 impl TrackChoices {
     pub(super) fn new(video: &SavedVideo, preferences: &UserPreferences) -> Self {
-        let tracks = tracks::player_tracks(video, preferences);
+        let PlayerTracks {
+            audio,
+            subtitles,
+            forced_subtitles,
+        } = tracks::player_tracks(video, preferences);
+        let forced: Vec<TrackChoice> = forced_subtitles
+            .into_iter()
+            .map(TrackChoice::from)
+            .collect();
+
         Self {
-            audio: tracks.audio.into_iter().map(TrackChoice::from).collect(),
-            text: tracks
-                .subtitles
+            audio: audio
                 .into_iter()
-                .map(TrackChoice::from)
+                .map(|audio| AudioTrackChoice {
+                    id: audio.track.id,
+                    name: audio.track.name,
+                    forced_text_track: forced
+                        .iter()
+                        .find(|forced| Some(forced.id) == audio.forced_text_track_id)
+                        .cloned(),
+                })
                 .collect(),
+            text: subtitles.into_iter().map(TrackChoice::from).collect(),
         }
     }
 }

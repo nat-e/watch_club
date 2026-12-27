@@ -37,9 +37,9 @@ use crate::{
         contents::Image,
         library::media_files::MediaFileId,
         playback::{
-            LastPlaying, Marker, MarkerKind, MasterPlaylistOptions, NeighboringFile, Playback,
-            PlaybackContent, PlaybackMedia, PlaybackPart, PlayingTracks, QualityChoice, StartFrom,
-            TrackChoice,
+            AudioTrackChoice, LastPlaying, Marker, MarkerKind, MasterPlaylistOptions,
+            NeighboringFile, Playback, PlaybackContent, PlaybackMedia, PlaybackPart, PlayingTracks,
+            QualityChoice, StartFrom, TrackChoice,
         },
         playback_sessions::{
             self, ScreenConnection, ScreenMessage, ScreenReport, ScreenRequestError, ScreenTicket,
@@ -334,7 +334,7 @@ pub(super) struct PlaybackResponse {
     /// The parts of its video that WatchClub found, by start, then by end: at most one of each kind
     markers: Vec<MarkerResponse>,
     /// The Audio Tracks of its master playlist, with the same names, to tell the ID of the one playing
-    audio_tracks: Vec<TrackChoice>,
+    audio_tracks: Vec<AudioTrackChoice>,
     /// The Text Track Choices of its master playlist, with the same names
     text_tracks: Vec<TrackChoice>,
     /// Those that it starts on, which are the defaults of its master playlist

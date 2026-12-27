@@ -148,8 +148,8 @@ export function playbackOf(mediaFileId: string, changes: Partial<Playback> = {})
     start_seconds: 1800,
     markers: [],
     audio_tracks: [
-      {id: 'audio-1', name: 'English'},
-      {id: 'audio-2', name: 'French'},
+      {id: 'audio-1', name: 'English', forced_text_track: null},
+      {id: 'audio-2', name: 'French', forced_text_track: null},
     ],
     text_tracks: [
       {id: 'text-1', name: 'English'},

@@ -20,7 +20,7 @@ const PLAYING: ShownPlayback = {
     tracks: {audio_track_id: 'en', text_track_id: null},
     quality: null,
   },
-  audio_tracks: [{id: 'en', name: 'English'}],
+  audio_tracks: [{id: 'en', name: 'English', forced_text_track: null}],
   text_tracks: [],
   qualities: [],
 };

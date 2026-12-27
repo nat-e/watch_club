@@ -4,6 +4,7 @@
  */
 import {useQueryClient} from '@tanstack/react-query';
 import {
+  type AudioTrackChoice,
   apiUrl,
   type Marker,
   type NeighboringFile,
@@ -88,8 +89,11 @@ export interface ReadyStream {
   startAt: number;
   /** The parts of its video that WatchClub found, by start, such as its Intro */
   markers: Marker[];
-  /** The tracks that its player offers, with the names that its playlist gives them */
-  audioTracks: TrackChoice[];
+  /**
+   * The tracks that its player offers, with the names that its playlist gives them. Each Audio Track comes
+   * with the forced subtitles that show with it while subtitles are off
+   */
+  audioTracks: AudioTrackChoice[];
   textTracks: TrackChoice[];
   /** Those it starts on, which are the defaults of its playlist */
   startingTracks: PlayingTracks;

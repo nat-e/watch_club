@@ -12468,6 +12468,35 @@
           }
         }
       },
+      "AudioTrackChoice": {
+        "type": "object",
+        "description": "An Audio Track that the User can pick.",
+        "required": [
+          "id",
+          "name",
+          "forced_text_track"
+        ],
+        "properties": {
+          "forced_text_track": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TrackChoice",
+                "description": "The Forced Text Track that shows with it while subtitles are off, which no menu offers"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "$ref": "#/components/schemas/TrackId"
+          },
+          "name": {
+            "type": "string",
+            "description": "Its name in the User's Locale, such as \"French (VFQ)\", which its master playlist gives it"
+          }
+        }
+      },
       "Availability": {
         "oneOf": [
           {
@@ -17746,7 +17775,7 @@
           "audio_tracks": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/TrackChoice"
+              "$ref": "#/components/schemas/AudioTrackChoice"
             },
             "description": "The Audio Tracks of its master playlist, with the same names, to tell the ID of the one playing"
           },
@@ -18026,7 +18055,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/TrackId",
-                "description": "One of its Text Track Choices, or null without subtitles"
+                "description": "One of its Text Track Choices, or null when subtitles are off, even while a Forced Text Track\nshows. An older app can send that one's ID, which reads as off"
               },
               {
                 "type": "null"
@@ -19448,7 +19477,7 @@
           "audio_tracks": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/TrackChoice"
+              "$ref": "#/components/schemas/AudioTrackChoice"
             }
           },
           "content": {
@@ -19512,7 +19541,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/TrackId",
-                "description": "The one showing, or null without subtitles"
+                "description": "The one picked, or null when subtitles are off: the Forced Text Track of the Audio Track playing\nthen shows, if it has one"
               },
               {
                 "type": "null"
@@ -20133,7 +20162,7 @@
           "audio_tracks": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/TrackChoice"
+              "$ref": "#/components/schemas/AudioTrackChoice"
             }
           },
           "qualities": {
@@ -20535,7 +20564,7 @@
       },
       "TrackChoice": {
         "type": "object",
-        "description": "A track that the User can pick.",
+        "description": "A track that the User can pick, or the Forced Text Track of an `AudioTrackChoice`.",
         "required": [
           "id",
           "name"
@@ -20546,7 +20575,7 @@
           },
           "name": {
             "type": "string",
-            "description": "Its name in the User's Locale, such as \"French (forced)\", which its master playlist gives it"
+            "description": "Its name in the User's Locale, such as \"English (SDH)\", which its master playlist gives it"
           }
         }
       },

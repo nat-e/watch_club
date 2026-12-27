@@ -1,6 +1,7 @@
 /** The web Player's video as its Screen drives it: Video.js with hls.js. */
 import type {HlsJsAdapter} from '@videojs/react/media/hlsjs-video';
-import type {PlayingTracks} from '@watchclub/api';
+import type {AudioTrackChoice, PlayingTracks} from '@watchclub/api';
+import {isForcedSubtitles, subtitlesToShow} from '@watchclub/core/playback/forced-subtitles';
 import type {ReadyStream} from '@watchclub/core/playback/player';
 import {playlistName} from '@watchclub/core/playback/qualities';
 import type {ScreenPlayer} from '@watchclub/core/playback-sessions/screen';
@@ -30,7 +31,7 @@ export function createHlsPlayer(
 
   return {
     shown: () => {
-      const tracks = playingTracks(adapter);
+      const tracks = playingTracks(adapter, audioTracks);
       if (adapter === null || tracks === null || !hasStarted) {
         return null;
       }
@@ -56,6 +57,7 @@ export function createHlsPlayer(
       return listenToVideo(adapter, () => {
         // By `canplaythrough`, the browser played the video by itself, or refused to
         hasStarted ||= !adapter.paused || adapter.readyState >= HTMLMediaElement.HAVE_ENOUGH_DATA;
+        keepForcedSubtitles(adapter, audioTracks);
         listener();
       });
     },
@@ -115,10 +117,10 @@ function currentPosition({currentTime, readyState}: HlsJsAdapter): number | null
 }
 
 /**
- * Returns the tracks that hls.js plays. It can't tell before the video's metadata, as hls.js only picks
- * them once it has the playlists.
+ * Returns the playlists of the tracks that hls.js plays. It can't tell before the video's metadata, as
+ * hls.js only picks them once it has the playlists.
  */
-function playingTracks(adapter: HlsJsAdapter | null): PlayingTracks | null {
+function playingPlaylists(adapter: HlsJsAdapter | null) {
   const engine = adapter?.engine ?? null;
   if (adapter === null || engine === null || adapter.readyState < HTMLMediaElement.HAVE_METADATA) {
     return null;
@@ -126,11 +128,28 @@ function playingTracks(adapter: HlsJsAdapter | null): PlayingTracks | null {
 
   // hls.js stays on the last subtitles once Video.js hides them, and for an instant as others show
   const shownTrack = Array.from(adapter.textTracks ?? []).find(track => track.mode === 'showing');
-  const subtitles = engine.subtitleTracks.find(track => track.name === shownTrack?.label);
+  return {
+    audio: engine.audioTracks[engine.audioTrack],
+    subtitles: engine.subtitleTracks.find(track => track.name === shownTrack?.label),
+  };
+}
+
+/** Returns the tracks that play, or null while it can't tell. Subtitles are off while forced ones show. */
+function playingTracks(
+  adapter: HlsJsAdapter | null,
+  audioTracks: readonly AudioTrackChoice[],
+): PlayingTracks | null {
+  const playing = playingPlaylists(adapter);
+  if (playing === null) {
+    return null;
+  }
+
+  const {audio, subtitles} = playing;
+  const isOff = subtitles === undefined || isForcedSubtitles(audioTracks, subtitles.name);
   return {
     // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
-    audio_track_id: playlistName(engine.audioTracks[engine.audioTrack]?.url),
-    text_track_id: playlistName(subtitles?.url),
+    audio_track_id: playlistName(audio?.url),
+    text_track_id: isOff ? null : playlistName(subtitles.url),
     // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
   };
 }
@@ -155,14 +174,36 @@ function pickSubtitles(adapter: HlsJsAdapter | null, trackId: string | null): vo
     trackId === null
       ? null
       : adapter?.engine?.subtitleTracks.find(({url}) => playlistName(url) === trackId);
-  if (picked === undefined) {
+  if (picked !== undefined) {
+    showSubtitles(adapter, picked?.name ?? null);
+  }
+}
+
+/**
+ * Shows the forced subtitles of the audio that plays while subtitles are off, as neither hls.js nor
+ * Video.js does. Without hls.js, the browser does it.
+ */
+function keepForcedSubtitles(
+  adapter: HlsJsAdapter,
+  audioTracks: readonly AudioTrackChoice[],
+): void {
+  const playing = playingPlaylists(adapter);
+  if (playing === null) {
     return;
   }
+  const subtitles = playing.subtitles?.name ?? null;
+  const wanted = subtitlesToShow(audioTracks, {audio: playing.audio?.name ?? null, subtitles});
+  if (wanted !== subtitles) {
+    showSubtitles(adapter, wanted);
+  }
+}
 
-  // Each has a name of its own. Video.js then has hls.js load the one that shows
+/** Shows the subtitles with this name, which no others have, or none. */
+function showSubtitles(adapter: HlsJsAdapter | null, name: string | null): void {
+  // Video.js then has hls.js load the ones that show
   for (const textTrack of adapter?.textTracks ?? []) {
     if (textTrack.kind === 'subtitles' || textTrack.kind === 'captions') {
-      textTrack.mode = textTrack.label === picked?.name ? 'showing' : 'disabled';
+      textTrack.mode = textTrack.label === name ? 'showing' : 'disabled';
     }
   }
 }

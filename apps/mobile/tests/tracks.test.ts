@@ -1,10 +1,26 @@
 import type {AudioTrack, SubtitleTrack} from 'expo-video';
 import {describe, expect, it} from 'vitest';
-import {playingTrackNames} from '@/components/playback/tracks';
+import {
+  pickableSubtitles,
+  playingTrackNames,
+  subtitlesToSwitchTo,
+} from '@/components/playback/tracks';
 
 const ENGLISH: AudioTrack = {language: 'en', label: 'anglais', name: 'English', isDefault: false};
 const FRENCH: AudioTrack = {language: 'fr', label: 'français', name: 'French', isDefault: true};
 const FORCED: SubtitleTrack = {language: 'fr', label: 'français', name: 'French (forced)'};
+const FULL: SubtitleTrack = {language: 'fr', label: 'français', name: 'French'};
+
+const AUDIO_TRACKS = [
+  {
+    id: 'audio-fr',
+    name: 'French',
+    // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+    forced_text_track: {id: 'text-forced', name: 'French (forced)'},
+  },
+  // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+  {id: 'audio-en', name: 'English', forced_text_track: null},
+];
 
 describe('playingTrackNames', () => {
   it('gives the names of the stream, not those of the device', () => {
@@ -31,5 +47,31 @@ describe('playingTrackNames', () => {
     const loading = {audioTrack: null, availableAudioTracks: [], subtitleTrack: null};
 
     expect(playingTrackNames(loading)).toEqual({audio: null, subtitles: null});
+  });
+});
+
+describe('pickableSubtitles', () => {
+  it('leaves out the forced ones, which the player lists too', () => {
+    expect(pickableSubtitles(AUDIO_TRACKS, [FULL, FORCED])).toEqual([FULL]);
+  });
+});
+
+describe('subtitlesToSwitchTo', () => {
+  const switchTo = (audioTrack: AudioTrack, subtitleTrack: SubtitleTrack | null) =>
+    subtitlesToSwitchTo(AUDIO_TRACKS, [FULL, FORCED], {
+      audioTrack,
+      availableAudioTracks: [ENGLISH, FRENCH],
+      subtitleTrack,
+    });
+
+  it('shows the forced ones of the audio while subtitles are off', () => {
+    expect(switchTo(FRENCH, null)).toEqual(FORCED);
+    expect(switchTo(ENGLISH, FORCED)).toBeNull();
+  });
+
+  it('changes nothing once they show, nor what the User picked', () => {
+    expect(switchTo(FRENCH, FORCED)).toBeUndefined();
+    expect(switchTo(ENGLISH, null)).toBeUndefined();
+    expect(switchTo(ENGLISH, FULL)).toBeUndefined();
   });
 });

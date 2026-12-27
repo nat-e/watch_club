@@ -540,6 +540,17 @@ pub async fn create_ebook_file(db: &Pool, source_id: SourceId, path: &str) -> Me
     .unwrap()
 }
 
+/// Marks the Text Track as a Forced Text Track.
+pub async fn mark_as_forced(db: &Pool, text_track_id: &str) {
+    sqlx::query!(
+        "UPDATE text_tracks SET is_forced = true WHERE id = $1::text::uuid",
+        text_track_id,
+    )
+    .execute(db)
+    .await
+    .unwrap();
+}
+
 /// Saves the tracks of the Media File: an H.264 video of this height, which plays at 5 Mbit/s, and
 /// Audio Tracks and Text Tracks in these languages.
 pub async fn create_tracks(

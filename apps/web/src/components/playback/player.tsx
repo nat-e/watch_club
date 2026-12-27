@@ -3,7 +3,7 @@ import * as videojs from '@videojs/react';
 import {I18nProvider} from '@videojs/react/i18n';
 import {type HlsJsAdapter, HlsJsVideo} from '@videojs/react/media/hlsjs-video';
 import {VideoPlayer} from '@videojs/react/video';
-import type {ProblemCategory} from '@watchclub/api';
+import type {AudioTrackChoice, ProblemCategory} from '@watchclub/api';
 import {useAutomaticNext} from '@watchclub/core/playback/next-countdown';
 import {
   type PlaybackMove,
@@ -296,6 +296,7 @@ function Stream({
                     subtitle={subtitle}
                     previous={previous}
                     next={next}
+                    audioTracks={stream.audioTracks}
                     renditionUrlsById={renditionUrlsById}
                     onCast={casting.cast}
                     onReportProblem={shown => {
@@ -398,6 +399,7 @@ function PlayerControls({
   subtitle,
   previous,
   next,
+  audioTracks,
   renditionUrlsById,
   onCast,
   onReportProblem,
@@ -409,6 +411,7 @@ function PlayerControls({
   subtitle: string | null;
   previous?: PlaybackMove;
   next?: PlaybackMove;
+  audioTracks: readonly AudioTrackChoice[];
   renditionUrlsById: ReadonlyMap<string, string>;
   /** Casts to a TV, or null where this browser can't */
   onCast: (() => void) | null;
@@ -427,6 +430,7 @@ function PlayerControls({
           className="group-data-visible/controls:pointer-events-auto"
         >
           <PlayerTopBarActions
+            audioTracks={audioTracks}
             renditionUrlsById={renditionUrlsById}
             onCast={onCast}
             onReportProblem={onReportProblem}

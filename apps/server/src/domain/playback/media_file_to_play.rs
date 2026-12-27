@@ -13,7 +13,8 @@ use super::{
     read_videos,
     store::{self, MediaRow},
     stream_choices::{
-        LastPlaying, QualityChoice, TrackChoice, TrackChoices, choose_starting_tracks,
+        AudioTrackChoice, LastPlaying, QualityChoice, TrackChoice, TrackChoices,
+        choose_starting_tracks,
     },
     tracks::PlayingTracks,
     versions::{self, Video},
@@ -91,7 +92,7 @@ pub struct Playback {
     /// Those of the Media File playing, by start
     pub markers: Vec<Marker>,
     /// The ones the User can pick, in the order of its master playlist
-    pub audio_tracks: Vec<TrackChoice>,
+    pub audio_tracks: Vec<AudioTrackChoice>,
     /// Its Text Track Choices, in the order of its master playlist
     pub text_tracks: Vec<TrackChoice>,
     pub starting_tracks: PlayingTracks,

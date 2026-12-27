@@ -17,7 +17,7 @@ use crate::{
     AppContext,
     domain::{
         accounts::{sessions, users::UserId},
-        playback::{QualityChoice, TrackChoice},
+        playback::{AudioTrackChoice, QualityChoice, TrackChoice},
     },
 };
 
@@ -56,7 +56,7 @@ pub enum ScreenMessage {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, ToSchema)]
 pub struct ShownPlayback {
     pub snapshot: PlayerSnapshot,
-    pub audio_tracks: Vec<TrackChoice>,
+    pub audio_tracks: Vec<AudioTrackChoice>,
     pub text_tracks: Vec<TrackChoice>,
     /// Empty when the User can't pick one, as on a phone
     pub qualities: Vec<QualityChoice>,

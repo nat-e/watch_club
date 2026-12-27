@@ -1,5 +1,5 @@
 import type {HlsJsAdapter} from '@videojs/react/media/hlsjs-video';
-import type {ShownPlayback, TrackChoice} from '@watchclub/api';
+import type {AudioTrackChoice, ShownPlayback, TrackChoice} from '@watchclub/api';
 import type {ScreenPlayer} from '@watchclub/core/playback-sessions/screen';
 import Hls from 'hls.js';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
@@ -9,7 +9,14 @@ const HAVE_METADATA = 1;
 const HAVE_CURRENT_DATA = 2;
 const HAVE_ENOUGH_DATA = 4;
 
-const TRACKS: TrackChoice[] = [
+// biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
+const AUDIO_TRACKS: AudioTrackChoice[] = [
+  {id: 'en', name: 'English', forced_text_track: null},
+  {id: 'fr', name: 'French', forced_text_track: {id: 'fr-forced', name: 'French (forced)'}},
+];
+// biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
+
+const TEXT_TRACKS: TrackChoice[] = [
   {id: 'en', name: 'English'},
   {id: 'fr', name: 'French'},
 ];
@@ -26,6 +33,7 @@ class FakeEngine {
     {name: 'Closed captions', url: undefined},
     {name: 'English', url: '/subtitles/en.m3u8?token=t'},
     {name: 'French', url: '/subtitles/fr.m3u8?token=t'},
+    {name: 'French (forced)', url: '/subtitles/fr-forced.m3u8?token=t'},
   ];
   readonly levels = [];
   readonly manualLevel = -1;
@@ -53,6 +61,7 @@ class FakeTextTracks extends EventTarget {
     {kind: 'captions', label: 'Closed captions', mode: 'disabled'},
     {kind: 'subtitles', label: 'English', mode: 'showing'},
     {kind: 'subtitles', label: 'French', mode: 'disabled'},
+    {kind: 'subtitles', label: 'French (forced)', mode: 'disabled'},
     // Video.js's own, for the pictures of the seek bar
     {kind: 'metadata', label: 'thumbnails', mode: 'hidden'},
   ];
@@ -95,7 +104,7 @@ beforeEach(() => {
   player = createHlsPlayer(
     // biome-ignore lint/nursery/noUnsafeTypeAssertion: it has all that the player uses
     video as unknown as HlsJsAdapter,
-    {mediaFileId: 'file', audioTracks: TRACKS, textTracks: TRACKS},
+    {mediaFileId: 'file', audioTracks: AUDIO_TRACKS, textTracks: TEXT_TRACKS},
     () => 600,
   );
   stopListening = player.onChange(onChange);
@@ -126,8 +135,8 @@ describe('createHlsPlayer', () => {
         tracks: {audio_track_id: 'en', text_track_id: 'en'},
         quality: null,
       },
-      audio_tracks: TRACKS,
-      text_tracks: TRACKS,
+      audio_tracks: AUDIO_TRACKS,
+      text_tracks: TEXT_TRACKS,
       qualities: [],
     });
   });
@@ -174,8 +183,27 @@ describe('createHlsPlayer', () => {
       'disabled',
       'disabled',
       'disabled',
+      'disabled',
       'hidden',
     ]);
+  });
+
+  it('shows the forced subtitles of the audio while subtitles are off, and reads them as off', () => {
+    const showing = () => video.textTracks.tracks.find(({mode}) => mode === 'showing')?.label;
+    player.pickSubtitles(null);
+    player.pickAudio('fr');
+    video.engine?.emit(Hls.Events.AUDIO_TRACK_SWITCHING);
+    expect(showing()).toBe('French (forced)');
+    expect(shown().snapshot.tracks.text_track_id).toBeNull();
+
+    player.pickAudio('en');
+    video.engine?.emit(Hls.Events.AUDIO_TRACK_SWITCHING);
+    expect(showing()).toBeUndefined();
+
+    player.pickSubtitles('en');
+    player.pickAudio('fr');
+    video.engine?.emit(Hls.Events.AUDIO_TRACK_SWITCHING);
+    expect(showing()).toBe('English');
   });
 
   it('hears another Audio Track from the hls.js that the video has by then', () => {

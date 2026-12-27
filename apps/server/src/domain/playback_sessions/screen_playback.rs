@@ -11,7 +11,8 @@ use crate::{
         contents::Image,
         library::{media_files::MediaFileId, tracks::TrackId},
         playback::{
-            self, PlaybackContent, PlaybackMedia, PlaybackPart, QualityChoice, TrackChoice,
+            self, AudioTrackChoice, PlaybackContent, PlaybackMedia, PlaybackPart, QualityChoice,
+            TrackChoice,
         },
     },
 };
@@ -33,12 +34,13 @@ pub struct ScreenPlayback {
     /// it's paused
     pub position_seconds: f64,
     pub is_paused: bool,
-    pub audio_tracks: Vec<TrackChoice>,
+    pub audio_tracks: Vec<AudioTrackChoice>,
     /// The one playing, or null for a video without sound
     #[schema(required = true)]
     pub audio_track_id: Option<TrackId>,
     pub text_tracks: Vec<TrackChoice>,
-    /// The one showing, or null without subtitles
+    /// The one picked, or null when subtitles are off: the Forced Text Track of the Audio Track playing
+    /// then shows, if it has one
     #[schema(required = true)]
     pub text_track_id: Option<TrackId>,
     /// Those that the User can pick on this Screen: none when they can't pick one, as on a phone

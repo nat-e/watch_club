@@ -308,6 +308,7 @@ function Stream({
             video={video}
             player={player}
             mediaFileId={stream.mediaFileId}
+            audioTracks={stream.audioTracks}
             markers={stream.markers}
             title={title}
             subtitle={subtitle}
@@ -328,7 +329,7 @@ function Stream({
   );
 }
 
-/** Returns the names of what plays, as the track sheet shows them. It always plays in Auto. */
+/** Returns the names of what plays, forced subtitles included. It always plays in Auto. */
 function shownChoices(video: VideoPlayer, t: TFunction<'core'>): ShownChoices {
   const {audio, subtitles} = playingTrackNames(video);
   const height = video.videoTrack?.size.height;

@@ -47,7 +47,7 @@ pub use self::{
         PlaybackContent, PlaybackMedia, PlaybackPart, StartFrom, can_play, get_media_file_to_play,
         get_playback, list_next_media_files, titles_by_media_file,
     },
-    stream_choices::{LastPlaying, QualityChoice, TrackChoice},
+    stream_choices::{AudioTrackChoice, LastPlaying, QualityChoice, TrackChoice},
     streams::Streams,
     thumbnails::{ThumbnailLayout, Thumbnails},
     tracks::PlayingTracks,

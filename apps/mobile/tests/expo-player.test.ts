@@ -5,22 +5,23 @@ import {createExpoPlayer, type ExpoPlayer} from '@/components/playback/expo-play
 
 const ENGLISH: AudioTrack = {language: 'en', label: 'anglais', name: 'English', isDefault: true};
 const FRENCH: AudioTrack = {language: 'fr', label: 'français', name: 'French', isDefault: false};
-const FORCED: SubtitleTrack = {
-  language: 'fr',
-  label: 'français',
-  name: 'French (forced)',
-  isDefault: true,
-};
+const FULL: SubtitleTrack = {language: 'fr', label: 'français', name: 'French', isDefault: true};
+const FORCED: SubtitleTrack = {language: 'fr', label: 'français', name: 'French (forced)'};
 
 const STREAM = {
   mediaFileId: 'file',
   audioTracks: [
-    {id: 'audio-en', name: 'English'},
-    {id: 'audio-fr', name: 'French'},
+    // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
+    {id: 'audio-en', name: 'English', forced_text_track: null},
+    {
+      id: 'audio-fr',
+      name: 'French',
+      forced_text_track: {id: 'text-forced', name: 'French (forced)'},
+    },
   ],
-  textTracks: [{id: 'text-forced', name: 'French (forced)'}],
-  // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
-  startingTracks: {audio_track_id: 'audio-fr', text_track_id: null},
+  textTracks: [{id: 'text-fr', name: 'French'}],
+  startingTracks: {audio_track_id: 'audio-fr', text_track_id: 'text-fr'},
+  // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
 };
 
 /** expo-video's player, which does what a test says. */
@@ -90,7 +91,7 @@ function newPlayer({startsPaused}: {startsPaused: boolean}): ExpoPlayer {
 /** Loads the video, which then plays from its start. */
 function load() {
   player.start(listener);
-  video.emit('sourceLoad', {availableSubtitleTracks: [FORCED], duration: 1200});
+  video.emit('sourceLoad', {availableSubtitleTracks: [FULL], duration: 1200});
   video.setStatus('readyToPlay');
   video.setPlaying(true);
 }
@@ -117,7 +118,7 @@ describe('createExpoPlayer', () => {
         position_seconds: 60,
         is_paused: false,
         // By the names that the server gave them, never by the device's own translation
-        tracks: {audio_track_id: 'audio-en', text_track_id: 'text-forced'},
+        tracks: {audio_track_id: 'audio-en', text_track_id: 'text-fr'},
         quality: null,
       },
       audio_tracks: STREAM.audioTracks,
@@ -128,12 +129,12 @@ describe('createExpoPlayer', () => {
 
   it('catches up with a video that loaded before it listened', () => {
     video.status = 'readyToPlay';
-    video.availableSubtitleTracks.push(FORCED);
+    video.availableSubtitleTracks.push(FULL);
 
     player.start(listener);
 
     expect(video.play).toHaveBeenCalledOnce();
-    expect(video.subtitleTrack).toBe(FORCED);
+    expect(video.subtitleTrack).toBe(FULL);
     expect(player.shown()).not.toBeNull();
   });
 
@@ -142,9 +143,9 @@ describe('createExpoPlayer', () => {
     player.start(listener);
     expect(player.shown()).toBeNull();
 
-    video.emit('sourceLoad', {availableSubtitleTracks: [FORCED], duration: 1200});
+    video.emit('sourceLoad', {availableSubtitleTracks: [FULL], duration: 1200});
 
-    expect(snapshot()?.tracks.text_track_id).toBe('text-forced');
+    expect(snapshot()?.tracks.text_track_id).toBe('text-fr');
   });
 
   it("is on the audio it starts on when the iPhone doesn't name the only one", () => {
@@ -152,6 +153,22 @@ describe('createExpoPlayer', () => {
     load();
 
     expect(snapshot()?.tracks.audio_track_id).toBe('audio-fr');
+  });
+
+  it('shows the forced subtitles of the audio while subtitles are off, and reads them as off', () => {
+    video.availableSubtitleTracks.push(FULL, FORCED);
+    load();
+
+    player.pickAudio('audio-fr');
+    player.pickSubtitles(null);
+    video.emit('subtitleTrackChange', {subtitleTrack: null});
+
+    expect(video.subtitleTrack).toBe(FORCED);
+    expect(snapshot()?.tracks.text_track_id).toBeNull();
+
+    player.pickAudio('audio-en');
+    video.emit('audioTrackChange', {audioTrack: ENGLISH});
+    expect(video.subtitleTrack).toBeNull();
   });
 
   it("isn't paused while it loads, unless the User paused it", () => {
@@ -216,7 +233,7 @@ describe('createExpoPlayer', () => {
     player.pickSubtitles('unknown');
     expect(snapshot()?.tracks).toEqual({
       audio_track_id: 'audio-fr',
-      text_track_id: 'text-forced',
+      text_track_id: 'text-fr',
     });
 
     player.pickSubtitles(null);

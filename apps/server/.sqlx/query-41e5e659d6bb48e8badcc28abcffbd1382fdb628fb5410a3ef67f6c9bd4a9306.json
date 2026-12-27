@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE text_tracks SET is_forced = true WHERE id = $1::text::uuid",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "41e5e659d6bb48e8badcc28abcffbd1382fdb628fb5410a3ef67f6c9bd4a9306"
+}
