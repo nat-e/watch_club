@@ -13,9 +13,7 @@ use std::{ffi::OsString, fmt::Write, ops::Range, path::Path, process::Stdio};
 use anyhow::Context;
 use tokio::process::Command;
 
-use crate::domain::{
-    accounts::preferences::TrackLanguage, library::tracks::languages::same_language,
-};
+use crate::domain::{accounts::preferences::TrackLanguage, library::tracks::same_language};
 
 /// How many units of its 90 kHz clock a second holds, which a WebVTT segment's timestamp map
 /// counts the video's times in

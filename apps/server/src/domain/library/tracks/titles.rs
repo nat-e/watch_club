@@ -138,7 +138,7 @@ const LANGUAGE_NAME_MAX_WORDS: usize = 3;
 /// The words of a track's title, in lowercase and without accents. A title that is a release's
 /// name has none: its words say nothing about the track.
 #[derive(Debug, Default)]
-pub(in crate::domain) struct Title {
+pub(crate) struct Title {
     /// Its words, with the hyphens of tags such as `pt-BR`
     tokens: Vec<String>,
     /// Its words, split at hyphens too
@@ -147,7 +147,7 @@ pub(in crate::domain) struct Title {
 
 impl Title {
     /// Reads the title's words, none for a track without a title.
-    pub(in crate::domain) fn parse(title: Option<&str>) -> Self {
+    pub(crate) fn parse(title: Option<&str>) -> Self {
         let Some(title) = title else {
             return Self::default();
         };
@@ -214,13 +214,13 @@ impl Title {
     }
 
     /// Returns whether the title says the track is a commentary.
-    pub(in crate::domain) fn says_commentary(&self) -> bool {
+    pub(crate) fn says_commentary(&self) -> bool {
         self.has_word(COMMENTARY_WORDS)
     }
 
     /// Returns whether the title says the track is an audio description, for blind and partially
     /// sighted viewers.
-    pub(in crate::domain) fn says_audio_description(&self) -> bool {
+    pub(crate) fn says_audio_description(&self) -> bool {
         self.has_word(AUDIO_DESCRIPTION_WORDS)
     }
 
@@ -274,7 +274,7 @@ impl Title {
 ///
 /// `known_names` are the names to leave out, such as "French (Canada)" and "Canadian French". It
 /// leaves out the language's codes too, and the words that name its region.
-pub(in crate::domain) fn title_addition(
+pub(crate) fn title_addition(
     title: &str,
     language_tag: Option<&str>,
     known_names: &[String],

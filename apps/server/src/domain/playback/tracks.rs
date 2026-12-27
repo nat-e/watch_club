@@ -5,7 +5,6 @@ mod names;
 
 use std::collections::{HashMap, HashSet};
 
-use icu_locale::{LanguageIdentifier, subtags::Region};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -13,10 +12,7 @@ use crate::domain::{
     accounts::preferences::{Locale, TrackLanguage, UserPreferences},
     library::{
         media_files::{SavedAudioTrack, SavedTextTrack, SavedVideo},
-        tracks::{
-            AudioTrack, TextTrack, TrackId,
-            languages::{filter_by_language, same_language},
-        },
+        tracks::{AudioTrack, TextTrack, TrackId, filter_by_language, region_of, same_language},
     },
 };
 
@@ -149,8 +145,7 @@ fn forced_text_track<'a>(
     let forced = video
         .text_tracks
         .iter()
-        .filter(|saved| saved.track.is_forced && is_streamable(&saved.track, original_language))
-        .collect();
+        .filter(|saved| saved.track.is_forced && is_streamable(&saved.track, original_language));
     let forced = text_tracks_in(forced, language);
 
     forced
@@ -225,7 +220,7 @@ pub(super) fn tracks_after(
 fn audio_track_like<'a>(
     last: &AudioTrack,
     tracks: &'a [SavedAudioTrack],
-    original_language: Option<&'a str>,
+    original_language: Option<&str>,
 ) -> Option<&'a SavedAudioTrack> {
     let language = audio_track_language(Some(last), original_language)?;
     let choices = dialogue_tracks_in(tracks, language, original_language);
@@ -243,7 +238,7 @@ fn text_track_like<'a>(
     choices: &[&'a SavedTextTrack],
 ) -> Option<&'a SavedTextTrack> {
     let language = last.language.as_deref()?;
-    let choices = text_tracks_in(choices.to_vec(), language);
+    let choices = text_tracks_in(choices.iter().copied(), language);
 
     let in_the_region = choices
         .iter()
@@ -257,7 +252,7 @@ fn text_track_like<'a>(
 fn preferred_audio_track<'a>(
     tracks: &'a [SavedAudioTrack],
     preferences: &UserPreferences,
-    original_language: Option<&'a str>,
+    original_language: Option<&str>,
 ) -> Option<&'a SavedAudioTrack> {
     preferences
         .audio_language
@@ -275,7 +270,7 @@ fn preferred_audio_track<'a>(
 /// audio descriptions unless the file has nothing else.
 pub(super) fn original_audio_track<'a>(
     tracks: &'a [SavedAudioTrack],
-    original_language: Option<&'a str>,
+    original_language: Option<&str>,
 ) -> Option<&'a SavedAudioTrack> {
     let choices = dialogue_tracks(tracks);
     original_language
@@ -288,18 +283,34 @@ pub(super) fn original_audio_track<'a>(
         .or_else(|| choices.first().copied())
 }
 
-/// Returns the Audio Tracks a Media File can start with in this language, in the file's order.
+/// Returns the Audio Tracks a Media File can start with in this language, in the file's order: those
+/// with its exact code when there are some, such as Nynorsk's.
 ///
 /// A track without a language counts as in the Content's original language, as files often leave
-/// out the language of the audio they were made with.
+/// out the language of the audio they were made with. It's only a guess, so the tracks that say
+/// they're in that language replace it.
 fn dialogue_tracks_in<'a>(
     tracks: &'a [SavedAudioTrack],
     language: &str,
-    original_language: Option<&'a str>,
+    original_language: Option<&str>,
 ) -> Vec<&'a SavedAudioTrack> {
-    filter_by_language(dialogue_tracks(tracks), language, |saved| {
-        audio_track_language(Some(&saved.track), original_language)
-    })
+    let choices = dialogue_tracks(tracks);
+    let with_the_language = filter_by_language(
+        choices
+            .iter()
+            .map(|saved| (*saved, saved.track.language.as_deref())),
+        language,
+    );
+
+    let is_original = original_language.is_some_and(|original| same_language(original, language));
+    if with_the_language.is_empty() && is_original {
+        choices
+            .into_iter()
+            .filter(|saved| saved.track.language.is_none())
+            .collect()
+    } else {
+        with_the_language
+    }
 }
 
 /// Returns the Audio Tracks a Media File can start with: a commentary or an audio description only
@@ -423,7 +434,7 @@ fn preferred_text_track<'a>(
     }
 
     in_the_users_region(
-        &text_tracks_in(choices.to_vec(), wanted),
+        &text_tracks_in(choices.iter().copied(), wanted),
         preferences.locale,
     )
 }
@@ -441,7 +452,7 @@ fn in_the_users_region<'a>(
             .language
             .as_deref()
             .and_then(region_of)
-            .is_some_and(|region| region.as_str() == locale.country())
+            .is_some_and(|region| region == locale.country())
     });
     let without_a_region = tracks.iter().find(|saved| {
         saved
@@ -456,14 +467,6 @@ fn in_the_users_region<'a>(
         .or(without_a_region)
         .or(tracks.first())
         .copied()
-}
-
-/// Returns the region of a language tag, such as `CA` for `fr-CA`, or None when it names none, as
-/// `fr` and `zh-Hans` do.
-fn region_of(tag: &str) -> Option<Region> {
-    tag.parse::<LanguageIdentifier>()
-        .ok()
-        .and_then(|tag| tag.region)
 }
 
 /// Returns the IDs of the video's Forced Text Tracks that the Player can stream, for any User.
@@ -517,9 +520,18 @@ fn languages_of<'a>(tracks: &[&'a SavedTextTrack]) -> Vec<&'a str> {
     languages
 }
 
-/// Returns the Text Tracks in this language, whatever their regions, in their order.
-fn text_tracks_in<'a>(tracks: Vec<&'a SavedTextTrack>, language: &str) -> Vec<&'a SavedTextTrack> {
-    filter_by_language(tracks, language, |saved| saved.track.language.as_deref())
+/// Returns the Text Tracks in this language, whatever their regions, in their order: those with its
+/// exact code when there are some, such as Nynorsk's.
+fn text_tracks_in<'a>(
+    tracks: impl IntoIterator<Item = &'a SavedTextTrack>,
+    language: &str,
+) -> Vec<&'a SavedTextTrack> {
+    filter_by_language(
+        tracks
+            .into_iter()
+            .map(|saved| (saved, saved.track.language.as_deref())),
+        language,
+    )
 }
 
 #[cfg(test)]
@@ -741,6 +753,31 @@ mod tests {
                 .unwrap();
 
         assert_eq!(preferred.track.stream_index, 2);
+    }
+
+    #[test]
+    fn prefers_a_track_that_says_its_language_to_one_without() {
+        let original = |languages: [Option<&str>; 2], original_language| {
+            let tracks = [track(1, languages[0]), track(2, languages[1])];
+            original_audio_track(&tracks, Some(original_language))
+                .and_then(|saved| saved.track.language.clone())
+        };
+
+        for original_language in ["no", "nn"] {
+            for languages in [[Some("nb"), None], [None, Some("nb")]] {
+                assert_eq!(
+                    original(languages, original_language).as_deref(),
+                    Some("nb"),
+                    "{languages:?}"
+                );
+            }
+        }
+        assert_eq!(
+            original([None, Some("en-GB")], "en").as_deref(),
+            Some("en-GB")
+        );
+        // Of another language
+        assert_eq!(original([Some("fr"), None], "no"), None);
     }
 
     #[test]

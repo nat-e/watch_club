@@ -16,11 +16,7 @@ use writeable::TryWriteable;
 
 use crate::domain::{
     accounts::preferences::Locale,
-    library::tracks::{
-        AudioTrack, TextTrack,
-        languages::same_language,
-        titles::{Title, title_addition},
-    },
+    library::tracks::{AudioTrack, TextTrack, Title, same_language, title_addition},
 };
 
 /// Returns the name of each Audio Track in the Locale, in their order, no two alike.

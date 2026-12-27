@@ -8,8 +8,8 @@
 
 mod ffprobe;
 mod keyframes;
-pub(in crate::domain) mod languages;
-pub(in crate::domain) mod titles;
+mod languages;
+mod titles;
 
 use std::{
     fmt::{self, Display, Formatter},
@@ -22,7 +22,11 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use self::{ffprobe::Probe, languages::same_language, titles::Title};
+use self::ffprobe::Probe;
+pub(crate) use self::{
+    languages::{filter_by_language, region_of, same_language},
+    titles::{Title, title_addition},
+};
 use crate::utils::filesystem::extension;
 
 /// The unique ID of a Video, Audio or Text Track, which an import gives again whenever it reads
