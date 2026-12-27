@@ -1,5 +1,5 @@
 import type {HlsJsAdapter} from '@videojs/react/media/hlsjs-video';
-import type {AudioTrackChoice, ShownPlayback, TrackChoice} from '@watchclub/api';
+import type {AudioTrackChoice, QualityChoice, ShownPlayback, TrackChoice} from '@watchclub/api';
 import type {ScreenPlayer} from '@watchclub/core/playback-sessions/screen';
 import Hls from 'hls.js';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
@@ -15,6 +15,14 @@ const AUDIO_TRACKS: AudioTrackChoice[] = [
   {id: 'fr', name: 'French', forced_text_track: {id: 'fr-forced', name: 'French (forced)'}},
 ];
 // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
+
+/** Those of the file, of which hls.js lacks the first: this browser can't play it */
+const QUALITIES: QualityChoice[] = [
+  {name: '1080p', height: 1080},
+  {name: 'original', height: 720},
+  {name: '720p', height: 720},
+  {name: '480p', height: 480},
+];
 
 const TEXT_TRACKS: TrackChoice[] = [
   {id: 'en', name: 'English'},
@@ -35,9 +43,19 @@ class FakeEngine {
     {name: 'French', url: '/subtitles/fr.m3u8?token=t'},
     {name: 'French (forced)', url: '/subtitles/fr-forced.m3u8?token=t'},
   ];
-  readonly levels = [];
-  readonly manualLevel = -1;
+  // hls.js plays the Original here, so its copy at the same height is one too many
+  readonly levels = [
+    {url: ['/video/track/480p.m3u8?token=t'], height: 480, videoCodec: 'avc1.640028'},
+    {url: ['/video/track/720p.m3u8?token=t'], height: 720, videoCodec: 'avc1.640028'},
+    {url: ['/video/track/original.m3u8?token=t'], height: 720, videoCodec: 'hvc1.1.6.L93'},
+  ];
+  // biome-ignore lint/style/useReadonlyClassProperties: the player sets it
+  manualLevel = -1;
   private readonly listenersByEvent = new Map<string, Set<() => void>>();
+
+  removeLevel(index: number) {
+    this.levels.splice(index, 1);
+  }
 
   on(event: string, listener: () => void) {
     const listeners = this.listenersByEvent.get(event) ?? new Set();
@@ -71,6 +89,25 @@ class FakeTextTracks extends EventTarget {
   }
 }
 
+/** Video.js's list of the Qualities, one for each level of hls.js, which it has play the one selected. */
+class FakeRenditions extends EventTarget {
+  constructor(private readonly video: FakeVideo) {
+    super();
+  }
+
+  [Symbol.iterator]() {
+    const levels = this.video.engine?.levels ?? [];
+    return levels.map((_, index) => ({id: String(index)}))[Symbol.iterator]();
+  }
+
+  set selectedIndex(index: number) {
+    if (this.video.engine !== null) {
+      this.video.engine.manualLevel = index;
+    }
+    this.dispatchEvent(new Event('change'));
+  }
+}
+
 /** A video that plays, whose hls.js comes as it loads. */
 class FakeVideo extends EventTarget {
   // biome-ignore-start lint/style/useReadonlyClassProperties: the tests set them
@@ -80,6 +117,7 @@ class FakeVideo extends EventTarget {
   engine: FakeEngine | null = new FakeEngine();
   // biome-ignore-end lint/style/useReadonlyClassProperties: the tests set them
   readonly textTracks = new FakeTextTracks();
+  readonly videoRenditions = new FakeRenditions(this);
 
   emit(event: string) {
     this.dispatchEvent(new Event(event));
@@ -104,7 +142,7 @@ beforeEach(() => {
   player = createHlsPlayer(
     // biome-ignore lint/nursery/noUnsafeTypeAssertion: it has all that the player uses
     video as unknown as HlsJsAdapter,
-    {mediaFileId: 'file', audioTracks: AUDIO_TRACKS, textTracks: TEXT_TRACKS},
+    {mediaFileId: 'file', audioTracks: AUDIO_TRACKS, textTracks: TEXT_TRACKS, qualities: QUALITIES},
     () => 600,
   );
   stopListening = player.onChange(onChange);
@@ -137,7 +175,10 @@ describe('createHlsPlayer', () => {
       },
       audio_tracks: AUDIO_TRACKS,
       text_tracks: TEXT_TRACKS,
-      qualities: [],
+      qualities: [
+        {name: 'original', height: 720},
+        {name: '480p', height: 480},
+      ],
     });
   });
 
@@ -204,6 +245,19 @@ describe('createHlsPlayer', () => {
     player.pickAudio('fr');
     video.engine?.emit(Hls.Events.AUDIO_TRACK_SWITCHING);
     expect(showing()).toBe('English');
+  });
+
+  it('plays the Quality picked, or Auto, and keeps its own without', () => {
+    player.pickQuality('480p');
+    expect(onChange).toHaveBeenCalledOnce();
+    expect(shown().snapshot.quality).toBe('480p');
+
+    // The copy of the Original
+    player.pickQuality('720p');
+    expect(shown().snapshot.quality).toBe('480p');
+
+    player.pickQuality(null);
+    expect(shown().snapshot.quality).toBeNull();
   });
 
   it('hears another Audio Track from the hls.js that the video has by then', () => {

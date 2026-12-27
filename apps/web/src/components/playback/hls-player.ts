@@ -3,7 +3,7 @@ import type {HlsJsAdapter} from '@videojs/react/media/hlsjs-video';
 import type {AudioTrackChoice, PlayingTracks} from '@watchclub/api';
 import {isForcedSubtitles, subtitlesToShow} from '@watchclub/core/playback/forced-subtitles';
 import type {ReadyStream} from '@watchclub/core/playback/player';
-import {playlistName} from '@watchclub/core/playback/qualities';
+import {duplicateQualityIndices, playlistName} from '@watchclub/core/playback/qualities';
 import type {ScreenPlayer} from '@watchclub/core/playback-sessions/screen';
 import Hls from 'hls.js';
 import {followEngine} from '@/components/playback/hls-engine';
@@ -23,7 +23,8 @@ export function createHlsPlayer(
     mediaFileId,
     audioTracks,
     textTracks,
-  }: Pick<ReadyStream, 'mediaFileId' | 'audioTracks' | 'textTracks'>,
+    qualities,
+  }: Pick<ReadyStream, 'mediaFileId' | 'audioTracks' | 'textTracks' | 'qualities'>,
   lastPosition: () => number,
 ): ScreenPlayer {
   // Until the browser played the video by itself, or refused to, the video says it's paused
@@ -47,7 +48,8 @@ export function createHlsPlayer(
         audio_tracks: audioTracks,
         text_tracks: textTracks,
         // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
-        qualities: [],
+        // Without those that this browser can't play, and the copies of the Original
+        qualities: qualities.filter(({name}) => levelIndex(adapter, name) !== -1),
       };
     },
     onChange: listener => {
@@ -79,7 +81,9 @@ export function createHlsPlayer(
     pickSubtitles: trackId => {
       pickSubtitles(adapter, trackId);
     },
-    pickQuality: () => undefined,
+    pickQuality: name => {
+      pickQuality(adapter, name);
+    },
   };
 }
 
@@ -89,12 +93,20 @@ function listenToVideo(adapter: HlsJsAdapter, onEvent: () => void): () => void {
   for (const event of CHANGE_EVENTS) {
     adapter.addEventListener(event, onEvent);
   }
-  const {textTracks} = adapter;
+  const {textTracks, videoRenditions} = adapter;
   textTracks?.addEventListener('change', onEvent);
+  videoRenditions?.addEventListener('change', onEvent);
   const unfollowEngine = followEngine(adapter, engine => {
+    const handleManifestParsed = () => {
+      removeDuplicateQualities(engine);
+    };
     engine.on(Hls.Events.AUDIO_TRACK_SWITCHING, onEvent);
+    engine.on(Hls.Events.MANIFEST_PARSED, handleManifestParsed);
+    // It can have parsed it already
+    removeDuplicateQualities(engine);
     return () => {
       engine.off(Hls.Events.AUDIO_TRACK_SWITCHING, onEvent);
+      engine.off(Hls.Events.MANIFEST_PARSED, handleManifestParsed);
     };
   });
 
@@ -104,6 +116,7 @@ function listenToVideo(adapter: HlsJsAdapter, onEvent: () => void): () => void {
       adapter.removeEventListener(event, onEvent);
     }
     textTracks?.removeEventListener('change', onEvent);
+    videoRenditions?.removeEventListener('change', onEvent);
     unfollowEngine();
   };
 }
@@ -205,5 +218,39 @@ function showSubtitles(adapter: HlsJsAdapter | null, name: string | null): void 
     if (textTrack.kind === 'subtitles' || textTrack.kind === 'captions') {
       textTrack.mode = textTrack.label === name ? 'showing' : 'disabled';
     }
+  }
+}
+
+/**
+ * Removes the re-encoded copies of an Original that this browser plays, so that neither the Player's menu
+ * nor the Remote offers one height twice.
+ */
+function removeDuplicateQualities(engine: Hls): void {
+  const levels = engine.levels.map(level => ({
+    url: level.url[0],
+    height: level.height,
+    hasKnownCodec: level.videoCodec !== undefined && level.videoCodec !== '',
+  }));
+  for (const index of duplicateQualityIndices(levels)) {
+    engine.removeLevel(index);
+  }
+}
+
+/** Returns where hls.js has the Quality with this name among its levels, or -1 without it. */
+function levelIndex(adapter: HlsJsAdapter, name: string): number {
+  return adapter.engine?.levels.findIndex(({url}) => playlistName(url[0]) === name) ?? -1;
+}
+
+/** Plays the Quality with this name, if the video has it, or picks one itself for null. */
+function pickQuality(adapter: HlsJsAdapter | null, name: string | null): void {
+  const renditions = adapter?.videoRenditions;
+  if (adapter === null || renditions === undefined) {
+    return;
+  }
+  // Through Video.js, whose menu shows it too: it names each one after its level, and has -1 for Auto
+  const level = name === null ? -1 : levelIndex(adapter, name);
+  const index = Array.from(renditions).findIndex(({id}) => id === String(level));
+  if (name === null || index !== -1) {
+    renditions.selectedIndex = index;
   }
 }

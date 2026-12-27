@@ -12,7 +12,6 @@ import {
   usePlayerPlayback,
   useStreamPlayback,
 } from '@watchclub/core/playback/player';
-import {duplicateQualityIndices} from '@watchclub/core/playback/qualities';
 import {useCasting} from '@watchclub/core/playback-sessions/casting';
 import {
   NOTHING_SHOWN,
@@ -115,8 +114,7 @@ interface OpenReport {
 }
 
 /**
- * The video stream and its Phoenix-style Video.js player: handles hls.js quality deduplication,
- * gestures, document hotkeys, buffering spinner, retry-once-on-error, casting, reporting a problem,
+ * The video stream and its Phoenix-style Video.js player: handles gestures, document hotkeys, buffering spinner, retry-once-on-error, casting, reporting a problem,
  * and saving how far the User is.
  */
 function Stream({
@@ -157,11 +155,11 @@ function Stream({
   });
   const [isUsingSeekBar, setIsUsingSeekBar] = useState(false);
   const renditionUrlsById = useStreamQualities(adapter);
-  const {mediaFileId, audioTracks, textTracks} = stream;
+  const {mediaFileId, audioTracks, textTracks, qualities} = stream;
   const {link} = stream.screen;
   const player = useMemo(
-    () => createHlsPlayer(adapter, {mediaFileId, audioTracks, textTracks}, position),
-    [adapter, mediaFileId, audioTracks, textTracks, position],
+    () => createHlsPlayer(adapter, {mediaFileId, audioTracks, textTracks, qualities}, position),
+    [adapter, mediaFileId, audioTracks, textTracks, qualities, position],
   );
   useEffect(() => link.control(player), [link, player]);
   const casting = useCasting(CHROME_CAST_SENDER, {stream, playback, player}, message => {
@@ -334,9 +332,8 @@ function Stream({
 }
 
 /**
- * Deduplicates same-height re-encoded hls.js levels when the Original is playable in this
- * browser, and tracks each remaining rendition ID's media playlist URL so the Quality menu can
- * label the Original distinctly.
+ * Returns the media playlist URL of each rendition by its ID, for the Quality menu to label the Original
+ * distinctly.
  */
 function useStreamQualities(adapter: HlsJsAdapter | null): ReadonlyMap<string, string> {
   const [renditionUrlsById, setRenditionUrlsById] = useState<ReadonlyMap<string, string>>(
@@ -362,28 +359,12 @@ function useStreamQualities(adapter: HlsJsAdapter | null): ReadonlyMap<string, s
         setRenditionUrlsById(nextUrls);
       };
 
-      const handleManifestParsed = () => {
-        const duplicateIndices = duplicateQualityIndices(
-          engine.levels.map(level => ({
-            url: level.url[0],
-            height: level.height,
-            hasKnownCodec: level.videoCodec !== undefined && level.videoCodec !== '',
-          })),
-        );
-        for (const index of duplicateIndices) {
-          engine.removeLevel(index);
-        }
-        recordUrls();
-      };
-
-      engine.on(Hls.Events.MANIFEST_PARSED, handleManifestParsed);
+      engine.on(Hls.Events.MANIFEST_PARSED, recordUrls);
       engine.on(Hls.Events.LEVELS_UPDATED, recordUrls);
-      if (engine.levels.length > 0) {
-        handleManifestParsed();
-      }
+      recordUrls();
 
       return () => {
-        engine.off(Hls.Events.MANIFEST_PARSED, handleManifestParsed);
+        engine.off(Hls.Events.MANIFEST_PARSED, recordUrls);
         engine.off(Hls.Events.LEVELS_UPDATED, recordUrls);
       };
     });
