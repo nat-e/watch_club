@@ -36,9 +36,8 @@ interface AppFixtures {
    */
   button: (label: string | RegExp) => Locator;
   /**
-   * Fills the text field that shows the label, on every target. A field named only for
-   * accessibility, such as the mobile app's search bar, is `screen.getByRole('textbox', name)`
-   * instead.
+   * Fills the text field with the label, on every target. The label can be that of the field's section
+   * too. The mobile app's search bar is `screen.getByRole('textbox', name)` instead.
    */
   fill: (label: string, value: string) => Promise<void>;
   /** Signs in on the sign-in screen with the credentials. */
@@ -112,7 +111,8 @@ export const test = base.extend<AppFixtures, object, typeof config>({
   fill: async ({device, platform, screen}, use) => {
     await use(async (label, value) => {
       if (platform === 'android') {
-        await screen.getByText(label).tap();
+        // The title of a section can be the same as its field's label, and comes before it
+        await screen.getByText(label).last().tap();
         await device.locator('role=text-field focused').fill(value);
       } else {
         await screen.getByRole('textbox', label).fill(value);
@@ -151,7 +151,10 @@ export const test = base.extend<AppFixtures, object, typeof config>({
       }
       const result = new RegExp(`^${title},? ${contentType}\\W+${year}`);
       await screen.getByRole(platform === 'web' ? 'link' : 'button', result).tap();
-      await screenTitle(title).waitFor();
+      // Android's search shows the title too, in its field and results, but not as a heading
+      const contentTitle =
+        platform === 'android' ? screen.getByRole('heading', title) : screenTitle(title);
+      await contentTitle.waitFor();
     });
   },
 

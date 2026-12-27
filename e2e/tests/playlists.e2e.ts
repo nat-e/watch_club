@@ -6,6 +6,7 @@ import {test} from '../fixtures.ts';
 test("creating a Playlist from a Movie's page adds the Movie to it", async ({
   signedIn: _,
   button,
+  device,
   fill,
   openContent,
   openSection,
@@ -30,12 +31,21 @@ test("creating a Playlist from a Movie's page adds the Movie to it", async ({
   await fill('New playlist', playlistName);
   await button('Create').tap();
   // The new Playlist shows among the others, ticked, once it's created with the Movie
-  const tickedPlaylist =
-    platform === 'web'
-      ? screen.getByRole('checkbox', playlist, {checked: true})
-      : screen.getByRole('button', playlist, {selected: true});
-  await tickedPlaylist.waitFor();
-  await button('Done').tap();
+  switch (platform) {
+    case 'web':
+      await screen.getByRole('checkbox', playlist, {checked: true}).waitFor();
+      break;
+    case 'ios':
+      await screen.getByRole('button', playlist, {selected: true}).waitFor();
+      break;
+    // Its checkboxes have no name, beside the texts of their rows. The new Playlist comes last, and
+    // its text tells it from the field, which holds the same name until it's created
+    case 'android':
+      await device.locator(`role=text label="${playlistName}"`).waitFor();
+      await expect(screen.getByRole('checkbox').last()).toBeChecked();
+      break;
+  }
+  await (platform === 'android' ? screen.getByLabel('Close') : button('Done')).tap();
   await movieTitle.waitFor();
   await openSection('Playlists');
   await screen.getByRole(platform === 'web' ? 'link' : 'button', playlist).tap();
