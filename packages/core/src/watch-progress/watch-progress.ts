@@ -578,10 +578,10 @@ export function useContinueWatchingCard({
   const watched = useWatchedPercent(percent);
   const startedTimeLeft = useTimeLeft(seconds_left);
 
-  const notStarted = play.missingMessage === null ? t($ => $.core.home.notStarted) : null;
+  const notStarted = play.disabledReason === null ? t($ => $.core.home.notStarted) : null;
   const timeLeft = startedTimeLeft ?? notStarted;
   const episodeAndTimeLeft = [play.episode, timeLeft].filter(part => part !== null).join(' · ');
-  return {play, watched, timeLeft, details: play.missingMessage ?? episodeAndTimeLeft};
+  return {play, watched, timeLeft, details: play.disabledReason ?? episodeAndTimeLeft};
 }
 
 /** Returns the time left of a video, such as "42 min left", or null without one. */

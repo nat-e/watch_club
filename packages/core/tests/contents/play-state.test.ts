@@ -149,6 +149,7 @@ describe('buildLibraryOffer for a Book', () => {
       label: 'Download',
       labelWithTitle: 'Download Comet',
       mediaId: 'ebook',
+      disabledReason: null,
     });
   });
 
@@ -191,7 +192,7 @@ describe('buildLibraryOffer for a video', () => {
       kind: 'play',
       mediaId: 'episode-4',
       label: 'Play S01E04',
-      missingMessage: null,
+      disabledReason: null,
     });
   });
 
@@ -206,13 +207,13 @@ describe('buildLibraryOffer for a video', () => {
     expect(offer).toMatchObject({
       kind: 'play',
       mediaId: null,
-      missingMessage: expect.stringContaining('S01E04'),
+      disabledReason: expect.stringContaining('S01E04'),
     });
   });
 
   it('has nothing to play until the play state loads', () => {
     const offer = buildLibraryOffer(comet('movie'), /* nextMedia= */ null, /* isOnTv= */ false, t);
 
-    expect(offer).toMatchObject({mediaId: null, missingMessage: null});
+    expect(offer).toMatchObject({mediaId: null, disabledReason: null});
   });
 });

@@ -4,7 +4,7 @@ Sources sets up where WatchClub imports Media Files from, a folder on the server
 
 ## Add an Automation App Source
 
-The Instance Administrator adds a Radarr Source: WatchClub checks the app's address and API key, and that it's a version WatchClub works with, then lists its quality profiles and root folders, which the Instance Administrator chooses the Source's from. Sonarr, Sportarr and Chaptarr Sources work the same way, and Chaptarr's also lists its ebook metadata profiles, of which the Instance Administrator chooses one for the authors it adds.
+The Instance Administrator adds a Radarr Source: WatchClub checks the app's address and API key, and that it's a version WatchClub works with, then lists its quality profiles and root folders, which the Instance Administrator chooses the Source's from. Sonarr, Sportarr and Chaptarr Sources work the same way, and Chaptarr's also lists its ebook metadata profiles, of which the Instance Administrator chooses one for the authors it adds. Users can then [request](requests.md) the Content that the app downloads, until its last Source is deleted: adding an Automation App Source and deleting any Source publish a change, so that every open app reloads what its Contents offer.
 
 ```mermaid
 sequenceDiagram
@@ -21,6 +21,7 @@ sequenceDiagram
   Administrator->>Web: chooses a quality profile and a root folder
   Web->>Server: POST /api/sources
   Server->>Database: saves the Source, with its API key encrypted
+  Server-)Web: a change for what every Content offers, over the changes stream of every User
 ```
 
 ## Change a Source

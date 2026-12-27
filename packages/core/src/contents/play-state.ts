@@ -17,13 +17,16 @@ import {episodeCode} from './episode-code';
  */
 export const MAX_CONTENTS_PER_CALL = 50;
 
+/** The start of the key of every Content's play state, which reloads them all. */
+export const PLAY_STATES_QUERY_KEY = ['playState'] as const;
+
 /**
  * Returns the query of a Content's play state. Each Content has its own query, and the buttons and
  * posters that ask in the same tick share one call to the API.
  */
 export function playStateQuery(contentId: string) {
   return queryOptions({
-    queryKey: ['playState', contentId] as const,
+    queryKey: [...PLAY_STATES_QUERY_KEY, contentId] as const,
     // The call is shared: a screen the User leaves doesn't cancel what the others wait for
     queryFn: ({client}) =>
       new Promise<api.PlayState>((resolve, reject) => {
@@ -72,7 +75,7 @@ export interface PlayOffer extends PlayLabels {
    */
   mediaId: string | null;
   /** The reason Play can't open the Media, which isn't in the Library, or null when it can */
-  missingMessage: string | null;
+  disabledReason: string | null;
 }
 
 /** Download a Book, as the apps can't open one. */
@@ -87,6 +90,8 @@ export interface DownloadOffer {
    * disabled.
    */
   mediaId: string | null;
+  /** The reason it's disabled, always null: the apps give none for a missing Ebook */
+  disabledReason: null;
 }
 
 /**
@@ -145,6 +150,7 @@ function buildDownloadOffer(
     label: t($ => $.core.downloads.download),
     labelWithTitle: t($ => $.core.downloads.downloadContent, {title}),
     mediaId: nextMedia?.is_in_library === true ? nextMedia.id : null,
+    disabledReason: null,
   };
 }
 
@@ -161,7 +167,7 @@ function buildPlayOffer(
     kind: 'play',
     ...labels,
     mediaId: isInLibrary ? nextMedia.id : null,
-    missingMessage:
+    disabledReason:
       nextMedia === null || isInLibrary
         ? null
         : missingMessage(content.content_type, labels.episode, t),

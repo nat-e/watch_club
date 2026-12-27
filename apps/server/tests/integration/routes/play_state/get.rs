@@ -2,7 +2,10 @@ use axum::http::StatusCode;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
-use watch_club::domain::contents::{ContentType, MediaId};
+use watch_club::domain::{
+    contents::{ContentType, MediaId},
+    sources::servarr::ServarrAppKind,
+};
 use watch_club_test_macros::database_test;
 
 use crate::support::{self, Client};
@@ -39,6 +42,7 @@ async fn offers_to_request_a_movie_then_shows_the_status_of_its_request(db: PgPo
     )
     .await;
     let media_id = support::media_ids(&db, content_id).await[0];
+    support::create_unreachable_app_source(&db, ServarrAppKind::Radarr).await;
     let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
     let uri = format!("/api/contents/play-state?content_ids={content_id}");
@@ -78,14 +82,18 @@ async fn answers_for_every_content_at_once(db: PgPool) {
         support::create_content(&db, ContentType::Movie, "9000001", "Adélie", None).await;
     let brambles_id =
         support::create_content(&db, ContentType::Movie, "9000006", "Brambles", None).await;
+    let frankenstein_id =
+        support::create_content(&db, ContentType::Book, "28722", "Frankenstein", None).await;
+    support::create_unreachable_app_source(&db, ServarrAppKind::Radarr).await;
     let adelie_media_id = support::media_ids(&db, adelie_id).await[0];
+    let frankenstein_media_id = support::media_ids(&db, frankenstein_id).await[0];
     let brambles_media_id = support::add_to_library(&db, brambles_id).await;
     let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
 
     let response = browser
         .get(&format!(
-            "/api/contents/play-state?content_ids={adelie_id}&content_ids={brambles_id}"
+            "/api/contents/play-state?content_ids={adelie_id}&content_ids={brambles_id}&content_ids={frankenstein_id}"
         ))
         .await;
 
@@ -99,6 +107,10 @@ async fn answers_for_every_content_at_once(db: PgPool) {
             brambles_id.to_string(): {
                 "availability": { "kind": "in_library" },
                 "watch_progress": not_started(brambles_media_id, true),
+            },
+            frankenstein_id.to_string(): {
+                "availability": { "kind": "not_requestable" },
+                "watch_progress": not_started(frankenstein_media_id, false),
             },
         })
     );
