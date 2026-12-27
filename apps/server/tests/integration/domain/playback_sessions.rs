@@ -7,7 +7,6 @@ mod watching_now;
 
 use std::time::Duration;
 
-use futures_util::FutureExt as _;
 use sqlx::PgPool;
 use watch_club::{
     AppContext,
@@ -231,25 +230,6 @@ async fn plays_here_unless_another_screen_is_connected(db: PgPool) {
     assert!(viewer.play(phone(), second).await.is_some());
     drop(on_phone);
     assert!(viewer.play(laptop(), second).await.is_some());
-}
-
-#[database_test]
-async fn plays_here_when_this_screen_connected_meanwhile(db: PgPool) {
-    let db = watch_club::db::instrument(db);
-    let viewer = Viewer::new(&db).await;
-    let [first, second] = viewer.media_files[..] else {
-        unreachable!("there are two Episodes");
-    };
-    let _on_phone = viewer.watch_on(phone()).await;
-
-    // It still waits for the database as the laptop takes the session from the phone
-    let mut play = Box::pin(viewer.play(laptop(), second));
-    assert!((&mut play).now_or_never().is_none());
-    viewer.watch_here(laptop(), first).await;
-    let mut on_laptop = viewer.connect(&viewer.ticket(laptop())).await.unwrap();
-
-    assert!(play.await.is_some());
-    assert_eq!(on_laptop.next_message().now_or_never(), None);
 }
 
 #[database_test]

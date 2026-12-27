@@ -668,3 +668,71 @@ impl LastShown {
         playback
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use tokio_util::sync::CancellationToken;
+    use uuid::Uuid;
+
+    use super::*;
+    use crate::domain::{playback::PlayingTracks, playback_sessions::ScreenKind};
+
+    const FIRST: MediaFileId = MediaFileId::from_bytes([1; 16]);
+    const SECOND: MediaFileId = MediaFileId::from_bytes([2; 16]);
+
+    fn ada() -> UserId {
+        serde_json::from_value(Uuid::from_u128(1).to_string().into()).unwrap()
+    }
+
+    fn laptop() -> Screen {
+        Screen {
+            id: ScreenId(Uuid::from_u128(2)),
+            kind: ScreenKind::Browser,
+            name: "Chrome on Mac".to_owned(),
+        }
+    }
+
+    fn screens() -> Screens {
+        Screens::new(Changes::new(CancellationToken::new()))
+    }
+
+    // While `play` reads the database, the Screen that asks can take the session itself
+    #[test]
+    fn never_tells_a_screen_to_open_what_it_asks_to_play() {
+        let screens = screens();
+        screens.play_on(ada(), laptop());
+        let connection_id = ConnectionId::next();
+        let (_, mut heard) = screens.connect(ada(), &laptop(), connection_id).unwrap();
+        let shown = ShownPlayback {
+            snapshot: PlayerSnapshot {
+                media_file_id: FIRST,
+                position: Duration::ZERO,
+                is_paused: false,
+                tracks: PlayingTracks::default(),
+                quality: None,
+            },
+            audio_tracks: Vec::new(),
+            text_tracks: Vec::new(),
+            qualities: Vec::new(),
+        };
+        screens.save_shown(ada(), connection_id, shown);
+
+        assert!(!screens.open_on_another(ada(), laptop().id, SECOND));
+        assert!(!screens.open_on_another(ada(), laptop().id, FIRST));
+        assert!(heard.try_recv().is_err());
+    }
+
+    // A Screen that gave up on a connection opens another one, which can get there first
+    #[test]
+    fn keeps_the_newer_connection_when_the_older_one_comes_late() {
+        let screens = screens();
+        let older = ConnectionId::next();
+        let newer = ConnectionId::next();
+        let (_, mut heard) = screens.connect(ada(), &laptop(), newer).unwrap();
+
+        assert!(screens.connect(ada(), &laptop(), older).is_none());
+        assert!(heard.try_recv().is_err());
+        screens.disconnect(ada(), older);
+        assert!(!heard.is_closed());
+    }
+}

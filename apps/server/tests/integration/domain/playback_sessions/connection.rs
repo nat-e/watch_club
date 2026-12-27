@@ -208,24 +208,6 @@ async fn stops_the_older_connection_of_the_same_screen(db: PgPool) {
 }
 
 #[database_test]
-async fn keeps_its_newer_connection_when_the_older_one_opens_late(db: PgPool) {
-    let db = watch_club::db::instrument(db);
-    let viewer = Viewer::new(&db).await;
-    let ticket = viewer.ticket(phone());
-    viewer.play(phone(), viewer.media_files[0]).await;
-
-    // It still waits for the database as the Screen, which gave up on it, connects again
-    let mut older = Box::pin(viewer.connect(&ticket));
-    assert!((&mut older).now_or_never().is_none());
-    let mut newer = viewer.connect(&ticket).await.unwrap();
-
-    assert!(older.await.is_none());
-    assert_eq!(newer.next_message().now_or_never(), None);
-    show(&newer, viewer.media_files[0]).await;
-    assert!(viewer.session().await.is_some());
-}
-
-#[database_test]
 async fn ends_at_the_next_report_once_its_device_signs_out(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let mut viewer = Viewer::new(&db).await;
