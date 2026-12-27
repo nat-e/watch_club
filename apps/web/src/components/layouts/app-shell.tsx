@@ -12,7 +12,6 @@ import {useTranslation} from 'react-i18next';
 import {toast} from 'sonner';
 import {UserAvatar} from '@/components/accounts/user-avatar';
 import {TvBar} from '@/components/playback-sessions/tv-bar';
-import {Badge} from '@/components/ui/badge';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -26,21 +25,20 @@ import {
   Sidebar,
   SidebarContent,
   SidebarFooter,
-  SidebarGroup,
-  SidebarGroupContent,
-  SidebarHeader,
   SidebarInset,
   SidebarMenu,
+  SidebarMenuBadge,
   SidebarMenuButton,
-  SidebarMenuItem,
+  SidebarMenuLabel,
   SidebarProvider,
   useSidebar,
 } from '@/components/ui/sidebar';
+import {firstCharacter} from '@/lib/first-character';
 
 /**
  * The frame of the pages for signed-in Users: a sidebar with the navigation and their menu, beside
- * the page, over the TV bar while they're on a TV. On phones, the sidebar slides in from each page's
- * bar. Its route must send visitors to sign in, with `requireSignIn`.
+ * the page, over the TV bar while they're on a TV. Its route must send visitors to sign in, with
+ * `requireSignIn`.
  */
 export function AppShell({children}: {children: ReactNode}) {
   const {data: user} = useSuspenseQuery(currentUserQuery);
@@ -57,9 +55,8 @@ export function AppShell({children}: {children: ReactNode}) {
     return null;
   }
 
-  // `open` keeps the sidebar on wide screens, which have no button to bring it back
   return (
-    <SidebarProvider open>
+    <SidebarProvider>
       <AppSidebar user={user} />
       <SidebarInset>
         {children}
@@ -70,13 +67,13 @@ export function AppShell({children}: {children: ReactNode}) {
 }
 
 /**
- * The navigation and the User's menu. On phones, it slides in over the page, and hides once one of
- * its links opens a page.
+ * The navigation and the User's menu. On medium windows, it's a strip of icons, with their names as
+ * tooltips. On phones, it slides in over the page, and hides once one of its links opens a page.
  */
 function AppSidebar({user}: {user: CurrentUser}) {
   const {t} = useTranslation(['web', 'core']);
   const router = useRouter();
-  const {setOpenMobile} = useSidebar();
+  const {mode, setIsSheetOpen} = useSidebar();
   const instanceName = useInstanceName();
   const {data: unseen} = useQuery(unseenCountQuery);
   const {data: unread} = useQuery(unreadCountQuery);
@@ -84,68 +81,68 @@ function AppSidebar({user}: {user: CurrentUser}) {
   useEffect(
     () =>
       router.subscribe('onResolved', () => {
-        setOpenMobile(false);
+        setIsSheetOpen(false);
       }),
-    [router, setOpenMobile],
+    [router, setIsSheetOpen],
   );
 
   return (
-    // No border: the sidebar's color sets it apart from the page
-    <Sidebar className="group-data-[side=left]:border-r-0">
-      <SidebarHeader>
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <SidebarMenuButton size="lg" render={<Link to="/" />}>
-              <span className="font-heading text-base font-semibold">{instanceName}</span>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        </SidebarMenu>
-      </SidebarHeader>
+    <Sidebar>
+      <SidebarMenu>
+        <li>
+          <SidebarMenuButton
+            size="lg"
+            tooltip={instanceName}
+            className="font-heading text-base font-semibold"
+            render={<Link to="/" />}
+          >
+            {/* The strip only has room for the initial */}
+            {mode === 'strip' && <span aria-hidden="true">{firstCharacter(instanceName)}</span>}
+            <SidebarMenuLabel>{instanceName}</SidebarMenuLabel>
+          </SidebarMenuButton>
+        </li>
+      </SidebarMenu>
       <SidebarContent>
-        <SidebarGroup>
-          <SidebarGroupContent>
-            <nav aria-label={t($ => $.web.shell.navigation)}>
-              <SidebarMenu className="gap-px">
-                <SectionLink to="/" icon={icons.HouseIcon} label={t($ => $.core.home.title)} />
-                <SectionLink
-                  to="/browse"
-                  alsoActiveOn={['/search']}
-                  icon={icons.ClapperboardIcon}
-                  label={t($ => $.core.browse.title)}
-                />
-                <SectionLink
-                  to="/playlists"
-                  icon={icons.ListIcon}
-                  label={t($ => $.core.playlists.title)}
-                  count={sharedUnseen?.count}
-                  countLabel={t($ => $.core.playlists.sharedUnseenCount, {
-                    count: sharedUnseen?.count ?? 0,
-                  })}
-                />
-                <SectionLink
-                  to="/inbox"
-                  icon={icons.InboxIcon}
-                  label={t($ => $.core.inbox.title)}
-                  count={unread?.count}
-                  countLabel={t($ => $.core.inbox.unreadCount, {count: unread?.count ?? 0})}
-                />
-                <SectionLink
-                  to="/my-requests"
-                  icon={icons.DownloadIcon}
-                  label={t($ => $.core.myRequests.navigationLabel)}
-                  count={unseen?.count}
-                  countLabel={t($ => $.core.myRequests.unseenCount, {count: unseen?.count ?? 0})}
-                />
-              </SidebarMenu>
-            </nav>
-          </SidebarGroupContent>
-        </SidebarGroup>
+        <nav aria-label={t($ => $.web.shell.navigation)}>
+          <SidebarMenu>
+            <SectionLink to="/" icon={icons.HouseIcon} label={t($ => $.core.home.title)} />
+            <SectionLink
+              to="/browse"
+              alsoActiveOn={['/search']}
+              icon={icons.ClapperboardIcon}
+              label={t($ => $.core.browse.title)}
+            />
+            <SectionLink
+              to="/playlists"
+              icon={icons.ListIcon}
+              label={t($ => $.core.playlists.title)}
+              count={sharedUnseen?.count}
+              countLabel={t($ => $.core.playlists.sharedUnseenCount, {
+                count: sharedUnseen?.count ?? 0,
+              })}
+            />
+            <SectionLink
+              to="/inbox"
+              icon={icons.InboxIcon}
+              label={t($ => $.core.inbox.title)}
+              count={unread?.count}
+              countLabel={t($ => $.core.inbox.unreadCount, {count: unread?.count ?? 0})}
+            />
+            <SectionLink
+              to="/my-requests"
+              icon={icons.DownloadIcon}
+              label={t($ => $.core.myRequests.navigationLabel)}
+              count={unseen?.count}
+              countLabel={t($ => $.core.myRequests.unseenCount, {count: unseen?.count ?? 0})}
+            />
+          </SidebarMenu>
+        </nav>
       </SidebarContent>
-      <SidebarFooter className="border-t border-sidebar-border">
+      <SidebarFooter>
         <SidebarMenu>
-          <SidebarMenuItem>
+          <li>
             <UserMenu user={user} />
-          </SidebarMenuItem>
+          </li>
         </SidebarMenu>
       </SidebarFooter>
     </Sidebar>
@@ -180,11 +177,12 @@ function SectionLink({
   );
 
   return (
-    <SidebarMenuItem>
+    <li>
       <SidebarMenuButton
         isActive={isActive}
-        // Taller for fingers. The current section's text and icon stand out from the others'
-        className="h-9 font-semibold text-muted-foreground pointer-coarse:h-11 hover:text-foreground data-active:bg-selected data-active:font-semibold data-active:text-foreground data-active:hover:bg-selected [&_svg]:text-subtle-foreground data-active:[&_svg]:text-muted-foreground"
+        tooltip={label}
+        // The current section's text and icon stand out from the others'
+        className="font-semibold text-muted-foreground hover:text-foreground data-active:text-foreground [&_svg]:text-subtle-foreground data-active:[&_svg]:text-muted-foreground"
         render={
           <Link
             to={to}
@@ -195,17 +193,15 @@ function SectionLink({
         }
       >
         <Icon />
-        <span className="min-w-0 flex-1 truncate">{label}</span>
+        <SidebarMenuLabel>{label}</SidebarMenuLabel>
         {count > 0 && (
           <>
-            <Badge variant="highlight" size="sm" aria-hidden="true">
-              {count}
-            </Badge>
+            <SidebarMenuBadge aria-hidden="true">{count}</SidebarMenuBadge>
             <span className="sr-only">{countLabel}</span>
           </>
         )}
       </SidebarMenuButton>
-    </SidebarMenuItem>
+    </li>
   );
 }
 
@@ -215,6 +211,7 @@ function SectionLink({
  */
 function UserMenu({user}: {user: CurrentUser}) {
   const {t} = useTranslation(['web', 'core']);
+  const {mode} = useSidebar();
   const queryClient = useQueryClient();
   const signOut = useMutation({
     ...logoutMutation(),
@@ -230,19 +227,21 @@ function UserMenu({user}: {user: CurrentUser}) {
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger render={<SidebarMenuButton size="lg" />}>
-        <UserAvatar user={user} />
-        <span className="flex min-w-0 flex-1 flex-col">
+      <DropdownMenuTrigger render={<SidebarMenuButton size="lg" tooltip={user.username} />}>
+        {/* The button's tooltip already shows the name */}
+        <UserAvatar user={user} showsNameOnHover={false} />
+        <SidebarMenuLabel className="flex flex-col">
           <span className="truncate font-medium">{user.username}</span>
           {user.is_instance_administrator && (
             <span className="truncate text-xs text-muted-foreground">
               {t($ => $.core.user.instanceAdministrator)}
             </span>
           )}
-        </span>
-        <icons.ChevronsUpDownIcon className="ml-auto" />
+        </SidebarMenuLabel>
+        {mode !== 'strip' && <icons.ChevronsUpDownIcon />}
       </DropdownMenuTrigger>
-      <DropdownMenuContent side="top">
+      {/* At least as wide as the full sidebar's button, as the strip's is only as wide as its icon */}
+      <DropdownMenuContent side="top" className="min-w-60">
         <DropdownMenuItem render={<Link to="/settings" />}>
           <icons.SettingsIcon />
           {t($ => $.core.settings.title)}
