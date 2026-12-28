@@ -4,13 +4,12 @@
 
 use std::{collections::HashMap, sync::LazyLock};
 
-use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
-
-use super::languages::{canonical_tag, language_of};
+use super::languages::{canonical_tag, language_of, tag_in_title};
+use crate::utils::text::{fold_case_and_accents, folded_words};
 
 /// The region or script each word names. A European word leaves it to the language: European
 /// Spanish is Spain's, but European French is France's
-const REGIONS: &[(&str, &str)] = &[
+const REGION_WORDS: &[(&str, &str)] = &[
     ("canada", "CA"),
     ("canadian", "CA"),
     ("canadien", "CA"),
@@ -18,11 +17,9 @@ const REGIONS: &[(&str, &str)] = &[
     ("quebec", "CA"),
     ("quebecois", "CA"),
     ("quebecoise", "CA"),
-    ("vfq", "CA"),
     ("france", "FR"),
     ("parisian", "FR"),
     ("parisien", "FR"),
-    ("vff", "FR"),
     ("spain", "ES"),
     ("espana", "ES"),
     ("espagne", "ES"),
@@ -48,6 +45,9 @@ const REGIONS: &[(&str, &str)] = &[
     ("traditionnel", "Hant"),
 ];
 
+/// The region of each dub acronym, which says more than a region: which country dubbed the audio
+const DUB_REGIONS: &[(&str, &str)] = &[("vfq", "CA"), ("vff", "FR")];
+
 /// The words that leave the region to the language, and the region each language then has
 const EUROPEAN_WORDS: &[&str] = &["european", "europeen", "europeenne", "europe"];
 const EUROPEAN_REGIONS: &[(&str, &str)] = &[("es", "ES"), ("pt", "PT"), ("fr", "FR")];
@@ -68,10 +68,18 @@ const SDH_WORDS: &[&str] = &[
     "malentendants",
 ];
 
-const COMMENTARY_WORDS: &[&str] = &["commentary", "commentaries", "commentaire", "commentaires"];
+const COMMENTARY_WORDS: &[&str] = &[
+    "commentary",
+    "commentaries",
+    "commentaire",
+    "commentaires",
+    "komentarz",
+    "komentarze",
+];
 const AUDIO_DESCRIPTION_WORDS: &[&str] = &[
     "ad",
     "audiodescription",
+    "audiodeskrypcja",
     "description",
     "descriptive",
     "described",
@@ -96,7 +104,7 @@ static LANGUAGE_NAMES: LazyLock<HashMap<String, &'static str>> = LazyLock::new(|
             [Some(language.to_name()), language.to_autonym()]
                 .into_iter()
                 .flatten()
-                .map(move |name| (words_of(name), code))
+                .map(move |name| (folded_words(name), code))
         })
         .filter(|(words, _)| !words.is_empty())
         .collect();
@@ -104,13 +112,13 @@ static LANGUAGE_NAMES: LazyLock<HashMap<String, &'static str>> = LazyLock::new(|
     let mut by_name = HashMap::new();
     for (words, code) in &names {
         let name = words.join(" ");
-        if region_of(&name).is_none() {
+        if region_named_by(&name).is_none() {
             by_name.entry(name).or_insert(*code);
         }
     }
     for (words, code) in &names {
         if let [_, .., last] = words.as_slice()
-            && region_of(last).is_none()
+            && region_named_by(last).is_none()
         {
             by_name.entry(last.clone()).or_insert(*code);
         }
@@ -124,7 +132,7 @@ const LANGUAGE_NAME_MAX_WORDS: usize = 3;
 /// The words of a track's title, in lowercase and without accents. A title that is a release's
 /// name has none: its words say nothing about the track.
 #[derive(Debug, Default)]
-pub(super) struct Title {
+pub(crate) struct Title {
     /// Its words, with the hyphens of tags such as `pt-BR`
     tokens: Vec<String>,
     /// Its words, split at hyphens too
@@ -133,11 +141,11 @@ pub(super) struct Title {
 
 impl Title {
     /// Reads the title's words, none for a track without a title.
-    pub(super) fn parse(title: Option<&str>) -> Self {
+    pub(crate) fn parse(title: Option<&str>) -> Self {
         let Some(title) = title else {
             return Self::default();
         };
-        let tokens: Vec<String> = fold(title)
+        let tokens: Vec<String> = fold_case_and_accents(title)
             .split(|c: char| !c.is_alphanumeric() && c != '-')
             .filter(|token| !token.is_empty())
             .map(str::to_owned)
@@ -179,13 +187,10 @@ impl Title {
         {
             return Some(title_code);
         }
-        let region = self.words.iter().find_map(|word| {
-            if EUROPEAN_WORDS.contains(&word.as_str()) {
-                find(EUROPEAN_REGIONS, language)
-            } else {
-                region_of(word)
-            }
-        });
+        let region = self
+            .words
+            .iter()
+            .find_map(|word| region_in_language(word, language));
         match region {
             Some(region) => canonical_tag(&format!("{language}-{region}")).or(Some(tag)),
             None => Some(tag),
@@ -203,13 +208,13 @@ impl Title {
     }
 
     /// Returns whether the title says the track is a commentary.
-    pub(super) fn says_commentary(&self) -> bool {
+    pub(crate) fn says_commentary(&self) -> bool {
         self.has_word(COMMENTARY_WORDS)
     }
 
     /// Returns whether the title says the track is an audio description, for blind and partially
     /// sighted viewers.
-    pub(super) fn says_audio_description(&self) -> bool {
+    pub(crate) fn says_audio_description(&self) -> bool {
         self.has_word(AUDIO_DESCRIPTION_WORDS)
     }
 
@@ -248,7 +253,7 @@ impl Title {
 
         tokens
             .into_iter()
-            .find_map(|token| canonical_tag(token).filter(|tag| language_of(tag).len() == 2))
+            .find_map(|token| tag_in_title(token).filter(|tag| language_of(tag).len() == 2))
     }
 
     /// Returns whether the title has one of the words.
@@ -257,11 +262,17 @@ impl Title {
     }
 }
 
-/// Returns the text in lowercase, without accents: "Québécois" → "quebecois".
-fn fold(text: &str) -> String {
-    text.to_lowercase()
-        .nfd()
-        .filter(|c| !is_combining_mark(*c))
+/// Returns the words of titles that name the region or script of a canonical tag, in lowercase and
+/// without accents, such as "canadien" for `fr-CA`, or none for a tag without them.
+pub(crate) fn region_words(tag: &str) -> Vec<&'static str> {
+    let language = language_of(tag);
+    let is_in_tag = |region: &str| tag.split('-').skip(1).any(|subtag| subtag == region);
+
+    REGION_WORDS
+        .iter()
+        .map(|(word, _)| *word)
+        .chain(EUROPEAN_WORDS.iter().copied())
+        .filter(|word| region_in_language(word, language).is_some_and(is_in_tag))
         .collect()
 }
 
@@ -273,19 +284,19 @@ fn is_track_kind_word(word: &str) -> bool {
         .any(|words| words.contains(&word))
 }
 
-/// Returns the region or script the word names, such as `CA` for "vfq".
-fn region_of(word: &str) -> Option<&'static str> {
-    find(REGIONS, word)
+/// Returns the region or script the word names for this language, such as `PT` for "european" in
+/// Portuguese.
+fn region_in_language(word: &str, language: &str) -> Option<&'static str> {
+    if EUROPEAN_WORDS.contains(&word) {
+        find(EUROPEAN_REGIONS, language)
+    } else {
+        region_named_by(word)
+    }
 }
 
-/// Returns the words of a name, in lowercase and without accents: "Norwegian Bokmål" → `norwegian`,
-/// `bokmal`.
-fn words_of(name: &str) -> Vec<String> {
-    fold(name)
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|word| !word.is_empty())
-        .map(str::to_owned)
-        .collect()
+/// Returns the region or script the word names, such as `CA` for "vfq".
+fn region_named_by(word: &str) -> Option<&'static str> {
+    find(REGION_WORDS, word).or_else(|| find(DUB_REGIONS, word))
 }
 
 /// Returns whether the word is one that only a release's name has, such as `1080p` or `x264`.
@@ -337,6 +348,10 @@ mod tests {
         assert_eq!(language(None, "Track pt-BR").as_deref(), Some("pt-BR"));
         assert_eq!(language(None, "Audio en").as_deref(), Some("en"));
         assert_eq!(language(None, "Track 2"), None);
+        // Words that only look like tags
+        for title in ["No-Music", "In-Stereo", "en-Atmos", "en-2001", "No-Subs"] {
+            assert_eq!(language(None, title), None, "{title}");
+        }
     }
 
     #[test]
@@ -366,6 +381,21 @@ mod tests {
             Some("es-ES")
         );
         assert_eq!(language(Some("fre"), "French").as_deref(), Some("fr"));
+    }
+
+    #[test]
+    fn gives_the_words_of_a_region_but_not_who_dubbed_it() {
+        let quebec = region_words("fr-CA");
+        assert!(quebec.contains(&"canadien"));
+        assert!(!quebec.contains(&"parisien"));
+        assert!(!quebec.contains(&"vfq"));
+        assert!(region_words("pt-PT").contains(&"european"));
+        assert!(region_words("zh-Hant-HK").contains(&"traditional"));
+
+        // A language's code isn't its region: Catalan's isn't Canada
+        for tag in ["ca", "fr", "pt"] {
+            assert!(region_words(tag).is_empty(), "{tag}");
+        }
     }
 
     #[test]

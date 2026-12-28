@@ -141,8 +141,13 @@ export function formatList(items: readonly string[], t: TFunction<'core'>): stri
 
 /** A language, as the apps show it: its name and a flag. */
 export interface LanguageLabel {
-  /** Its name in the app's language, such as "French" or "Canadian French" */
+  /** Its name in the app's language, on its own, such as "French (Canada)" or "Français (Canada)" */
   name: string;
+  /**
+   * Its name within a sentence or a list, where French and Polish write it in lower case:
+   * "français (Canada)"
+   */
+  nameInText: string;
   /** The emoji flag of its country, or of the country that speaks it most, such as 🇫🇷, or a globe */
   flag: string;
 }
@@ -153,8 +158,14 @@ export interface LanguageLabel {
  */
 export function languageLabel(tag: string, appLanguage: string): LanguageLabel | null {
   try {
-    const name = new Intl.DisplayNames([appLanguage], {type: 'language'}).of(tag);
-    if (name === undefined) {
+    // The language, then its region, as the server names the Player's tracks
+    const names = new Intl.DisplayNames([appLanguage], {
+      type: 'language',
+      languageDisplay: 'standard',
+      fallback: 'none',
+    });
+    const nameInText = names.of(tag);
+    if (nameInText === undefined) {
       return null;
     }
     // Adds the likeliest script and region, as `fr-Latn-FR` for `fr`. A region that's no country,
@@ -165,7 +176,11 @@ export function languageLabel(tag: string, appLanguage: string): LanguageLabel |
       locale.maximize().region,
       new Intl.Locale(locale.language).maximize().region,
     ].find(region => region !== undefined && /^[A-Z]{2}$/.test(region));
-    return {name, flag: country === undefined ? '🌐' : flagEmoji(country)};
+    return {
+      name: capitalized(nameInText, appLanguage),
+      nameInText,
+      flag: country === undefined ? '🌐' : flagEmoji(country),
+    };
   } catch (error) {
     // A tag that isn't a language
     if (error instanceof RangeError) {
@@ -173,6 +188,11 @@ export function languageLabel(tag: string, appLanguage: string): LanguageLabel |
     }
     throw error;
   }
+}
+
+/** Returns the text with a capital, in `language`. */
+function capitalized(text: string, language: string): string {
+  return text.charAt(0).toLocaleUpperCase(language) + text.slice(1);
 }
 
 /** Returns a country's flag emoji, from its ISO 3166-1 code: the regional indicators of its letters. */
