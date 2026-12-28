@@ -3,14 +3,23 @@
  * and that reach the same controls on every target, however each platform shows them.
  */
 import {test as base, expect, type Locator, type Screen} from 'e2e';
-import {ADMIN, removeAdminKindles, setUpMailServer, turnOffMailServer} from './api.ts';
+import {
+  createUser,
+  removeAdminKindles,
+  setUpMailServer,
+  type TestUser,
+  turnOffMailServer,
+} from './api.ts';
 import type config from './e2e.config.ts';
 import {type FakeMailServer, startFakeMailServer} from './fake-mail-server.ts';
 import {type FakeScreen, playOnFakeScreen, type ScreenPlay} from './fake-screen.ts';
 import {WORKTREE} from './worktree.ts';
 
-/** The time the development build takes at most to load the app from the Expo dev server */
-const APP_LOAD_TIMEOUT = 30_000;
+/**
+ * The time a screen takes at most to load: the first one, which the development build loads from the
+ * Expo dev server, and Home once signed in
+ */
+const SCREEN_LOAD_TIMEOUT = 30_000;
 
 /** The name of the chip that picks each Content Type in search, by the Content Type's name */
 const CONTENT_TYPE_CHIPS = {
@@ -31,10 +40,12 @@ export interface SearchedContent {
 
 /** The fixtures of a test that opens the app. */
 interface AppFixtures {
+  /** The User of the test, created for it. */
+  user: TestUser;
   /**
    * Opens the app: the web app's root, or the development build on the test stack's Expo dev server.
    * Web starts each test in a new browser, signed out. Android clears the app first, which signs it
-   * out, and iOS opens it as the last test left it.
+   * out, and iOS opens it as it was left.
    */
   openApp: () => Promise<void>;
   /**
@@ -54,13 +65,13 @@ interface AppFixtures {
   signIn: (credentials: {username: string; password: string}) => Promise<void>;
   /** Opens a section of the app, such as Browse: a link of the main navigation on web, a tab on mobile. */
   openSection: (name: string) => Promise<void>;
-  /** Opens the page of a Content, which it searches for from Browse, among its Content Type. */
+  /** Opens the page of a Content of the Library, which it searches for from Browse, among its Content Type. */
   openContent: (content: SearchedContent) => Promise<void>;
   /**
-   * Opens an item of the signed-in User's own menu, such as Settings: on web, the menu of their name,
-   * and on mobile, You, which their avatar opens.
+   * Opens an item, such as Settings, of the menu of the User who's signed in: the test's, or the one
+   * with this name. On web, it's the menu of their name, and on mobile, You, which their avatar opens.
    */
-  openAccountItem: (name: string) => Promise<void>;
+  openAccountItem: (name: string, username?: string) => Promise<void>;
   /**
    * Returns the title of the screen that shows: the page's heading on web, and the navigation bar's
    * title on mobile. When opening a Content's page, use `contentTitle` instead: the screen before can
@@ -79,6 +90,8 @@ interface AppFixtures {
    * the poster shows its action under the pointer.
    */
   revealPosterAction: (poster: Locator, action: Locator) => Promise<void>;
+  /** Closes the pop-up on top, such as the one of the Versions, with its Close button. */
+  closePopup: () => Promise<void>;
   /** Returns a Version in the pop-up that Play opens, by its Definition, such as `720p`. */
   version: (definition: string, options?: {checked: boolean}) => Locator;
   /**
@@ -87,16 +100,23 @@ interface AppFixtures {
    */
   playVersion: (definition?: string) => Promise<void>;
   /**
-   * Plays an Episode on another Screen of the User, or of the one whose session's token it is. The Screen
-   * leaves when the test ends.
+   * Shows the controls of the Player while its video plays. They hide a few seconds after the User last
+   * touched the video, or moved the pointer over it.
    */
-  playOnScreen: (play: ScreenPlay, token?: string) => Promise<FakeScreen>;
+  showPlayerControls: () => Promise<void>;
+  /**
+   * Reports a problem from the form that Report a problem opens: picks what's wrong, writes the
+   * details, and sends it.
+   */
+  sendProblemReport: (category: string, details: string) => Promise<void>;
+  /** Plays on another Screen of the test's User, or of this one. Every Screen leaves as the test ends. */
+  playOnScreen: (play: ScreenPlay, user?: TestUser) => Promise<FakeScreen>;
   /**
    * A Mail Server that the test stack sends its emails through until the test ends. The Instance
    * Administrator starts and ends without a Kindle.
    */
   mailServer: FakeMailServer;
-  /** Opens the app signed in as the Instance Administrator, on Home. */
+  /** Opens the app signed in as the test's User, on Home. */
   signedIn: undefined;
   /** Opens the app signed out, on the sign-in screen. */
   signedOut: undefined;
@@ -104,6 +124,11 @@ interface AppFixtures {
 
 /** e2e's `test`, with the fixtures that open WatchClub and reach its controls on every target. */
 export const test = base.extend<AppFixtures, object, typeof config>({
+  // biome-ignore lint/correctness/noEmptyPattern: e2e reads the fixtures it needs from the pattern
+  user: async ({}, use) => {
+    await use(await createUser());
+  },
+
   openApp: async ({app, device, platform}, use) => {
     await use(async () => {
       switch (platform) {
@@ -168,14 +193,19 @@ export const test = base.extend<AppFixtures, object, typeof config>({
   openContent: async ({contentTitle, openSection, platform, screen, screenTitle}, use) => {
     await use(async ({title, contentType, year}) => {
       await openSection('Browse');
-      // The web app searches from Browse's field, and the mobile app from a search bar it opens
+      // The web app searches from Browse's field, and the mobile app from a search bar it opens. Both
+      // only search the Library before they get the title, as TMDB would answer from the internet
       if (platform === 'web') {
-        await screen.getByRole('combobox', 'Search').fill(title);
-        await screen.getByRole('combobox', 'Search').press('Enter');
+        const searchField = screen.getByRole('combobox', 'Search');
+        await searchField.tap();
+        await screen.getByRole('button', 'On WatchClub').tap();
+        await searchField.fill(title);
+        await searchField.press('Enter');
         // Browse has the same chips as the search page
         await screenTitle('Search').waitFor();
       } else {
         await screen.getByLabel('Search').tap();
+        await screen.getByRole('checkbox', 'On WatchClub').tap();
         await screen.getByRole('textbox', 'Search').fill(title);
       }
       await screen.getByRole('radio', CONTENT_TYPE_CHIPS[contentType]).tap();
@@ -185,10 +215,10 @@ export const test = base.extend<AppFixtures, object, typeof config>({
     });
   },
 
-  openAccountItem: async ({button, platform, screen}, use) => {
-    await use(async name => {
+  openAccountItem: async ({button, platform, screen, user}, use) => {
+    await use(async (name, username = user.username) => {
       if (platform === 'web') {
-        await screen.getByRole('button', new RegExp(ADMIN.username)).tap();
+        await screen.getByRole('button', new RegExp(username)).tap();
         await screen.getByRole('menuitem', name).tap();
       } else {
         await screen.getByRole('button', 'You').tap();
@@ -240,6 +270,16 @@ export const test = base.extend<AppFixtures, object, typeof config>({
     });
   },
 
+  closePopup: async ({platform, screen}, use) => {
+    await use(async () => {
+      // Android shows it as an unnamed button, beside its label
+      await (platform === 'android'
+        ? screen.getByLabel('Close')
+        : screen.getByRole('button', 'Close').last()
+      ).tap();
+    });
+  },
+
   version: async ({screen}, use) => {
     await use((definition, options) =>
       screen.getByRole('radio', new RegExp(`^${definition}\\b`), options),
@@ -257,15 +297,17 @@ export const test = base.extend<AppFixtures, object, typeof config>({
     });
   },
 
-  // biome-ignore lint/correctness/noEmptyPattern: e2e reads the fixtures it needs from the pattern
-  playOnScreen: async ({}, use) => {
-    let fakeScreen: FakeScreen | undefined;
-    await use(async (play, token) => {
-      fakeScreen = await playOnFakeScreen(play, token);
-      return fakeScreen;
+  showPlayerControls: async ({browser, screen}, use) => {
+    await use(async () => {
+      if (browser !== undefined) {
+        // Over the picture, from one point to another
+        await browser.mouse.move(300, 200);
+        await browser.mouse.move(310, 210);
+      } else {
+        // Waits until they hide: they could while the test reaches for one of them
+        await screen.getByRole('button', 'Show the controls').tap();
+      }
     });
-    // The next tests' Play buttons would play on it
-    fakeScreen?.disconnect();
   },
 
   // biome-ignore lint/correctness/noEmptyPattern: e2e reads the fixtures it needs from the pattern
@@ -279,15 +321,46 @@ export const test = base.extend<AppFixtures, object, typeof config>({
     mailServer.stop();
   },
 
-  signedIn: async ({button, openApp, signIn, screenTitle}, use) => {
-    await openApp();
-    const signInButton = button('Sign in');
-    const home = screenTitle('Home');
-    await expect(signInButton.or(home)).toBeVisible({timeout: APP_LOAD_TIMEOUT});
-    if (await signInButton.isVisible()) {
-      await signIn(ADMIN);
+  sendProblemReport: async ({button, platform, screen}, use) => {
+    await use(async (category, details) => {
+      // UI Automator sees Compose's rows and fields unnamed
+      const categoryRow =
+        platform === 'android'
+          ? screen.getByText(category)
+          : screen.getByRole(platform === 'web' ? 'radio' : 'button', category);
+      await categoryRow.tap();
+      const detailsField = screen.getByRole('textbox');
+      if (platform === 'web') {
+        // It would play the video outside the form
+        await detailsField.press('k');
+      }
+      await detailsField.fill(details);
+
+      const send = button('Send report');
+      await send.tap();
+      // UI Automator doesn't see toasts
+      if (platform !== 'android') {
+        await expect(screen.getByText(/^Thanks!/)).toBeVisible();
+      }
+      await expect(send).not.toBeVisible();
+    });
+  },
+
+  playOnScreen: async ({user}, use) => {
+    const fakeScreens: FakeScreen[] = [];
+    await use(async (play, screenUser = user) => {
+      const fakeScreen = await playOnFakeScreen(screenUser, play);
+      fakeScreens.push(fakeScreen);
+      return fakeScreen;
+    });
+    for (const fakeScreen of fakeScreens) {
+      fakeScreen.disconnect();
     }
-    await expect(home).toBeVisible();
+  },
+
+  signedIn: async ({signedOut: _, screenTitle, signIn, user}, use) => {
+    await signIn(user);
+    await expect(screenTitle('Home')).toBeVisible({timeout: SCREEN_LOAD_TIMEOUT});
     await use(undefined);
   },
 
@@ -299,7 +372,7 @@ export const test = base.extend<AppFixtures, object, typeof config>({
       await app.clearState();
     }
     await openApp();
-    await expect(button('Sign in')).toBeVisible({timeout: APP_LOAD_TIMEOUT});
+    await expect(button('Sign in')).toBeVisible({timeout: SCREEN_LOAD_TIMEOUT});
     await use(undefined);
   },
 });

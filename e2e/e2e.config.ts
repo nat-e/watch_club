@@ -43,7 +43,7 @@ export default defineConfig({
       app: {bundleId: BUNDLE_ID, permissions: 'all'},
     },
   ],
-  // The tests of every target share the test stack's database, and some change the data they read,
-  // such as the Instance Administrator's language: one runs at a time
+  // The tests of every target share the test stack, and a Mac is slow with two phones: one runs at a
+  // time
   workers: 1,
 });

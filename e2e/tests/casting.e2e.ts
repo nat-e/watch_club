@@ -1,11 +1,10 @@
 import {expect} from 'e2e';
 import {stopInEpisode} from '../api.ts';
+import {TV_SHOW, tvShowEpisode} from '../catalog.ts';
 import {test} from '../fixtures.ts';
 
-/** The TMDB ID of BBS: The Documentary, whose Episodes 5 and 6 the dev catalog has */
-const TV_SHOW_TMDB_ID = '84836';
-
-test('The Remote controls the TV that the User casts to', async ({
+// The mobile app only casts to a real Chromecast
+test('The Remote controls the TV that the User casts to', {platforms: ['web']}, async ({
   signedIn: _,
   browser,
   button,
@@ -14,15 +13,11 @@ test('The Remote controls the TV that the User casts to', async ({
   playVersion,
   screen,
   screenTitle,
+  user,
 }) => {
-  if (browser === undefined) {
-    test.skip('The mobile app only casts to a real Chromecast');
-    return;
-  }
-
   // Its video lasts 4 minutes
-  const episode = await stopInEpisode(TV_SHOW_TMDB_ID, /* episodeNumber= */ 5, /* seconds= */ 60);
-  await openContent({title: 'BBS: The Documentary', contentType: 'TV show', year: 2005});
+  const episode = await stopInEpisode(user, tvShowEpisode(5), /* seconds= */ 60);
+  await openContent(TV_SHOW);
   // The web app only casts from Chrome, which the tests' browser doesn't say it is
   await browser.addInitScript('window.chrome ??= {};');
   await browser.reload();
