@@ -8,20 +8,19 @@ import {execFileSync} from 'node:child_process';
 import {mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
-import {buildNativeApp} from './native-build.mjs';
 
 const APP_ROOT = path.resolve(import.meta.dirname, '..');
-const {version} = JSON.parse(readFileSync(path.join(APP_ROOT, 'app.json'), 'utf8')).expo;
+const VERSION = JSON.parse(readFileSync(path.join(APP_ROOT, 'app.json'), 'utf8')).expo.version;
 
 const RELEASE_FOLDER = path.resolve(APP_ROOT, '../../tmp/android-release');
-const UNSIGNED_APK = path.join(RELEASE_FOLDER, `watchclub-${version}-unsigned.apk`);
-const SIGNED_APK = path.join(RELEASE_FOLDER, `watchclub-${version}.apk`);
+const UNSIGNED_APK = path.join(RELEASE_FOLDER, `watchclub-${VERSION}-unsigned.apk`);
+const SIGNED_APK = path.join(RELEASE_FOLDER, `watchclub-${VERSION}.apk`);
 
 const [action] = process.argv.slice(2);
 
 switch (action) {
   case 'build':
-    buildUnsignedApk();
+    await buildUnsignedApk();
     console.log(UNSIGNED_APK);
     break;
   case 'sign':
@@ -33,7 +32,10 @@ switch (action) {
 }
 
 /** Builds the APK without a signature. */
-function buildUnsignedApk() {
+async function buildUnsignedApk() {
+  // Only loaded here, so that signing can never load a package through it
+  const {buildNativeApp} = await import('./native-build.mjs');
+
   // Sentry's Gradle plugin would upload the source maps, and fail without a token
   process.env.SENTRY_DISABLE_AUTO_UPLOAD = 'true';
 
