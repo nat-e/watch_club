@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT t.media_file_id AS \"media_file_id: MediaFileId\", t.stream_index, t.codec,\n            t.language, t.title, t.is_default, t.is_forced, t.is_sdh,\n            s.path AS \"subtitle_file_path?\"\n        FROM text_tracks t\n        LEFT JOIN subtitle_files s ON s.id = t.subtitle_file_id\n        WHERE t.media_file_id = ANY($1)\n        ORDER BY s.path NULLS FIRST, t.stream_index\n        ",
+  "query": "\n        SELECT t.media_file_id AS \"media_file_id: MediaFileId\", t.id, t.stream_index, t.codec,\n            t.title, t.is_default, coalesce(t.corrected_language, t.language) AS language,\n            coalesce(t.corrected_is_forced, t.is_forced) AS \"is_forced!\",\n            coalesce(t.corrected_is_sdh, t.is_sdh) AS \"is_sdh!\",\n            t.language AS detected_language, t.is_forced AS detected_is_forced,\n            t.is_sdh AS detected_is_sdh, s.path AS \"subtitle_file_path?\"\n        FROM text_tracks t\n        LEFT JOIN subtitle_files s ON s.id = t.subtitle_file_id\n        WHERE t.media_file_id = ANY($1)\n        ORDER BY s.path NULLS FIRST, t.stream_index\n        ",
   "describe": {
     "columns": [
       {
@@ -16,6 +16,17 @@
       },
       {
         "ordinal": 1,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "text_tracks",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
         "name": "stream_index",
         "type_info": "Int4",
         "origin": {
@@ -26,24 +37,13 @@
         }
       },
       {
-        "ordinal": 2,
+        "ordinal": 3,
         "name": "codec",
         "type_info": "Text",
         "origin": {
           "Table": {
             "table": "text_tracks",
             "name": "codec"
-          }
-        }
-      },
-      {
-        "ordinal": 3,
-        "name": "language",
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "text_tracks",
-            "name": "language"
           }
         }
       },
@@ -71,7 +71,36 @@
       },
       {
         "ordinal": 6,
-        "name": "is_forced",
+        "name": "language",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "is_forced!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "is_sdh!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "detected_language",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "text_tracks",
+            "name": "language"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "detected_is_forced",
         "type_info": "Bool",
         "origin": {
           "Table": {
@@ -81,8 +110,8 @@
         }
       },
       {
-        "ordinal": 7,
-        "name": "is_sdh",
+        "ordinal": 11,
+        "name": "detected_is_sdh",
         "type_info": "Bool",
         "origin": {
           "Table": {
@@ -92,7 +121,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 12,
         "name": "subtitle_file_path?",
         "type_info": "Text",
         "origin": {
@@ -112,13 +141,17 @@
       false,
       false,
       false,
-      true,
+      false,
       true,
       false,
+      null,
+      null,
+      null,
+      true,
       false,
       false,
       false
     ]
   },
-  "hash": "deb9776edd2dccbf1afd4d5f0f67d3d7c5b881b3db16c27d14fb6f8f502c3f61"
+  "hash": "b056c0c62f2160d2032d872f6841c868ee4225bf2aba67ba10bccc23d88f4813"
 }

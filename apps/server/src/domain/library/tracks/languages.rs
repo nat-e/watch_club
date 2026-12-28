@@ -21,7 +21,7 @@ const JAPANESE_CODE_IN_TITLES: &str = "jap";
 /// that ISO 639 doesn't know, or one that isn't, such as `und`.
 ///
 /// It leaves out the rest of a tag, such as the variant of `ca-valencia`, which files have too.
-pub(super) fn canonical_tag(text: &str) -> Option<String> {
+pub(in crate::domain::library) fn canonical_tag(text: &str) -> Option<String> {
     let mut locale: Locale = text.trim().parse().ok()?;
     // CLDR's aliases turn ISO 639-2 codes into ISO 639-1 ones, such as `fre` into `fr`. Building
     // the canonicalizer only points at data compiled into the server

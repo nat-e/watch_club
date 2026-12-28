@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE audio_tracks\n        SET corrected_language = nullif($3, language)\n        WHERE id = $1 AND media_file_id = $2\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "33731c904201bb8006bd8d2bcbd96afeb058d243c874be4867719a81be911ece"
+}

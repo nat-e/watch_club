@@ -285,6 +285,39 @@ describe('mediaFileDetails', () => {
     expect(details.subtitleTracks[0]).toMatchObject({isSdh: true, isForced: false});
   });
 
+  it('gives what to correct of a track: the details in use, and the detected ones', () => {
+    const file: MediaFile = {
+      ...mediaFile('Waxworks.mkv'),
+      // biome-ignore-start lint/style/useNamingConvention: the API uses snake_case field names
+      audio_tracks: [{...audioTrack('da', 6), detected: {language: 'en'}}],
+      text_tracks: [
+        {
+          ...textTrack('da'),
+          is_sdh: true,
+          detected: {language: null, is_forced: true, is_sdh: false},
+        },
+      ],
+      // biome-ignore-end lint/style/useNamingConvention: the API uses snake_case field names
+    };
+
+    const details = mediaFileDetails(file, 'en-US');
+
+    expect(details.audioTracks[0]?.correctable).toEqual({
+      id: 'audio-track-1',
+      mediaFileId: 'file-1',
+      kind: 'audio',
+      details: {language: 'da', isForced: false, isSdh: false},
+      detected: {language: 'en', isForced: false, isSdh: false},
+    });
+    expect(details.subtitleTracks[0]?.correctable).toEqual({
+      id: 'text-track-1',
+      mediaFileId: 'file-1',
+      kind: 'text',
+      details: {language: 'da', isForced: false, isSdh: true},
+      detected: {language: null, isForced: true, isSdh: false},
+    });
+  });
+
   it('can play a matched video, but not an Unmatched one or an ebook', () => {
     const matched: MediaFile = {
       ...mediaFile('The Paper Comet.mkv'),
@@ -334,6 +367,7 @@ function audioTrack(
   channels: number | null,
 ): MediaFile['audio_tracks'][number] {
   return {
+    id: 'audio-track-1',
     // biome-ignore-start lint/style/useNamingConvention: the API uses snake_case field names
     stream_index: 1,
     codec: 'eac3',
@@ -343,6 +377,7 @@ function audioTrack(
     is_default: false,
     is_commentary: false,
     is_audio_description: false,
+    detected: {language},
     // biome-ignore-end lint/style/useNamingConvention: the API uses snake_case field names
   };
 }
@@ -350,6 +385,7 @@ function audioTrack(
 /** Returns an SRT Text Track of the video, in the language. */
 function textTrack(language: string): MediaFile['text_tracks'][number] {
   return {
+    id: 'text-track-1',
     // biome-ignore-start lint/style/useNamingConvention: the API uses snake_case field names
     stream_index: 2,
     codec: 'subrip',
@@ -358,6 +394,7 @@ function textTrack(language: string): MediaFile['text_tracks'][number] {
     is_default: false,
     is_forced: false,
     is_sdh: false,
+    detected: {language, is_forced: false, is_sdh: false},
     subtitle_file_path: null,
     // biome-ignore-end lint/style/useNamingConvention: the API uses snake_case field names
   };

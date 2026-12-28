@@ -19,7 +19,7 @@ use crate::{
     domain::{
         accounts::preferences::Locale,
         contents::{ContentId, ExternalContentId, Image, MediaId, MediaType},
-        library::tracks::{self, AudioTrack, Definition, TextTrack, VideoTrack},
+        library::tracks::{self, AudioTrack, Definition, TextTrack, TrackId, VideoTrack},
         sources::SourceId,
     },
 };
@@ -117,7 +117,7 @@ pub struct MediaFile {
     /// In watching order, such as two TV Show Episodes
     pub parts: Vec<HeldPart>,
     pub video_tracks: Vec<VideoTrack>,
-    pub audio_tracks: Vec<AudioTrack>,
+    pub audio_tracks: Vec<MediaFileAudioTrack>,
     /// The video's, then each Subtitle File's
     pub text_tracks: Vec<MediaFileTextTrack>,
 }
@@ -156,15 +156,44 @@ pub struct HeldPart {
     pub name: Option<String>,
 }
 
-/// A Text Track of a Media File, with the Subtitle File it's in.
+/// An Audio Track of a Media File, with its Track Correction if it has one, and what was detected in
+/// its file.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
+pub struct MediaFileAudioTrack {
+    pub id: TrackId,
+    #[serde(flatten)]
+    pub track: AudioTrack,
+    pub detected: DetectedAudioTrack,
+}
+
+/// The details detected in an Audio Track's file, which a Track Correction overrides.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
+pub struct DetectedAudioTrack {
+    #[schema(required = true)]
+    pub language: Option<String>,
+}
+
+/// A Text Track of a Media File, with its Track Correction if it has one, what was detected in its
+/// file, and the Subtitle File it's in.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
 pub struct MediaFileTextTrack {
+    pub id: TrackId,
     #[serde(flatten)]
     pub track: TextTrack,
+    pub detected: DetectedTextTrack,
     /// The path of its Subtitle File, relative to its Source's folder, or null when it's in the
     /// video
     #[schema(required = true)]
     pub subtitle_file_path: Option<String>,
+}
+
+/// The details detected in a Text Track's file, which a Track Correction overrides.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
+pub struct DetectedTextTrack {
+    #[schema(required = true)]
+    pub language: Option<String>,
+    pub is_forced: bool,
+    pub is_sdh: bool,
 }
 
 /// Returns a page of the Media Files that match the query, with their texts in the Locale: the last
@@ -426,7 +455,7 @@ async fn read_parts(
 #[derive(Default)]
 struct FileTracks {
     video: Vec<VideoTrack>,
-    audio: Vec<AudioTrack>,
+    audio: Vec<MediaFileAudioTrack>,
     text: Vec<MediaFileTextTrack>,
 }
 
@@ -474,8 +503,9 @@ async fn read_tracks(
 
     let audio_tracks = sqlx::query!(
         r#"
-        SELECT media_file_id AS "media_file_id: MediaFileId", stream_index, codec, language, title,
-            channels, is_default, is_commentary, is_audio_description
+        SELECT media_file_id AS "media_file_id: MediaFileId", id, stream_index, codec,
+            coalesce(corrected_language, language) AS language, language AS detected_language,
+            title, channels, is_default, is_commentary, is_audio_description
         FROM audio_tracks
         WHERE media_file_id = ANY($1)
         ORDER BY stream_index
@@ -491,23 +521,32 @@ async fn read_tracks(
             .entry(row.media_file_id)
             .or_default()
             .audio
-            .push(AudioTrack {
-                stream_index: row.stream_index,
-                codec: row.codec,
-                language: row.language,
-                title: row.title,
-                channels: row.channels,
-                is_default: row.is_default,
-                is_commentary: row.is_commentary,
-                is_audio_description: row.is_audio_description,
+            .push(MediaFileAudioTrack {
+                id: row.id,
+                track: AudioTrack {
+                    stream_index: row.stream_index,
+                    codec: row.codec,
+                    language: row.language,
+                    title: row.title,
+                    channels: row.channels,
+                    is_default: row.is_default,
+                    is_commentary: row.is_commentary,
+                    is_audio_description: row.is_audio_description,
+                },
+                detected: DetectedAudioTrack {
+                    language: row.detected_language,
+                },
             });
     }
 
     let text_tracks = sqlx::query!(
         r#"
-        SELECT t.media_file_id AS "media_file_id: MediaFileId", t.stream_index, t.codec,
-            t.language, t.title, t.is_default, t.is_forced, t.is_sdh,
-            s.path AS "subtitle_file_path?"
+        SELECT t.media_file_id AS "media_file_id: MediaFileId", t.id, t.stream_index, t.codec,
+            t.title, t.is_default, coalesce(t.corrected_language, t.language) AS language,
+            coalesce(t.corrected_is_forced, t.is_forced) AS "is_forced!",
+            coalesce(t.corrected_is_sdh, t.is_sdh) AS "is_sdh!",
+            t.language AS detected_language, t.is_forced AS detected_is_forced,
+            t.is_sdh AS detected_is_sdh, s.path AS "subtitle_file_path?"
         FROM text_tracks t
         LEFT JOIN subtitle_files s ON s.id = t.subtitle_file_id
         WHERE t.media_file_id = ANY($1)
@@ -525,6 +564,7 @@ async fn read_tracks(
             .or_default()
             .text
             .push(MediaFileTextTrack {
+                id: row.id,
                 track: TextTrack {
                     stream_index: row.stream_index,
                     codec: row.codec,
@@ -533,6 +573,11 @@ async fn read_tracks(
                     is_default: row.is_default,
                     is_forced: row.is_forced,
                     is_sdh: row.is_sdh,
+                },
+                detected: DetectedTextTrack {
+                    language: row.detected_language,
+                    is_forced: row.detected_is_forced,
+                    is_sdh: row.detected_is_sdh,
                 },
                 subtitle_file_path: row.subtitle_file_path,
             });

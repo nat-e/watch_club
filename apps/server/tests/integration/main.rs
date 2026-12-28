@@ -89,6 +89,8 @@ mod routes {
         mod update_preferences;
     }
     mod media_files {
+        mod correct_audio_track;
+        mod correct_text_track;
         mod list;
         mod match_media;
         mod remove;

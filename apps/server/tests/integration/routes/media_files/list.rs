@@ -61,15 +61,15 @@ async fn returns_a_page_of_media_files_in_the_administrators_locale(db: PgPool) 
         audio AS (
             INSERT INTO audio_tracks (
                 media_file_id, stream_index, codec, language, title, channels, is_default,
-                is_commentary, is_audio_description
+                is_commentary, is_audio_description, corrected_language
             )
-            VALUES ($1, 1, 'eac3', 'fr', 'Français', 6, true, false, false)
+            VALUES ($1, 1, 'eac3', 'fr', 'Français', 6, true, false, false, 'fr-CA')
         )
         INSERT INTO text_tracks (
             media_file_id, subtitle_file_id, stream_index, codec, language, title, is_default,
-            is_forced, is_sdh
+            is_forced, is_sdh, corrected_is_sdh
         )
-        SELECT $1, id, 0, 'subrip', 'en', 'en', false, false, false
+        SELECT $1, id, 0, 'subrip', 'en', 'en', false, false, false, true
         FROM subtitle_file
         "#,
         media_file_id as MediaFileId,
@@ -85,6 +85,10 @@ async fn returns_a_page_of_media_files_in_the_administrators_locale(db: PgPool) 
     assert_eq!(response.status, StatusCode::OK, "{response:?}");
     let added_at = response.body["media_files"][0]["added_at"].clone();
     assert!(added_at.is_string(), "{added_at}");
+    let audio_track_id = response.body["media_files"][0]["audio_tracks"][0]["id"].clone();
+    assert!(audio_track_id.is_string(), "{audio_track_id}");
+    let text_track_id = response.body["media_files"][0]["text_tracks"][0]["id"].clone();
+    assert!(text_track_id.is_string(), "{text_track_id}");
     assert_eq!(
         response.body,
         json!({
@@ -129,23 +133,27 @@ async fn returns_a_page_of_media_files_in_the_administrators_locale(db: PgPool) 
                     "is_default": true,
                 }],
                 "audio_tracks": [{
+                    "id": audio_track_id,
                     "stream_index": 1,
                     "codec": "eac3",
-                    "language": "fr",
+                    "language": "fr-CA",
                     "title": "Français",
                     "channels": 6,
                     "is_default": true,
                     "is_commentary": false,
                     "is_audio_description": false,
+                    "detected": {"language": "fr"},
                 }],
                 "text_tracks": [{
+                    "id": text_track_id,
                     "stream_index": 0,
                     "codec": "subrip",
                     "language": "en",
                     "title": "en",
                     "is_default": false,
                     "is_forced": false,
-                    "is_sdh": false,
+                    "is_sdh": true,
+                    "detected": {"language": "en", "is_forced": false, "is_sdh": false},
                     "subtitle_file_path": "Adélie (2003)/Adélie (2003).en.srt",
                 }],
             }],

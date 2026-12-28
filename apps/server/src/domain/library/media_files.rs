@@ -16,11 +16,13 @@
 //! The Instance Administrator looks through the Media Files in the Media Browser, and fixes them:
 //! a match by hand only replaces a file's Parts, which imports keep, as they only match new files.
 //! Removing a Media File leaves its file on disk: the next import of its Source brings it back as a
-//! new file, and matches it again.
+//! new file, and matches it again. A Track Correction says what a track really is, and wins over
+//! what its file says until another file replaces it.
 //!
 //! Users download the files, as they are on disk: `list_downloadable_files` says which ones hold a
 //! Media.
 
+mod corrections;
 mod disk;
 mod downloads;
 mod listing;
@@ -42,12 +44,16 @@ use self::store::{
     FileContents, FileUpdate, MediaFileToSave, RemovedCounts, SavedMediaFile, SubtitleFileToSave,
 };
 pub use self::{
+    corrections::{
+        CorrectTrackError, TextTrackCorrection, correct_audio_track, correct_text_track,
+    },
     downloads::{
         DownloadDetails, DownloadPart, DownloadableFile, get_file_path, list_downloadable_files,
     },
     listing::{
-        HeldPart, MediaFile, MediaFileContent, MediaFilePage, MediaFileQuery, MediaFileSort,
-        MediaFileTextTrack, SortDirection, list,
+        DetectedAudioTrack, DetectedTextTrack, HeldPart, MediaFile, MediaFileAudioTrack,
+        MediaFileContent, MediaFilePage, MediaFileQuery, MediaFileSort, MediaFileTextTrack,
+        SortDirection, list,
     },
     store::{
         MatchByHandError, RemoveMediaFileError, SavedAudioTrack, SavedTextTrack, SavedVideo,

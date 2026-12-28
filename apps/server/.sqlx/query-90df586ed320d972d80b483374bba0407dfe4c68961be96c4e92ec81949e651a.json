@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE text_tracks\n        SET language = NULL, is_sdh = true, corrected_language = 'en', corrected_is_forced = true,\n            corrected_is_sdh = false\n        WHERE subtitle_file_id IS NOT NULL\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "90df586ed320d972d80b483374bba0407dfe4c68961be96c4e92ec81949e651a"
+}

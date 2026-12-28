@@ -18,9 +18,13 @@ use crate::{
     db::Pool,
     domain::{
         contents::MediaId,
-        library::media_files::{
-            self, MatchByHandError, MediaFileId, MediaFilePage, MediaFileQuery, MediaFileSort,
-            RemoveMediaFileError, SortDirection,
+        library::{
+            media_files::{
+                self, CorrectTrackError, MatchByHandError, MediaFileId, MediaFilePage,
+                MediaFileQuery, MediaFileSort, RemoveMediaFileError, SortDirection,
+                TextTrackCorrection,
+            },
+            tracks::TrackId,
         },
         sources::SourceId,
     },
@@ -35,6 +39,8 @@ pub(super) fn routes() -> OpenApiRouter<AppContext> {
         .routes(routes!(list_media_files))
         .routes(routes!(remove_media_file))
         .routes(routes!(match_media_file))
+        .routes(routes!(correct_audio_track))
+        .routes(routes!(correct_text_track))
 }
 
 /// The schemas that only the Media Browser's parameters use, such as `MediaFileSort`. Without
@@ -131,6 +137,91 @@ struct MediaFileMediaBody {
     media_ids: BTreeSet<MediaId>,
 }
 
+/// Corrects the language of an Audio Track that its file marks wrongly. Later imports of the same
+/// file keep the correction.
+#[utoipa::path(
+    put,
+    path = "/media-files/{id}/audio-tracks/{track_id}/correction",
+    params(
+        ("id" = MediaFileId, Path, description = "The Media File's ID"),
+        ("track_id" = TrackId, Path, description = "The Audio Track's ID"),
+    ),
+    request_body = AudioTrackCorrectionBody,
+    responses(
+        (status = NO_CONTENT, description = "Corrected"),
+        (status = NOT_FOUND, body = ErrorBody<CorrectTrackRequestError>, description = "The Media File has no such Audio Track, such as when an import read it again since"),
+        (status = UNPROCESSABLE_ENTITY, body = ErrorBody<CorrectTrackRequestError>, description = "The language is unknown"),
+    ),
+    security(("session_cookie" = ["instance_administrator"]), ("session_token" = ["instance_administrator"])),
+)]
+async fn correct_audio_track(
+    State(db): State<Pool>,
+    _: InstanceAdministrator,
+    Path((id, track_id)): Path<(MediaFileId, TrackId)>,
+    Json(body): Json<AudioTrackCorrectionBody>,
+) -> Result<StatusCode, CorrectTrackRequestError> {
+    media_files::correct_audio_track(&db, id, track_id, body.language.as_deref()).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// What an Audio Track really is.
+#[derive(Deserialize, ToSchema)]
+#[schema(as = AudioTrackCorrection)]
+struct AudioTrackCorrectionBody {
+    /// A BCP 47 tag, such as `da` or `fr-CA`, or null for what its file says
+    // Required even though it can be null, so that leaving it out doesn't clear the correction
+    #[serde(deserialize_with = "Option::deserialize")]
+    #[schema(required = true)]
+    language: Option<String>,
+}
+
+/// Corrects the details of a Text Track that its file marks wrongly: its language, and whether it's
+/// forced or SDH. Later imports of the same file keep the correction.
+#[utoipa::path(
+    put,
+    path = "/media-files/{id}/text-tracks/{track_id}/correction",
+    params(
+        ("id" = MediaFileId, Path, description = "The Media File's ID"),
+        ("track_id" = TrackId, Path, description = "The Text Track's ID"),
+    ),
+    request_body = TextTrackCorrectionBody,
+    responses(
+        (status = NO_CONTENT, description = "Corrected"),
+        (status = NOT_FOUND, body = ErrorBody<CorrectTrackRequestError>, description = "The Media File has no such Text Track, such as when an import read it again since"),
+        (status = UNPROCESSABLE_ENTITY, body = ErrorBody<CorrectTrackRequestError>, description = "The language is unknown"),
+    ),
+    security(("session_cookie" = ["instance_administrator"]), ("session_token" = ["instance_administrator"])),
+)]
+async fn correct_text_track(
+    State(db): State<Pool>,
+    _: InstanceAdministrator,
+    Path((id, track_id)): Path<(MediaFileId, TrackId)>,
+    Json(body): Json<TextTrackCorrectionBody>,
+) -> Result<StatusCode, CorrectTrackRequestError> {
+    let correction = TextTrackCorrection {
+        language: body.language,
+        is_forced: body.is_forced,
+        is_sdh: body.is_sdh,
+    };
+    media_files::correct_text_track(&db, id, track_id, &correction).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// What a Text Track really is.
+#[derive(Deserialize, ToSchema)]
+#[schema(as = TextTrackCorrection)]
+struct TextTrackCorrectionBody {
+    /// A BCP 47 tag, such as `da` or `fr-CA`, or null for what its file says
+    // Required even though it can be null, so that leaving it out doesn't clear the correction
+    #[serde(deserialize_with = "Option::deserialize")]
+    #[schema(required = true)]
+    language: Option<String>,
+    /// Whether it only translates what the audio's language doesn't cover
+    is_forced: bool,
+    /// Whether it also describes sounds, for deaf and hard of hearing viewers
+    is_sdh: bool,
+}
+
 /// Removes the Media File from WatchClub, with its tracks and Subtitle Files. Its file stays on
 /// disk, and the next Media Import of its Source brings it back, and matches it again.
 #[utoipa::path(
@@ -210,6 +301,40 @@ impl IntoResponse for RemoveMediaFileRequestError {
     fn into_response(self) -> Response {
         let status = match self {
             Self::NotFound => StatusCode::NOT_FOUND,
+            Self::Internal(error) => return ApiError::from(error).into_response(),
+        };
+        error::response(status, &self)
+    }
+}
+
+/// The failures of a request to correct a track.
+#[derive(Debug, Serialize, ToSchema, thiserror::Error)]
+#[serde(tag = "code", rename_all = "snake_case")]
+enum CorrectTrackRequestError {
+    #[error("no such track in the Media File")]
+    NotFound,
+    #[error("the language is unknown")]
+    UnknownLanguage,
+    #[error(transparent)]
+    #[serde(skip)]
+    Internal(#[from] anyhow::Error),
+}
+
+impl From<CorrectTrackError> for CorrectTrackRequestError {
+    fn from(error: CorrectTrackError) -> Self {
+        match error {
+            CorrectTrackError::TrackNotFound => Self::NotFound,
+            CorrectTrackError::UnknownLanguage => Self::UnknownLanguage,
+            CorrectTrackError::Internal(error) => Self::Internal(error),
+        }
+    }
+}
+
+impl IntoResponse for CorrectTrackRequestError {
+    fn into_response(self) -> Response {
+        let status = match self {
+            Self::NotFound => StatusCode::NOT_FOUND,
+            Self::UnknownLanguage => StatusCode::UNPROCESSABLE_ENTITY,
             Self::Internal(error) => return ApiError::from(error).into_response(),
         };
         error::response(status, &self)

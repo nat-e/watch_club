@@ -53,11 +53,12 @@ pub async fn list_video_summaries(
         SELECT f.id AS "id: MediaFileId", f.source_id, f.path, f.size, f.bit_rate AS "bit_rate!",
             v.width, v.height, v.hdr_format IS NOT NULL AS "is_hdr!",
             ARRAY(
-                SELECT a.language
+                SELECT spoken.language
                 FROM audio_tracks a
-                WHERE a.media_file_id = f.id AND a.language IS NOT NULL
+                CROSS JOIN LATERAL (SELECT coalesce(a.corrected_language, a.language)) spoken (language)
+                WHERE a.media_file_id = f.id AND spoken.language IS NOT NULL
                     AND NOT a.is_commentary AND NOT a.is_audio_description
-                GROUP BY a.language
+                GROUP BY spoken.language
                 ORDER BY min(a.stream_index)
             ) AS "audio_languages!"
         FROM media_files f

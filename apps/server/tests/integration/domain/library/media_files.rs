@@ -1,6 +1,6 @@
 //! The Media Browser, through `library::media_files`: the Media Files it lists, how its search,
-//! filters and sorts narrow and order them, its pages, and matching a Media File by hand or
-//! removing it.
+//! filters and sorts narrow and order them, its pages, matching a Media File by hand, correcting its
+//! tracks, or removing it.
 
 use std::{collections::BTreeSet, num::NonZeroU32};
 
@@ -15,10 +15,12 @@ use watch_club::{
         library::{
             LibrarySort,
             media_files::{
-                self, HeldPart, MatchByHandError, MediaFileId, MediaFilePage, MediaFileQuery,
-                MediaFileSort, RemoveMediaFileError, SortDirection,
+                self, CorrectTrackError, DetectedAudioTrack, DetectedTextTrack, HeldPart,
+                MatchByHandError, MediaFileAudioTrack, MediaFileId, MediaFilePage, MediaFileQuery,
+                MediaFileSort, MediaFileTextTrack, RemoveMediaFileError, SortDirection,
+                TextTrackCorrection,
             },
-            tracks::{AudioTrack, TextTrack, VideoTrack},
+            tracks::{AudioTrack, TextTrack, TrackId, VideoTrack},
         },
         requests,
         sources::SourceId,
@@ -261,9 +263,14 @@ mod list {
                 is_default: true,
             }]
         );
+        let audio_tracks: Vec<&AudioTrack> = media_file
+            .audio_tracks
+            .iter()
+            .map(|track| &track.track)
+            .collect();
         assert_eq!(
-            media_file.audio_tracks,
-            [AudioTrack {
+            audio_tracks,
+            [&AudioTrack {
                 stream_index: 1,
                 codec: "eac3".to_owned(),
                 language: Some("en".to_owned()),
@@ -931,5 +938,304 @@ mod delete_media_file {
             content_id: adelie_id,
         };
         assert_eq!(changes.next().await, Some(change));
+    }
+}
+
+/// Returns the Audio Tracks and the Text Tracks of the Media File, as the Media Browser lists them.
+async fn listed_tracks(
+    db: &Pool,
+    media_file_id: MediaFileId,
+) -> (Vec<MediaFileAudioTrack>, Vec<MediaFileTextTrack>) {
+    let page = page(db, &every_file(), 1).await;
+    let media_file = page
+        .media_files
+        .into_iter()
+        .find(|media_file| media_file.id == media_file_id)
+        .unwrap();
+    (media_file.audio_tracks, media_file.text_tracks)
+}
+
+/// Saves a video with an Audio Track and a Text Track, both detected in this language, if any.
+async fn create_video_in(db: &Pool, language: Option<&str>) -> (MediaFileId, TrackId, TrackId) {
+    let source_id = support::create_filesystem_source(db, MediaType::Movie).await;
+    let media_file_id = support::create_media_file(db, source_id, "Sandglass.mkv").await;
+    support::create_tracks(db, media_file_id, 1080, &["en"], &["en"]).await;
+    sqlx::query!(
+        r#"
+        WITH audio AS (UPDATE audio_tracks SET language = $2 WHERE media_file_id = $1)
+        UPDATE text_tracks SET language = $2 WHERE media_file_id = $1
+        "#,
+        media_file_id as MediaFileId,
+        language,
+    )
+    .execute(db)
+    .await
+    .unwrap();
+    let (audio, text) = listed_tracks(db, media_file_id).await;
+    (media_file_id, audio[0].id, text[0].id)
+}
+
+mod correct_audio_track {
+    use super::*;
+
+    /// Returns the language that the only correction of an Audio Track holds.
+    async fn saved_correction(db: &Pool) -> Option<String> {
+        sqlx::query_scalar!("SELECT corrected_language FROM audio_tracks")
+            .fetch_one(db)
+            .await
+            .unwrap()
+    }
+
+    #[database_test]
+    async fn corrects_the_language_and_keeps_what_was_detected(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let (media_file_id, track_id, _) = create_video_in(&db, Some("en")).await;
+
+        // The second one replaces the first
+        for language in ["sv", "da"] {
+            media_files::correct_audio_track(&db, media_file_id, track_id, Some(language))
+                .await
+                .unwrap();
+
+            let (audio, _) = listed_tracks(&db, media_file_id).await;
+            assert_eq!(audio[0].id, track_id);
+            assert_eq!(audio[0].track.language.as_deref(), Some(language));
+            assert_eq!(
+                audio[0].detected,
+                DetectedAudioTrack {
+                    language: Some("en".to_owned())
+                }
+            );
+        }
+    }
+
+    #[database_test]
+    async fn saves_a_language_however_its_written_unless_it_was_detected(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let (media_file_id, track_id, _) = create_video_in(&db, Some("fr")).await;
+
+        for (language, saved) in [
+            (Some("dan"), Some("da")),
+            (Some("fre"), None),
+            (Some("pt-br"), Some("pt-BR")),
+            // Goes back to what was detected
+            (None, None),
+        ] {
+            media_files::correct_audio_track(&db, media_file_id, track_id, language)
+                .await
+                .unwrap();
+
+            assert_eq!(
+                saved_correction(&db).await.as_deref(),
+                saved,
+                "{language:?}"
+            );
+        }
+    }
+
+    #[database_test]
+    async fn refuses_a_language_that_isnt_one(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let (media_file_id, track_id, _) = create_video_in(&db, Some("en")).await;
+
+        for language in ["xx", "und", "", "Danish"] {
+            let corrected =
+                media_files::correct_audio_track(&db, media_file_id, track_id, Some(language))
+                    .await;
+
+            assert!(
+                matches!(corrected, Err(CorrectTrackError::UnknownLanguage)),
+                "{language}"
+            );
+        }
+        assert_eq!(saved_correction(&db).await, None);
+    }
+
+    #[database_test]
+    async fn refuses_a_track_of_another_file_or_kind(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let (media_file_id, track_id, text_track_id) = create_video_in(&db, Some("en")).await;
+        let source_id = support::create_filesystem_source(&db, MediaType::Movie).await;
+        let other_file = support::create_media_file(&db, source_id, "Brambles.mkv").await;
+
+        for (media_file_id, track_id) in [(other_file, track_id), (media_file_id, text_track_id)] {
+            let corrected =
+                media_files::correct_audio_track(&db, media_file_id, track_id, Some("da")).await;
+
+            assert!(matches!(corrected, Err(CorrectTrackError::TrackNotFound)));
+        }
+        assert_eq!(saved_correction(&db).await, None);
+    }
+
+    #[database_test]
+    async fn refuses_a_track_that_is_being_deleted(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let (media_file_id, track_id, _) = create_video_in(&db, Some("en")).await;
+        // As an import that reads its file again does, and a removal of the file
+        let mut deletion = db.begin().await.unwrap();
+        sqlx::query!("DELETE FROM audio_tracks")
+            .execute(&mut deletion)
+            .await
+            .unwrap();
+
+        let (corrected, ()) = tokio::join!(
+            media_files::correct_audio_track(&db, media_file_id, track_id, Some("da")),
+            async {
+                support::wait_for_a_blocked_query(&db).await;
+                deletion.commit().await.unwrap();
+            },
+        );
+
+        assert!(matches!(corrected, Err(CorrectTrackError::TrackNotFound)));
+    }
+
+    #[database_test]
+    async fn gives_versions_and_downloads_the_corrected_languages(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let source_id = support::create_filesystem_source(&db, MediaType::Movie).await;
+        let media_file_id = support::create_media_file(&db, source_id, "Sandglass.mkv").await;
+        support::create_tracks(&db, media_file_id, 1080, &["en", "fr", "da"], &[]).await;
+        let (audio, _) = listed_tracks(&db, media_file_id).await;
+
+        // Two tracks are then in Danish, which the summary lists once
+        media_files::correct_audio_track(&db, media_file_id, audio[0].id, Some("da"))
+            .await
+            .unwrap();
+
+        let mut transaction = db.begin().await.unwrap();
+        let summaries = media_files::list_video_summaries(&mut transaction, &[media_file_id])
+            .await
+            .unwrap();
+        assert_eq!(summaries[&media_file_id].audio_languages, ["da", "fr"]);
+    }
+}
+
+mod correct_text_track {
+    use super::*;
+
+    fn correction(language: Option<&str>, is_forced: bool, is_sdh: bool) -> TextTrackCorrection {
+        TextTrackCorrection {
+            language: language.map(str::to_owned),
+            is_forced,
+            is_sdh,
+        }
+    }
+
+    /// Returns the details that the only correction of a Text Track holds.
+    async fn saved_correction(db: &Pool) -> (Option<String>, Option<bool>, Option<bool>) {
+        let row = sqlx::query!(
+            "SELECT corrected_language, corrected_is_forced, corrected_is_sdh FROM text_tracks"
+        )
+        .fetch_one(db)
+        .await
+        .unwrap();
+        (
+            row.corrected_language,
+            row.corrected_is_forced,
+            row.corrected_is_sdh,
+        )
+    }
+
+    #[database_test]
+    async fn corrects_the_details_and_keeps_what_was_detected(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let (media_file_id, _, track_id) = create_video_in(&db, Some("en")).await;
+
+        media_files::correct_text_track(
+            &db,
+            media_file_id,
+            track_id,
+            &correction(Some("da"), true, true),
+        )
+        .await
+        .unwrap();
+
+        let (_, text) = listed_tracks(&db, media_file_id).await;
+        assert_eq!(text[0].id, track_id);
+        assert_eq!(text[0].track.language.as_deref(), Some("da"));
+        assert!(text[0].track.is_forced && text[0].track.is_sdh);
+        assert_eq!(
+            text[0].detected,
+            DetectedTextTrack {
+                language: Some("en".to_owned()),
+                is_forced: false,
+                is_sdh: false,
+            }
+        );
+    }
+
+    #[database_test]
+    async fn saves_only_what_differs_from_what_was_detected(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let (media_file_id, _, track_id) = create_video_in(&db, Some("en")).await;
+
+        for (corrected, saved) in [
+            (
+                correction(Some("da"), false, true),
+                (Some("da".to_owned()), None, Some(true)),
+            ),
+            // The language goes back, and SDH stays
+            (
+                correction(Some("eng"), false, true),
+                (None, None, Some(true)),
+            ),
+            (correction(None, false, false), (None, None, None)),
+        ] {
+            media_files::correct_text_track(&db, media_file_id, track_id, &corrected)
+                .await
+                .unwrap();
+
+            assert_eq!(saved_correction(&db).await, saved, "{corrected:?}");
+        }
+    }
+
+    #[database_test]
+    async fn marks_a_track_without_a_language_as_sdh(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let (media_file_id, _, track_id) = create_video_in(&db, None).await;
+
+        media_files::correct_text_track(
+            &db,
+            media_file_id,
+            track_id,
+            &correction(None, false, true),
+        )
+        .await
+        .unwrap();
+
+        let (_, text) = listed_tracks(&db, media_file_id).await;
+        assert_eq!(text[0].track.language, None);
+        assert!(text[0].track.is_sdh);
+    }
+
+    #[database_test]
+    async fn refuses_an_unknown_language_and_a_track_of_another_kind(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let (media_file_id, audio_track_id, track_id) = create_video_in(&db, Some("en")).await;
+
+        let in_unknown_language = media_files::correct_text_track(
+            &db,
+            media_file_id,
+            track_id,
+            &correction(Some("xx"), true, true),
+        )
+        .await;
+        let of_another_kind = media_files::correct_text_track(
+            &db,
+            media_file_id,
+            audio_track_id,
+            &correction(Some("da"), true, true),
+        )
+        .await;
+
+        assert!(matches!(
+            in_unknown_language,
+            Err(CorrectTrackError::UnknownLanguage)
+        ));
+        assert!(matches!(
+            of_another_kind,
+            Err(CorrectTrackError::TrackNotFound)
+        ));
+        assert_eq!(saved_correction(&db).await, (None, None, None));
     }
 }

@@ -1,0 +1,50 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT corrected_language, corrected_is_forced, corrected_is_sdh FROM text_tracks",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "corrected_language",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "text_tracks",
+            "name": "corrected_language"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "corrected_is_forced",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "text_tracks",
+            "name": "corrected_is_forced"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "corrected_is_sdh",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "text_tracks",
+            "name": "corrected_is_sdh"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "d6ec8b259cd7b6a49cf5e7f92edddef6f77dd5b89c9e08c0e5276c655c23ec90"
+}

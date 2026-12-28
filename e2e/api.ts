@@ -13,6 +13,17 @@ type Locale = 'en-US' | 'fr-FR' | 'pl-PL';
 
 /** Sets the Instance Administrator's language. */
 export async function setAdminLocale(locale: Locale): Promise<void> {
+  await changeAdminPreferences({locale});
+}
+
+/** Sets the audio language that videos start with for the Instance Administrator. */
+export async function setAdminAudioLanguage(audioLanguage: 'original' | 'fr'): Promise<void> {
+  // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+  await changeAdminPreferences({audio_language: audioLanguage});
+}
+
+/** Changes these preferences of the Instance Administrator, and keeps the others. */
+async function changeAdminPreferences(changes: object): Promise<void> {
   const token = await signIn(ADMIN);
   const user = await call('GET', '/api/me', undefined, token);
   if (
@@ -22,7 +33,7 @@ export async function setAdminLocale(locale: Locale): Promise<void> {
   ) {
     throw new Error("the API answered without the User's preferences");
   }
-  await call('PUT', '/api/me/preferences', {...user.preferences, locale}, token);
+  await call('PUT', '/api/me/preferences', {...user.preferences, ...changes}, token);
 }
 
 /**

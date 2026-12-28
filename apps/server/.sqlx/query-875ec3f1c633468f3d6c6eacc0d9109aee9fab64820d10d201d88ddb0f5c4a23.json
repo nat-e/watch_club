@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO text_tracks (\n            media_file_id, subtitle_file_id, stream_index, codec, language, title, is_default,\n            is_forced, is_sdh, corrected_language, corrected_is_forced, corrected_is_sdh\n        )\n        SELECT media_file_id, subtitle_file_id, stream_index, codec, language, title, is_default,\n            is_forced, is_sdh, nullif(corrected_language, language),\n            nullif(corrected_is_forced, is_forced), nullif(corrected_is_sdh, is_sdh)\n        FROM UNNEST(\n            $1::uuid[], $2::uuid[], $3::integer[], $4::text[], $5::text[], $6::text[],\n            $7::boolean[], $8::boolean[], $9::boolean[], $10::text[], $11::boolean[],\n            $12::boolean[]\n        ) AS track (\n            media_file_id, subtitle_file_id, stream_index, codec, language, title, is_default,\n            is_forced, is_sdh, corrected_language, corrected_is_forced, corrected_is_sdh\n        )\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "UuidArray",
+        "Int4Array",
+        "TextArray",
+        "TextArray",
+        "TextArray",
+        "BoolArray",
+        "BoolArray",
+        "BoolArray",
+        "TextArray",
+        "BoolArray",
+        "BoolArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "875ec3f1c633468f3d6c6eacc0d9109aee9fab64820d10d201d88ddb0f5c4a23"
+}

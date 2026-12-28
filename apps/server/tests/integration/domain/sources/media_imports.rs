@@ -3,7 +3,12 @@
 //! and the Parts its files hold, what it skips, what it removes, and when another import can be
 //! queued.
 
-use std::{fs, path::Path};
+use std::{
+    fs::{self, File},
+    os::unix::fs::PermissionsExt as _,
+    path::Path,
+    time::SystemTime,
+};
 
 use futures_util::StreamExt as _;
 use serde_json::{Value, json};
@@ -14,7 +19,10 @@ use watch_club::{
     db::Pool,
     domain::{
         contents::{ContentId, ContentType, MediaId, MediaType, metadata::MetadataProviders},
-        library::media_files::{self, ImportScope, MediaFileId},
+        library::{
+            media_files::{self, ImportScope, MediaFileId, TextTrackCorrection},
+            tracks::TrackId,
+        },
         sources::{
             self, SourceId,
             media_imports::{self, QueueImportError},
@@ -1170,6 +1178,290 @@ async fn brings_back_a_removed_video_as_a_new_media_file_matched_again(db: PgPoo
 
     assert_eq!(media_files(&db, source_id).await, [(video.clone(), true)]);
     assert_ne!(media_file_id(&db, source_id, &video).await, removed_id);
+}
+
+/// The Track Corrections of the only Media File: the language of its Audio Track, then the language,
+/// Forced and SDH of each Text Track, the video's first.
+type SavedCorrections = (
+    Option<String>,
+    Vec<(Option<String>, Option<bool>, Option<bool>)>,
+);
+
+/// Returns the Track Corrections of the only Media File.
+async fn corrections(db: &Pool) -> SavedCorrections {
+    let audio = sqlx::query_scalar!("SELECT corrected_language FROM audio_tracks")
+        .fetch_one(db)
+        .await
+        .unwrap();
+    let text = sqlx::query!(
+        r#"
+        SELECT corrected_language, corrected_is_forced, corrected_is_sdh
+        FROM text_tracks
+        ORDER BY subtitle_file_id NULLS FIRST, stream_index
+        "#
+    )
+    .fetch_all(db)
+    .await
+    .unwrap()
+    .into_iter()
+    .map(|row| {
+        (
+            row.corrected_language,
+            row.corrected_is_forced,
+            row.corrected_is_sdh,
+        )
+    })
+    .collect();
+    (audio, text)
+}
+
+/// A Movie's video with an Audio Track and four Text Tracks, and a Subtitle File next to it, which
+/// were imported, and whose tracks were then corrected by hand.
+struct CorrectedVideo {
+    folder: SourceFolder,
+    source_id: SourceId,
+    metadata_providers: MetadataProviders,
+    video: String,
+    subtitle_file: String,
+}
+
+impl CorrectedVideo {
+    /// The corrections of the video's tracks: its Audio Track's, and its first Text Track's, which
+    /// was detected as English and SDH
+    fn of_video() -> SavedCorrections {
+        let none = (None, None, None);
+        let first = (Some("da".to_owned()), Some(true), Some(false));
+        (
+            Some("ko".to_owned()),
+            vec![first, none.clone(), none.clone(), none],
+        )
+    }
+
+    /// The correction of the Subtitle File's Text Track, which was detected as English
+    fn of_subtitle_file() -> (Option<String>, Option<bool>, Option<bool>) {
+        (None, None, Some(true))
+    }
+
+    /// Returns the corrections of every track.
+    fn of_both() -> SavedCorrections {
+        let (audio, mut text) = Self::of_video();
+        text.push(Self::of_subtitle_file());
+        (audio, text)
+    }
+
+    async fn create(db: &Pool) -> Self {
+        let tmdb = FakeTmdb::start().await;
+        tmdb.answer_fixtures().await;
+        let folder = SourceFolder::new();
+        let video = adelie("Adélie (2003)");
+        folder.write_video(&video, videos::with_subtitles());
+        let subtitle_file = "Adélie (2003) {tmdb-9000001}.en.srt".to_owned();
+        folder.write_subtitles(&subtitle_file, 1);
+        let source_id = create_folder_source(db, &folder).await;
+        let corrected = Self {
+            folder,
+            source_id,
+            metadata_providers: tmdb.metadata_providers(),
+            video,
+            subtitle_file,
+        };
+        corrected.import(db, ImportScope::NewAndChanged).await;
+
+        let media_file_id = media_file_id(db, source_id, &corrected.video).await;
+        let saved = media_files::get_video(db, media_file_id)
+            .await
+            .unwrap()
+            .unwrap();
+        media_files::correct_audio_track(db, media_file_id, saved.audio_tracks[0].id, Some("ko"))
+            .await
+            .unwrap();
+        for (track, language, is_forced, is_sdh) in [
+            (&saved.text_tracks[0], "da", true, false),
+            (&saved.text_tracks[4], "en", false, true),
+        ] {
+            let correction = TextTrackCorrection {
+                language: Some(language.to_owned()),
+                is_forced,
+                is_sdh,
+            };
+            media_files::correct_text_track(db, media_file_id, track.id, &correction)
+                .await
+                .unwrap();
+        }
+        assert_eq!(corrections(db).await, Self::of_both());
+        corrected
+    }
+
+    async fn import(&self, db: &Pool, scope: ImportScope) {
+        import(db, &self.metadata_providers, self.source_id, scope)
+            .await
+            .unwrap();
+    }
+
+    /// Returns the ID of the video's Audio Track, which another reading changes.
+    async fn audio_track_id(&self, db: &Pool) -> TrackId {
+        let media_file_id = media_file_id(db, self.source_id, &self.video).await;
+        let saved = media_files::get_video(db, media_file_id).await.unwrap();
+        saved.unwrap().audio_tracks[0].id
+    }
+}
+
+#[database_test]
+async fn keeps_the_corrections_of_the_same_files_when_it_reads_them_again(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let corrected = CorrectedVideo::create(&db).await;
+    let first_id = corrected.audio_track_id(&db).await;
+
+    // Other permissions only move the change time, for which the import reads the files again
+    for path in [&corrected.video, &corrected.subtitle_file] {
+        let file = corrected.folder.0.path().join(path);
+        fs::set_permissions(file, fs::Permissions::from_mode(0o600)).unwrap();
+    }
+    corrected.import(&db, ImportScope::NewAndChanged).await;
+    let second_id = corrected.audio_track_id(&db).await;
+
+    assert_ne!(second_id, first_id);
+    assert_eq!(corrections(&db).await, CorrectedVideo::of_both());
+
+    corrected.import(&db, ImportScope::All).await;
+
+    assert_ne!(corrected.audio_track_id(&db).await, second_id);
+    assert_eq!(corrections(&db).await, CorrectedVideo::of_both());
+}
+
+#[database_test]
+async fn drops_the_corrections_of_a_replaced_video_but_not_its_subtitle_files(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let corrected = CorrectedVideo::create(&db).await;
+
+    // Another release at the same path, without subtitles
+    corrected
+        .folder
+        .write_video(&corrected.video, videos::long());
+    // All of them, so that it reads the Subtitle File again too
+    corrected.import(&db, ImportScope::All).await;
+
+    assert_eq!(
+        corrections(&db).await,
+        (None, vec![CorrectedVideo::of_subtitle_file()])
+    );
+}
+
+#[database_test]
+async fn drops_the_corrections_of_a_video_written_again_at_the_same_size(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let corrected = CorrectedVideo::create(&db).await;
+
+    let file = File::options()
+        .write(true)
+        .open(corrected.folder.0.path().join(&corrected.video))
+        .unwrap();
+    file.set_modified(SystemTime::UNIX_EPOCH).unwrap();
+    corrected.import(&db, ImportScope::NewAndChanged).await;
+
+    let none = (None, None, None);
+    assert_eq!(
+        corrections(&db).await,
+        (
+            None,
+            vec![
+                none.clone(),
+                none.clone(),
+                none.clone(),
+                none,
+                CorrectedVideo::of_subtitle_file()
+            ]
+        )
+    );
+}
+
+#[database_test]
+async fn drops_the_corrections_of_a_replaced_subtitle_file_but_not_its_video(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let corrected = CorrectedVideo::create(&db).await;
+
+    corrected
+        .folder
+        .write_subtitles(&corrected.subtitle_file, 2);
+    corrected.import(&db, ImportScope::All).await;
+
+    let (audio, mut text) = CorrectedVideo::of_video();
+    text.push((None, None, None));
+    assert_eq!(corrections(&db).await, (audio, text));
+}
+
+#[database_test]
+async fn drops_what_it_now_detects_from_the_corrections(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let corrected = CorrectedVideo::create(&db).await;
+    // As if an older version of WatchClub had detected other details than the import does now, and
+    // the corrections said what it now detects
+    sqlx::query!(
+        "UPDATE audio_tracks SET language = 'en', corrected_language = 'fr-CA' WHERE stream_index = 1"
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    sqlx::query!(
+        r#"
+        UPDATE text_tracks
+        SET language = NULL, is_sdh = false, corrected_language = 'en', corrected_is_sdh = true
+        WHERE corrected_language IS NOT NULL
+        "#
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    // The same for the Subtitle File, which is in English and not SDH
+    sqlx::query!(
+        r#"
+        UPDATE text_tracks
+        SET language = NULL, is_sdh = true, corrected_language = 'en', corrected_is_forced = true,
+            corrected_is_sdh = false
+        WHERE subtitle_file_id IS NOT NULL
+        "#
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+
+    corrected.import(&db, ImportScope::All).await;
+
+    let none = (None, None, None);
+    assert_eq!(
+        corrections(&db).await,
+        (
+            None,
+            vec![
+                // Forced still isn't what the file says
+                (None, Some(true), None),
+                none.clone(),
+                none.clone(),
+                none,
+                (None, Some(true), None),
+            ]
+        )
+    );
+}
+
+#[database_test]
+async fn keeps_a_correction_saved_while_it_reads_the_file_again(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let corrected = CorrectedVideo::create(&db).await;
+    let mut correction = db.begin().await.unwrap();
+    sqlx::query!("UPDATE audio_tracks SET corrected_language = 'da'")
+        .execute(&mut correction)
+        .await
+        .unwrap();
+
+    // The import waits for the correction before it replaces the track
+    tokio::join!(corrected.import(&db, ImportScope::All), async {
+        support::wait_for_a_blocked_query(&db).await;
+        correction.commit().await.unwrap();
+    });
+
+    let (audio, _) = corrections(&db).await;
+    assert_eq!(audio.as_deref(), Some("da"));
 }
 
 /// Returns the ID of the Source's Media File at the path.

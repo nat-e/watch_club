@@ -293,6 +293,9 @@ model {
       is_default = column 'is_default' { metadata { type 'boolean' } }
       is_commentary = column 'is_commentary' { metadata { type 'boolean' } }
       is_audio_description = column 'is_audio_description' { metadata { type 'boolean' } }
+      corrected_language = column 'corrected_language' {
+        metadata { type 'text' doc 'by hand, or none to keep the file\'s' }
+      }
     }
 
     text_tracks = table 'text_tracks' {
@@ -323,6 +326,15 @@ model {
       is_default = column 'is_default' { metadata { type 'boolean' } }
       is_forced = column 'is_forced' { metadata { type 'boolean' } }
       is_sdh = column 'is_sdh' { metadata { type 'boolean' } }
+      corrected_language = column 'corrected_language' {
+        metadata { type 'text' doc 'by hand, or none to keep the file\'s' }
+      }
+      corrected_is_forced = column 'corrected_is_forced' {
+        metadata { type 'boolean' doc 'by hand, or none to keep the file\'s' }
+      }
+      corrected_is_sdh = column 'corrected_is_sdh' {
+        metadata { type 'boolean' doc 'by hand, or none to keep the file\'s' }
+      }
     }
 
     // Watch Progress
