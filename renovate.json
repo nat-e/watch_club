@@ -84,7 +84,7 @@
       "automerge": false
     },
     {
-      "description": "CI doesn't build the mobile app, so its updates are merged by hand",
+      "description": "CI only builds the mobile app for releases, so its updates are merged by hand",
       "matchFileNames": ["apps/mobile/**"],
       "groupName": "mobile dependencies",
       "groupSlug": "mobile",

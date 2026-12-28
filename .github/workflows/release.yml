@@ -1,8 +1,9 @@
 name: Release
 
-# Keeps a release PR open that bumps the server's version and updates
-# CHANGELOG.md, see release-please-config.json. Merging it tags the release, and
-# the tag's CI run publishes the versioned image.
+# Keeps a release PR open that bumps the version of the server and the mobile
+# app and updates CHANGELOG.md, see release-please-config.json. Merging it tags
+# the release, and the tag's CI run publishes the Android app and the versioned
+# image.
 on:
   push:
     branches: [main]

@@ -1,6 +1,6 @@
 name: CI
 
-on: # zizmor: ignore[cache-poisoning] only checks use these caches; the published image is built by docker/github-builder, which signs its own cache
+on: # zizmor: ignore[cache-poisoning] only checks use these caches; the Android app is built without any, and the published image by docker/github-builder, which signs its own cache
   pull_request:
   push:
     branches: [main]
@@ -130,10 +130,80 @@ jobs:
           # Report only: findings don't block the build
           exit-code: "0"
 
+  android-app:
+    name: Build the Android app
+    # For releases, and on release-please's pull request, so that a broken build shows before the
+    # release exists
+    if: startsWith(github.ref, 'refs/tags/v') || startsWith(github.head_ref, 'release-please--')
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Node, pnpm, turbo and uv from mise.lock
+        uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
+        with:
+          install_args: node pnpm npm:turbo uv
+          # We sign what this job builds, so nothing in it comes from a cache
+          cache: false
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build:android-release
+
+      - name: Hand the unsigned app over to the job that signs it
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-app-unsigned
+          path: tmp/android-release/
+          if-no-files-found: error
+          # When the job runs again
+          overwrite: true
+
+  android-release:
+    name: Sign and release the Android app
+    needs: [checks, image, android-app]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-26.04
+    # Holds the signing key, which only release tags can use. This job runs none of the app's
+    # dependencies, so they can't read it
+    environment: android-release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android-app-unsigned
+          path: tmp/android-release/
+
+      - name: Sign the app
+        run: node apps/mobile/scripts/android-release.mjs sign
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+
+      # Replaces the file when the job runs again
+      - name: Attach the app to the release
+        run: gh release upload "$TAG" "tmp/android-release/watchclub-${TAG#v}.apk" --clobber
+        env:
+          TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+
   publish:
     name: Publish image
-    needs: [checks, image]
-    if: github.event_name == 'push'
+    needs: [checks, image, android-release]
+    # A release waits for its Android app, so that no server runs a version whose app is missing. On
+    # main, that job is skipped, and GitHub would skip this one too without `!cancelled()`
+    if: >-
+      !cancelled() && github.event_name == 'push' &&
+      needs.checks.result == 'success' && needs.image.result == 'success' &&
+      (needs.android-release.result == 'success' || github.ref == 'refs/heads/main')
     permissions:
       contents: read
       id-token: write
@@ -166,7 +236,8 @@ jobs:
   vulnerability-report:
     name: Vulnerability report
     needs: publish
-    if: github.event_name == 'push'
+    # Without `!cancelled()`, GitHub would skip this job when the Android one was, on main
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
     runs-on: ubuntu-26.04
     permissions:
       packages: read
