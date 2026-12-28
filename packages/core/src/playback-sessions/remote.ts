@@ -29,6 +29,7 @@ import {useTranslation} from 'react-i18next';
 import {useFormatRuntime} from '../contents/content';
 import {episodeCode, episodesCode} from '../contents/episode-code';
 import {forcedSubtitlesOnScreen} from '../playback/forced-subtitles';
+import {qualityLabel} from '../playback/qualities';
 import {type Thumbnail, useThumbnails} from '../playback/thumbnails';
 import {mediaSubtitle} from '../playback/titles';
 import {playbackSessionQuery, reloadPlaybackSession} from './playback-session';
@@ -269,9 +270,9 @@ export function qualityChoices(
   send: SendCommand,
   t: TFunction<'core'>,
 ): RemoteChoices {
-  const qualities: RemoteChoice[] = playing.qualities.map(({name, height}) => ({
-    id: name,
-    label: name === 'original' ? t($ => $.core.player.originalWithHeight, {height}) : name,
+  const qualities: RemoteChoice[] = playing.qualities.map(quality => ({
+    id: quality.name,
+    label: qualityLabel(quality, t),
   }));
   const [onlyQuality] = qualities;
   const hasOneQuality = onlyQuality !== undefined && qualities.length === 1;

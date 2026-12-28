@@ -38,7 +38,7 @@ export function VersionPicker({
     );
   }
 
-  const {options, selectedId, select, playLabel} = choice;
+  const {options, selectedId, select} = choice;
   return (
     // As wide as a phone at most, in the middle of a tablet
     <View className="mx-auto w-full max-w-xl flex-1">
@@ -62,7 +62,7 @@ export function VersionPicker({
       </ScrollView>
       <View className="items-center px-4 pt-3" style={{paddingBottom: Math.max(insets.bottom, 16)}}>
         <MainButton
-          label={playLabel}
+          label={t($ => $.core.contents.play)}
           symbol={PLAY_ICON}
           onPress={() => {
             onPlay(selectedId);

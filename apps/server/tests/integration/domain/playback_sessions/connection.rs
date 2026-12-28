@@ -8,7 +8,7 @@ use watch_club::{
     changes::Change,
     domain::{
         accounts::{sessions, users},
-        library::media_files::MediaFileId,
+        library::{media_files::MediaFileId, tracks::Definition},
         playback::{QualityChoice, TrackChoice},
         playback_sessions::{
             self, NoScreen, Screen, ScreenCommand, ScreenKind, ScreenMessage, ScreenReport,
@@ -55,6 +55,7 @@ async fn shows_exactly_what_the_screen_reports(db: PgPool) {
         shown.text_tracks = Vec::<TrackChoice>::new();
         shown.qualities = vec![QualityChoice {
             name: "720p".to_owned(),
+            definition: Some(Definition::Hd720),
             height: 720,
         }];
         let report = ScreenReport::Shown(shown.clone());

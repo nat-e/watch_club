@@ -18,10 +18,10 @@ const AUDIO_TRACKS: AudioTrackChoice[] = [
 
 /** Those of the file, of which hls.js lacks the first: this browser can't play it */
 const QUALITIES: QualityChoice[] = [
-  {name: '1080p', height: 1080},
-  {name: 'original', height: 720},
-  {name: '720p', height: 720},
-  {name: '480p', height: 480},
+  {name: '1080p', definition: '1080p', height: 1080},
+  {name: 'original', definition: '720p', height: 720},
+  {name: '720p', definition: '720p', height: 720},
+  {name: '480p', definition: 'sd', height: 480},
 ];
 
 const TEXT_TRACKS: TrackChoice[] = [
@@ -52,11 +52,11 @@ class FakeEngine {
     {name: 'French', url: '/subtitles/fr.m3u8?token=t'},
     {name: 'French (forced)', url: '/subtitles/fr-forced.m3u8?token=t'},
   ];
-  // hls.js plays the Original here, so its copy at the same height is one too many
+  // hls.js plays the Original here, so its copy in the same Definition is one too many
   readonly levels = [
-    {url: ['/video/track/480p.m3u8?token=t'], height: 480, videoCodec: 'avc1.640028'},
-    {url: ['/video/track/720p.m3u8?token=t'], height: 720, videoCodec: 'avc1.640028'},
-    {url: ['/video/track/original.m3u8?token=t'], height: 720, videoCodec: 'hvc1.1.6.L93'},
+    {url: ['/video/track/480p.m3u8?token=t'], videoCodec: 'avc1.640028'},
+    {url: ['/video/track/720p.m3u8?token=t'], videoCodec: 'avc1.640028'},
+    {url: ['/video/track/original.m3u8?token=t'], videoCodec: 'hvc1.1.6.L93'},
   ];
   // biome-ignore lint/style/useReadonlyClassProperties: the player sets it
   manualLevel = -1;
@@ -191,8 +191,8 @@ describe('createHlsPlayer', () => {
       audio_tracks: AUDIO_TRACKS,
       text_tracks: TEXT_TRACKS,
       qualities: [
-        {name: 'original', height: 720},
-        {name: '480p', height: 480},
+        {name: 'original', definition: '720p', height: 720},
+        {name: '480p', definition: 'sd', height: 480},
       ],
     });
   });

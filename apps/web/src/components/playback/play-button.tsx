@@ -79,7 +79,7 @@ function VersionPicker({
     return null;
   }
 
-  const {options, selectedId, select, playLabel} = choice;
+  const {options, selectedId, select} = choice;
 
   return (
     <>
@@ -111,7 +111,7 @@ function VersionPicker({
         }}
       >
         <PlayIcon />
-        {playLabel}
+        {t($ => $.core.contents.play)}
       </Button>
     </>
   );
