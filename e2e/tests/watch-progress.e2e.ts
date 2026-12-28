@@ -1,5 +1,5 @@
 import {expect} from 'e2e';
-import {createUser, finishEpisode, watchOnlyEpisode} from '../api.ts';
+import {createUser, finishEpisode, markEpisodeWatched} from '../api.ts';
 import {TV_SHOW, tvShowEpisode} from '../catalog.ts';
 import {test} from '../fixtures.ts';
 
@@ -22,7 +22,7 @@ test('A User marks a TV Show as watched, and sees who else watched it', async ({
 
   const friend = await createUser();
   await finishEpisode(friend, tvShowEpisode(5));
-  await watchOnlyEpisode(user, tvShowEpisode(6));
+  await markEpisodeWatched(user, tvShowEpisode(6));
 
   await test.step('Play waits for a missing Episode', async () => {
     await openContent(TV_SHOW);

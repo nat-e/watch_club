@@ -43,12 +43,6 @@ interface AppFixtures {
   /** The User of the test, created for it. */
   user: TestUser;
   /**
-   * Opens the app: the web app's root, or the development build on the test stack's Expo dev server.
-   * Web starts each test in a new browser, signed out. Android clears the app first, which signs it
-   * out, and iOS opens it as it was left.
-   */
-  openApp: () => Promise<void>;
-  /**
    * Returns the button that shows the label as its text, on every target. A button named only for
    * accessibility, such as an icon, is `screen.getByRole('button', name)` instead, or
    * `screen.getByLabel(name)` for one of the mobile app's top bar, as Android names its icon rather
@@ -105,10 +99,10 @@ interface AppFixtures {
    */
   showPlayerControls: () => Promise<void>;
   /**
-   * Reports a problem from the form that Report a problem opens: picks what's wrong, writes the
-   * details, and sends it.
+   * Reports a problem with what plays, from the Player or the Remote: picks what's wrong, writes the
+   * details, and sends it. The Player must show its controls.
    */
-  sendProblemReport: (category: string, details: string) => Promise<void>;
+  reportProblem: (category: string, details: string) => Promise<void>;
   /** Plays on another Screen of the test's User, or of this one. Every Screen leaves as the test ends. */
   playOnScreen: (play: ScreenPlay, user?: TestUser) => Promise<FakeScreen>;
   /**
@@ -129,32 +123,7 @@ export const test = base.extend<AppFixtures, object, typeof config>({
     await use(await createUser());
   },
 
-  openApp: async ({app, device, platform}, use) => {
-    await use(async () => {
-      switch (platform) {
-        case 'web':
-          await app.open('/');
-          return;
-        // From the target's launch arguments
-        case 'ios':
-          await app.open();
-          return;
-        // Its launcher doesn't read launch arguments, but opens the link that `expo run` opens. A
-        // link to a running app reloads it after the test went on, and opens the dev menu: the link
-        // goes to a cleared app instead, which also signs it out
-        case 'android':
-          await app.clearState();
-          await device.openLink(
-            `exp+watchclub://?__expo_url=${encodeURIComponent(androidMetroUrl())}` +
-              '&__expo_disable_onboarding=1&__expo_disable_auto_launch=1&__expo_disable_fab=1',
-          );
-          return;
-      }
-    });
-  },
-
-  // On Android, UI Automator sees a Compose button or field unnamed, beside the text of its label: the
-  // button is reached through its label's text, and the field focused by a tap on its label
+  // On Android, UI Automator sees a Compose button unnamed, beside the text of its label
   button: async ({platform, screen}, use) => {
     await use(label =>
       platform === 'android' ? screen.getByText(label) : screen.getByRole('button', label),
@@ -164,6 +133,7 @@ export const test = base.extend<AppFixtures, object, typeof config>({
   fill: async ({device, platform, screen}, use) => {
     await use(async (label, value) => {
       if (platform === 'android') {
+        // UI Automator sees a Compose field unnamed, beside its label, which focuses it
         await screen.getByText(label).tap();
         await device.locator('role=text-field focused').fill(value);
       } else {
@@ -321,20 +291,16 @@ export const test = base.extend<AppFixtures, object, typeof config>({
     mailServer.stop();
   },
 
-  sendProblemReport: async ({button, platform, screen}, use) => {
+  reportProblem: async ({button, platform, screen}, use) => {
     await use(async (category, details) => {
+      await screen.getByRole('button', 'Report a problem').tap();
       // UI Automator sees Compose's rows and fields unnamed
       const categoryRow =
         platform === 'android'
           ? screen.getByText(category)
           : screen.getByRole(platform === 'web' ? 'radio' : 'button', category);
       await categoryRow.tap();
-      const detailsField = screen.getByRole('textbox');
-      if (platform === 'web') {
-        // It would play the video outside the form
-        await detailsField.press('k');
-      }
-      await detailsField.fill(details);
+      await screen.getByRole('textbox').fill(details);
 
       const send = button('Send report');
       await send.tap();
@@ -364,14 +330,30 @@ export const test = base.extend<AppFixtures, object, typeof config>({
     await use(undefined);
   },
 
-  signedOut: async ({app, button, device, platform, openApp}, use) => {
-    // The app keeps its session token in secure storage, which is the keychain on iOS. Android's
-    // `openApp` clears the app
-    if (platform === 'ios') {
-      await device.clearKeychain();
-      await app.clearState();
+  signedOut: async ({app, button, device, platform}, use) => {
+    switch (platform) {
+      // Each test starts in a new browser
+      case 'web':
+        await app.open('/');
+        break;
+      case 'ios':
+        // The app keeps its session token in the keychain
+        await device.clearKeychain();
+        await app.clearState();
+        // On the test stack's Expo dev server, from the target's launch arguments
+        await app.open();
+        break;
+      // Its launcher doesn't read launch arguments, but opens the link that `expo run` opens. A link
+      // to a running app reloads it after the test went on, and opens the dev menu: the link goes to a
+      // cleared app instead
+      case 'android':
+        await app.clearState();
+        await device.openLink(
+          `exp+watchclub://?__expo_url=${encodeURIComponent(androidMetroUrl())}` +
+            '&__expo_disable_onboarding=1&__expo_disable_auto_launch=1&__expo_disable_fab=1',
+        );
+        break;
     }
-    await openApp();
     await expect(button('Sign in')).toBeVisible({timeout: SCREEN_LOAD_TIMEOUT});
     await use(undefined);
   },

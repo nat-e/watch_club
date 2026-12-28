@@ -39,16 +39,13 @@ export async function createUser(): Promise<TestUser> {
   return {...credentials, token: await signIn(credentials)};
 }
 
-/** Makes the Episode the only one of its TV Show that the User watched. */
-export async function watchOnlyEpisode(user: TestUser, episode: EpisodeRef): Promise<void> {
+/** Marks the Episode as watched by the User. */
+export async function markEpisodeWatched(user: TestUser, episode: EpisodeRef): Promise<void> {
   const {tvShowId, episodeId} = await findEpisode(episode, user.token);
 
-  const watchedPath = `/api/contents/${tvShowId}/watched`;
-  // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
-  await call('PUT', watchedPath, {is_watched: false, scope: {kind: 'all'}}, user.token);
-  const scope = {kind: 'media', media_id: episodeId};
-  await call('PUT', watchedPath, {is_watched: true, scope}, user.token);
-  // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
+  // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+  const watched = {is_watched: true, scope: {kind: 'media', media_id: episodeId}};
+  await call('PUT', `/api/contents/${tvShowId}/watched`, watched, user.token);
 }
 
 /** An Episode that a User stopped in the middle of. */
@@ -85,11 +82,12 @@ export async function finishEpisode(
   fileName?: string,
 ): Promise<void> {
   const {episodeId} = await findEpisode(episode, user.token);
-  const versions = await listVersions(episodeId, user.token);
   const version =
-    fileName === undefined ? versions[0] : versions.find(each => each.fileName === fileName);
+    fileName === undefined
+      ? await suggestedVersion(episodeId, user.token)
+      : (await listVersions(episodeId, user.token)).find(each => each.fileName === fileName);
   if (version === undefined) {
-    throw new Error(`Episode ${episode.episodeNumber} has no file ${fileName ?? ''}`);
+    throw new Error(`Episode ${episode.episodeNumber} has no file ${fileName}`);
   }
 
   // A second into it first, as it only counts as finished by playing

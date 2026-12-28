@@ -117,7 +117,7 @@ let automaticNext: AutomaticNext;
 let prompt: NextCountdown | null;
 let root: Root;
 
-/** Runs the hooks as the Player does, on a video of 4 minutes without Credits. */
+/** A Player that only runs the hooks, on a video of 4 minutes without Credits. */
 function TestPlayer({
   positionSeconds,
   isPromptHidden = false,

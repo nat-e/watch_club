@@ -9,8 +9,8 @@ test('A User reports a problem from the Player, which the Instance Administrator
   openAccountItem,
   openContent,
   platform,
+  reportProblem,
   screen,
-  sendProblemReport,
   showPlayerControls,
   signIn,
   user,
@@ -35,8 +35,7 @@ test('A User reports a problem from the Player, which the Instance Administrator
 
   await test.step('Reporting a problem sends what plays, and pauses the video', async () => {
     await showPlayerControls();
-    await screen.getByRole('button', 'Report a problem').tap();
-    await sendProblemReport('Audio', details);
+    await reportProblem('Audio', details);
 
     const report = await findProblemReport(details);
     expect(report).toMatchObject({category: 'audio', quality: expect.stringMatching(/^Auto/)});

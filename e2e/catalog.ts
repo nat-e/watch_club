@@ -1,4 +1,4 @@
-/** What several flows watch in the dev catalog. */
+/** The parts of the dev catalog that several flows watch. */
 import type {EpisodeRef} from './api.ts';
 import type {SearchedContent} from './fixtures.ts';
 

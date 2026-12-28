@@ -1,6 +1,6 @@
 import {expect} from 'e2e';
 import {createUser, finishEpisode} from '../api.ts';
-import {tvShowEpisode} from '../catalog.ts';
+import {TV_SHOW, tvShowEpisode} from '../catalog.ts';
 import type {ScreenPlay} from '../fake-screen.ts';
 import {test} from '../fixtures.ts';
 
@@ -26,7 +26,7 @@ test('Home follows what everyone watches, and shows what is new', {timeout: 300_
 }) => {
   const contentRole = platform === 'web' ? 'link' : 'button';
   const watchingNow = (name: string) =>
-    screen.getByRole(contentRole, new RegExp(`BBS: The Documentary\\W*${name} · S01E05`));
+    screen.getByRole(contentRole, new RegExp(`${TV_SHOW.title}\\W*${name} · S01E05`));
 
   await test.step('Home shows what another User watches, then that they finished it', async () => {
     const friend = await createUser();
@@ -37,7 +37,7 @@ test('Home follows what everyone watches, and shows what is new', {timeout: 300_
     await finishEpisode(friend, tvShowEpisode(5));
     await expect(watchingNow(friend.username)).not.toBeVisible();
     await screen.scrollUntilVisible(
-      screen.getByText(`${friend.username} watched BBS: The Documentary S01E05`),
+      screen.getByText(`${friend.username} watched ${TV_SHOW.title} S01E05`),
     );
   });
 
@@ -45,9 +45,9 @@ test('Home follows what everyone watches, and shows what is new', {timeout: 300_
     const tv = await playOnScreen(PLAY);
     // An Emulator that just started is slow to show changes. Scrolling before the Screen bar shows
     // would go past the row
-    await expect(screen.getByRole(contentRole, /BBS: The Documentary.*Living Room/)).toBeVisible({
-      timeout: 30_000,
-    });
+    await expect(
+      screen.getByRole(contentRole, new RegExp(`${TV_SHOW.title}.*Living Room`)),
+    ).toBeVisible({timeout: 30_000});
     await screen.scrollTo('top');
     await screen.scrollUntilVisible(watchingNow('You'));
 
@@ -64,7 +64,7 @@ test('Home follows what everyone watches, and shows what is new', {timeout: 300_
   });
 
   await test.step('Hiding the TV Show takes it out of Continue Watching', async () => {
-    await screen.getByRole('button', 'Hide BBS: The Documentary').tap();
+    await screen.getByRole('button', `Hide ${TV_SHOW.title}`).tap();
     await expect(button('Play S01E02')).not.toBeVisible();
   });
 

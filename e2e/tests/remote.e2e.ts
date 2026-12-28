@@ -12,15 +12,15 @@ test('The Remote controls what plays on another Screen', {timeout: 300_000}, asy
   platform,
   playOnScreen,
   playVersion,
+  reportProblem,
   screen,
   screenTitle,
-  sendProblemReport,
   user,
 }) => {
   const screenBar = (screenName: string) =>
     screen.getByRole(
       platform === 'web' ? 'link' : 'button',
-      new RegExp(`BBS: The Documentary.*${screenName}`),
+      new RegExp(`${TV_SHOW.title}.*${screenName}`),
     );
   const pause = screen.getByRole('button', 'Pause');
   const play = screen.getByRole('button', /^Play$/);
@@ -74,8 +74,7 @@ test('The Remote controls what plays on another Screen', {timeout: 300_000}, asy
   await test.step('Reporting a problem says what the TV plays, which goes on', async () => {
     // The tests of a run, and their retries, share the test database
     const details = `It's the wrong episode, says ${user.username}`;
-    await screen.getByRole('button', 'Report a problem').tap();
-    await sendProblemReport('Wrong video', details);
+    await reportProblem('Wrong video', details);
 
     expect(await findProblemReport(details)).toMatchObject({
       category: 'wrong_video',
