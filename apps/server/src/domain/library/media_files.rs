@@ -38,6 +38,7 @@ mod whole_reads;
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     fmt::{self, Display, Formatter},
+    io,
     path::Path,
     time::Duration,
 };
@@ -69,7 +70,7 @@ pub use self::{
     whole_reads::WholeReads,
 };
 use self::{
-    disk::CheckedFile,
+    disk::{CheckedFile, FileStamp},
     store::{
         FileContents, FileUpdate, MediaFileToSave, RemovedCounts, SavedMediaFile,
         SubtitleFileToSave,
@@ -299,7 +300,7 @@ enum CandidateReading<'a> {
 /// The file of a candidate whose video must be read whole, as the import found it.
 struct UnindexedFile<'a> {
     candidate: &'a ImportCandidate,
-    checked: CheckedFile,
+    stamp: FileStamp,
     video: UnindexedVideo,
 }
 
@@ -343,7 +344,8 @@ impl<'a> Import<'a> {
     }
 
     /// Reads the videos of these files whole, one at a time, and saves each as it's read. It stops
-    /// starting reads 25 minutes after the import started, and leaves the rest to the next one.
+    /// starting reads 25 minutes after the import started, and leaves the rest to the next one, with
+    /// the files that changed since it found them.
     async fn save_unindexed(
         &mut self,
         files: Vec<UnindexedFile<'_>>,
@@ -351,12 +353,26 @@ impl<'a> Import<'a> {
     ) -> anyhow::Result<()> {
         for UnindexedFile {
             candidate,
-            checked,
+            stamp,
             video,
         } in files
         {
             if started_at.elapsed() >= WHOLE_READS_DURATION {
                 let error = "the import has run for 25 minutes";
+                self.skip(candidate, "file not read whole", &error);
+                continue;
+            }
+
+            // Minutes can pass before a file's turn, and what ffprobe said is about the file as it was
+            let checked = match self.check_on_disk(candidate).await {
+                Ok(checked) => checked,
+                Err(error) => {
+                    self.skip(candidate, "file not seen", &error);
+                    continue;
+                }
+            };
+            if checked.stamp != stamp {
+                let error = "the file changed since the import started";
                 self.skip(candidate, "file not read whole", &error);
                 continue;
             }
@@ -397,6 +413,16 @@ impl<'a> Import<'a> {
         Ok(())
     }
 
+    /// Returns what the disk says of the candidate's file, and of a video's subtitle files.
+    async fn check_on_disk(&self, candidate: &ImportCandidate) -> io::Result<CheckedFile> {
+        match candidate.identity.media_type() {
+            MediaType::Movie | MediaType::TvShowEpisode | MediaType::SportsEvent => {
+                disk::check_video(self.folder, &candidate.path).await
+            }
+            MediaType::Ebook => disk::check_file(self.folder, &candidate.path).await,
+        }
+    }
+
     /// Checks the candidate's file on disk, and a video's subtitle files, against the Media File
     /// saved at its path, if any, and returns what to save, or the video to read whole. None when
     /// nothing changed, or when the file is skipped.
@@ -406,14 +432,7 @@ impl<'a> Import<'a> {
         &mut self,
         candidate: &'c ImportCandidate,
     ) -> Option<CandidateReading<'c>> {
-        let media_type = candidate.identity.media_type();
-        let checked = match media_type {
-            MediaType::Movie | MediaType::TvShowEpisode | MediaType::SportsEvent => {
-                disk::check_video(self.folder, &candidate.path).await
-            }
-            MediaType::Ebook => disk::check_file(self.folder, &candidate.path).await,
-        };
-        let checked = match checked {
+        let checked = match self.check_on_disk(candidate).await {
             Ok(checked) => checked,
             Err(error) => {
                 self.skip(candidate, "file not seen", &error);
@@ -436,14 +455,14 @@ impl<'a> Import<'a> {
         }
 
         let full_path = self.folder.join(&candidate.path);
-        let contents = match media_type {
+        let contents = match candidate.identity.media_type() {
             MediaType::Movie | MediaType::TvShowEpisode | MediaType::SportsEvent => {
                 match tracks::read_video(&full_path).await {
                     Ok(VideoReading::Read(contents)) => FileContents::Video(contents),
                     Ok(VideoReading::NeedsWholeRead(video)) => {
                         return Some(CandidateReading::Unindexed(UnindexedFile {
                             candidate,
-                            checked,
+                            stamp: checked.stamp,
                             video,
                         }));
                     }

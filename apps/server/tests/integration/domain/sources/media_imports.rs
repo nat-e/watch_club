@@ -35,7 +35,7 @@ use watch_club::{
 };
 use watch_club_test_macros::database_test;
 use wiremock::{
-    Mock, ResponseTemplate,
+    Mock, Request, ResponseTemplate,
     matchers::{body_string_contains, method, path},
 };
 
@@ -880,6 +880,46 @@ async fn waits_for_a_file_to_settle_before_it_reads_it_whole(db: PgPool) {
 
     assert_eq!(while_copying.len(), 1);
     assert_eq!(while_copying[0].0, "future.mp4");
+    assert_eq!(media_files(&db, source_id).await.len(), 2);
+}
+
+#[database_test]
+async fn leaves_a_file_that_changes_before_it_is_read_whole_to_the_next_import(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let tmdb = FakeTmdb::start().await;
+    let folder = SourceFolder::new();
+    folder.write_old_video("a.mp4", &videos::without_index()[0]);
+    folder.write_video("b.mkv", videos::short());
+    // The import looks for b's Movie once it has checked a, and before it reads any file whole
+    let changed_file = folder.0.path().join("a.mp4");
+    Mock::given(path("/search/movie"))
+        .respond_with(move |_: &Request| {
+            let two_hours_ago = SystemTime::now() - Duration::from_hours(2);
+            let file = File::options().write(true).open(&changed_file).unwrap();
+            file.set_modified(two_hours_ago).unwrap();
+            ResponseTemplate::new(200).set_body_json(json!({"results": []}))
+        })
+        .up_to_n_times(1)
+        .mount(&tmdb.server)
+        .await;
+    answer_empty_search(&tmdb).await;
+    let source_id = create_folder_source(&db, &folder).await;
+    let metadata_providers = tmdb.metadata_providers();
+    let import = || {
+        import(
+            &db,
+            &metadata_providers,
+            source_id,
+            ImportScope::NewAndChanged,
+        )
+    };
+
+    import().await.unwrap();
+    let after_the_change = media_files(&db, source_id).await;
+    import().await.unwrap();
+
+    assert_eq!(after_the_change.len(), 1);
+    assert_eq!(after_the_change[0].0, "b.mkv");
     assert_eq!(media_files(&db, source_id).await.len(), 2);
 }
 
