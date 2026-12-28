@@ -76,11 +76,16 @@ function RootLayout() {
 }
 
 /**
- * The screens for where the User is: signing in, signed in, or unable to reach the Instance. On a
- * phone, they stay in portrait, but the Player and Report a problem over it, which turn with it.
+ * The screens for where the User is: signing in, signed in, or unable to reach the Instance, and the one
+ * that an App Sign-In Link opens. On a phone, they stay in portrait, but the Player and Report a problem
+ * over it, which turn with it.
  */
 function Screens() {
   const {user, isInstanceUnreachable} = useSession();
+  // The screen to go to from one that isn't for where the User is. Else Expo Router picks one itself, which
+  // can be the one that a link opens
+  const signInOrHome = user === null ? '/sign-in' : '/';
+  const start = isInstanceUnreachable ? '/unreachable' : signInOrHome;
   const isPhone = useIsPhone();
   // Undefined on an iPad, where 'default' leaves out upside down. Android keeps the last orientation
   // it was given, so a phone that unfolds needs 'default' to turn again
@@ -95,15 +100,13 @@ function Screens() {
   return (
     <ThemeProvider value={useNavigationTheme()}>
       <Stack screenOptions={{headerShown: false, orientation}}>
-        {/* An App Sign-In Link opens it wherever the User is */}
-        <Stack.Screen name="open" />
-        <Stack.Protected guard={isInstanceUnreachable}>
+        <Stack.Protected guard={isInstanceUnreachable} redirectTo={start}>
           <Stack.Screen name="unreachable" />
         </Stack.Protected>
-        <Stack.Protected guard={user === null && !isInstanceUnreachable}>
+        <Stack.Protected guard={user === null && !isInstanceUnreachable} redirectTo={start}>
           <Stack.Screen name="sign-in" />
         </Stack.Protected>
-        <Stack.Protected guard={user !== null}>
+        <Stack.Protected guard={user !== null} redirectTo={start}>
           <Stack.Screen name="(signed-in)" />
           <Stack.Screen
             name="watch/[mediaFileId]"
@@ -128,6 +131,8 @@ function Screens() {
             })}
           />
         </Stack.Protected>
+        {/* An App Sign-In Link opens it wherever the User is */}
+        <Stack.Screen name="open" />
       </Stack>
     </ThemeProvider>
   );

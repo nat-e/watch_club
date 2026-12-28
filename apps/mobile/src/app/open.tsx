@@ -8,7 +8,7 @@ import {ActivityIndicator, View} from 'react-native';
 import {StatusScreen} from '@/components/layouts/status-screen';
 import {useAnnouncement} from '@/components/text';
 import {checkInstance, type FoundInstance, type InstanceError} from '@/instance-url';
-import {goBackOrHome} from '@/navigation';
+import {goBackOrHome, goToHome} from '@/navigation';
 import {useSession, useSessionStore} from '@/session';
 
 /** Where a link signs in, and as who. */
@@ -130,7 +130,7 @@ function ConfirmSignIn({
   const isSignedIn = session.instanceUrl === url && user?.username === username;
   useEffect(() => {
     if (isSignedIn) {
-      router.dismissTo('/');
+      goToHome();
     }
   }, [isSignedIn]);
 

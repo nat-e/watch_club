@@ -7,10 +7,10 @@ export default {
     address: 'Adresse',
     cannotSignIn: "On n'arrive pas à te connecter",
     invalidAddress:
-      "On ne peut pas se connecter à l'adresse de ce lien. Scanne un nouveau code dans Obtenir l'application.",
+      "On ne peut pas se connecter à l'adresse de ce lien. Scanne un nouveau code dans « Obtenir l'application ».",
     linkNoLongerWorks: 'Ce lien ne marche plus',
     openNewLink:
-      "Les liens marchent une seule fois, pendant 30 minutes. Rouvre Obtenir l'application dans ton navigateur pour en avoir un nouveau.",
+      "Les liens marchent une seule fois, pendant 30 minutes. Rouvre « Obtenir l'application » dans ton navigateur pour en avoir un nouveau.",
     replacesAccount: 'Ça te déconnectera de {{username}} sur {{address}}.',
     replacesUnknownAccount: 'Ça te déconnectera de {{address}}.',
     signInFailed: "On n'a pas pu te connecter. Réessaie dans un instant.",
