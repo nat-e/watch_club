@@ -1,7 +1,7 @@
 import * as videojs from '@videojs/react';
 import type {AudioTrackChoice, QualityChoice} from '@watchclub/api';
 import {isForcedSubtitles} from '@watchclub/core/playback/forced-subtitles';
-import {qualityMenu} from '@watchclub/core/playback/qualities';
+import {qualityMenu, type VideoRendition} from '@watchclub/core/playback/qualities';
 import type {ShownChoices} from '@watchclub/core/problem-reports/problem-reports';
 import {cn} from 'cn';
 import * as icons from 'lucide-react';
@@ -143,10 +143,13 @@ function usePlayerMenus(
   let shownQuality: string | null = null;
 
   if (quality !== null) {
-    const renditions = Array.from(qualityState?.videoRenditionList ?? [], ({id}) => ({
-      id,
-      url: renditionUrlsById.get(id),
-    }));
+    const renditions: VideoRendition[] = Array.from(
+      qualityState?.videoRenditionList ?? [],
+      ({id}) => ({
+        id,
+        url: renditionUrlsById.get(id),
+      }),
+    );
     const builtQualityMenu = qualityMenu(
       qualities,
       {

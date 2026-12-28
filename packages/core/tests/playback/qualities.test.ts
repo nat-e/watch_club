@@ -5,6 +5,7 @@ import {
   autoQualityLabel,
   duplicateQualityIndices,
   playlistName,
+  type QualityMenuState,
   qualityLabel,
   qualityMenu,
   type StreamQualityLevel,
@@ -149,7 +150,7 @@ describe('qualityMenu', () => {
   });
 
   it("leaves out the Qualities that the player doesn't have", () => {
-    const state = {renditions: [rendition('0', '480p')], selectedId: null};
+    const state: QualityMenuState = {renditions: [rendition('0', '480p')], selectedId: null};
 
     expect(qualityMenu(qualities, state, t).options.map(({label}) => label)).toEqual([
       'Auto',

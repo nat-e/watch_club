@@ -3,7 +3,11 @@ import type {HlsJsAdapter} from '@videojs/react/media/hlsjs-video';
 import type {AudioTrackChoice, PlayingTracks, QualityChoice} from '@watchclub/api';
 import {isForcedSubtitles, subtitlesToShow} from '@watchclub/core/playback/forced-subtitles';
 import type {StreamChoices} from '@watchclub/core/playback/player';
-import {duplicateQualityIndices, playlistName} from '@watchclub/core/playback/qualities';
+import {
+  duplicateQualityIndices,
+  playlistName,
+  type StreamQualityLevel,
+} from '@watchclub/core/playback/qualities';
 import type {ScreenPlayer} from '@watchclub/core/playback-sessions/screen';
 import Hls from 'hls.js';
 import {followEngine} from '@/components/playback/hls-engine';
@@ -256,7 +260,7 @@ function showSubtitles(adapter: HlsJsAdapter, name: string | null): void {
  * nor the Remote offers one Definition twice.
  */
 function removeDuplicateQualities(engine: Hls, qualities: readonly QualityChoice[]): void {
-  const levels = engine.levels.map(level => ({
+  const levels: StreamQualityLevel[] = engine.levels.map(level => ({
     url: level.url[0],
     hasKnownCodec: level.videoCodec !== undefined && level.videoCodec !== '',
   }));
