@@ -36,8 +36,9 @@ interface AppFixtures {
    */
   button: (label: string | RegExp) => Locator;
   /**
-   * Fills the text field with the label, on every target. The label can be that of the field's section
-   * too. The mobile app's search bar is `screen.getByRole('textbox', name)` instead.
+   * Fills the text field that shows the label, on every target. A field named only for
+   * accessibility, such as the mobile app's search bar, is `screen.getByRole('textbox', name)`
+   * instead.
    */
   fill: (label: string, value: string) => Promise<void>;
   /** Signs in on the sign-in screen with the credentials. */
@@ -53,12 +54,19 @@ interface AppFixtures {
   openAccountItem: (name: string) => Promise<void>;
   /**
    * Returns the title of the screen that shows: the page's heading on web, and the navigation bar's
-   * title on mobile.
+   * title on mobile. On Android, it's the first text that matches, which can be another one, such as a
+   * search result's: use `contentTitle` for a Content's page.
    */
   screenTitle: (title: string) => Locator;
   /**
-   * Makes a poster show its action, such as its Play button: with a first tap on mobile, which doesn't
-   * open the Content. The web app shows it under the pointer, with nothing to do first.
+   * Returns the title of a Content's page that just opened, even when the screen before it shows the
+   * same title. On Android, it's the heading at the top of the page, which scrolls away with it.
+   */
+  contentTitle: (title: string) => Locator;
+  /**
+   * Makes a poster show its action, such as its Play button. On mobile, the action must start hidden:
+   * a first tap on the poster shows it, without opening the Content. On web, this returns at once, as
+   * the poster shows its action under the pointer.
    */
   revealPosterAction: (poster: Locator, action: Locator) => Promise<void>;
   /** Returns a Version in the pop-up that Play opens, by its Definition, such as `720p`. */
@@ -116,8 +124,7 @@ export const test = base.extend<AppFixtures, object, typeof config>({
   fill: async ({device, platform, screen}, use) => {
     await use(async (label, value) => {
       if (platform === 'android') {
-        // The title of a section can be the same as its field's label, and comes before it
-        await screen.getByText(label).last().tap();
+        await screen.getByText(label).tap();
         await device.locator('role=text-field focused').fill(value);
       } else {
         await screen.getByRole('textbox', label).fill(value);
@@ -143,7 +150,7 @@ export const test = base.extend<AppFixtures, object, typeof config>({
     });
   },
 
-  openContent: async ({openSection, platform, screen, screenTitle}, use) => {
+  openContent: async ({contentTitle, openSection, platform, screen}, use) => {
     await use(async ({title, contentType, year}) => {
       await openSection('Browse');
       // The web app searches from Browse's field, and the mobile app from a search bar it opens
@@ -156,10 +163,7 @@ export const test = base.extend<AppFixtures, object, typeof config>({
       }
       const result = new RegExp(`^${title},? ${contentType}\\W+${year}`);
       await screen.getByRole(platform === 'web' ? 'link' : 'button', result).tap();
-      // Android's search shows the title too, in its field and results, but not as a heading
-      const contentTitle =
-        platform === 'android' ? screen.getByRole('heading', title) : screenTitle(title);
-      await contentTitle.waitFor();
+      await contentTitle(title).waitFor();
     });
   },
 
@@ -189,6 +193,13 @@ export const test = base.extend<AppFixtures, object, typeof config>({
     });
   },
 
+  contentTitle: async ({platform, screen, screenTitle}, use) => {
+    await use(title =>
+      // Other screens show the title too, such as in Android's search field, but not as a heading
+      platform === 'android' ? screen.getByRole('heading', title) : screenTitle(title),
+    );
+  },
+
   revealPosterAction: async ({platform}, use) => {
     await use(async (poster, action) => {
       if (platform === 'web') {
@@ -196,8 +207,10 @@ export const test = base.extend<AppFixtures, object, typeof config>({
       }
       await poster.waitFor();
       await expect(action).not.toBeVisible();
-      await poster.tap();
-      await expect(action).toBeVisible();
+      // In its corner, as the tab bar can cover its middle
+      await poster.tap({position: {x: 16, y: 16}});
+      // The app loads what the action is, such as Play, after the poster
+      await action.waitFor();
     });
   },
 

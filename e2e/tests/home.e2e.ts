@@ -9,10 +9,10 @@ const TV_SHOW_TMDB_ID = '84836';
 
 test('Home shows what another User watches, then that they finished it', async ({
   signedIn: _,
+  contentTitle,
   platform,
   playOnScreen,
   screen,
-  screenTitle,
 }) => {
   const username = `lea_${randomUUID().slice(0, 8)}`;
   const contentRole = platform === 'web' ? 'link' : 'button';
@@ -43,7 +43,8 @@ test('Home shows what another User watches, then that they finished it', async (
   const watchedShow = screen.getByRole(contentRole, /^BBS: The Documentary$/).last();
   await screen.scrollUntilVisible(watchedShow);
   await watchedShow.tap();
-  await expect(screenTitle('BBS: The Documentary')).toBeVisible();
+  // It opens in Browse, which loads first: that can take longer than an assertion waits
+  await contentTitle('BBS: The Documentary').waitFor();
 });
 
 test('Home shows the User what they watch on a TV, as they start and stop', async ({
@@ -74,10 +75,10 @@ test('Home shows the User what they watch on a TV, as they start and stop', asyn
 
 test('Home shows what is new in the Library, and opens it', async ({
   signedIn: _,
+  contentTitle,
   platform,
   revealPosterAction,
   screen,
-  screenTitle,
 }) => {
   // iOS reads headings as plain texts
   const rowHeading =
@@ -94,5 +95,6 @@ test('Home shows what is new in the Library, and opens it', async ({
   // In its corner, as Play is in its middle
   await newestMovie.tap({position: {x: 16, y: 16}});
 
-  await expect(screenTitle('White Zombie')).toBeVisible();
+  // As above, it opens in Browse, which loads first
+  await contentTitle('White Zombie').waitFor();
 });

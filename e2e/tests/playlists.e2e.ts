@@ -6,8 +6,6 @@ import {test} from '../fixtures.ts';
 test("creating a Playlist from a Movie's page adds the Movie to it", async ({
   signedIn: _,
   button,
-  device,
-  fill,
   openContent,
   openSection,
   platform,
@@ -28,9 +26,12 @@ test("creating a Playlist from a Movie's page adds the Movie to it", async ({
   await screen.scrollTo('bottom');
   await addToPlaylist.tap();
   await screenTitle('Add Big Buck Bunny to a playlist').waitFor();
-  await fill('New playlist', playlistName);
+  const nameField = screen.getByRole('textbox');
+  await nameField.fill(playlistName);
   await button('Create').tap();
-  // The new Playlist shows among the others, ticked, once it's created with the Movie
+  // Once the Playlist is created with the Movie, the field empties, and the Playlist shows among the
+  // others, ticked
+  await expect(nameField).toBeEmpty();
   switch (platform) {
     case 'web':
       await screen.getByRole('checkbox', playlist, {checked: true}).waitFor();
@@ -38,10 +39,9 @@ test("creating a Playlist from a Movie's page adds the Movie to it", async ({
     case 'ios':
       await screen.getByRole('button', playlist, {selected: true}).waitFor();
       break;
-    // Its checkboxes have no name, beside the texts of their rows. The new Playlist comes last, and
-    // its text tells it from the field, which holds the same name until it's created
+    // Its checkboxes have no name, beside the texts of their rows. The new Playlist comes last
     case 'android':
-      await device.locator(`role=text label="${playlistName}"`).waitFor();
+      await screen.getByText(playlistName).waitFor();
       await expect(screen.getByRole('checkbox').last()).toBeChecked();
       break;
   }
