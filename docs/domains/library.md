@@ -4,7 +4,7 @@ The Library holds the Media Files that Sources bring, with their Video, Audio an
 
 ## Import Media Files
 
-A [Media Import](sources.md#run-a-media-import) hands the Library the files its Source lists, with what the Source says of their Movie, TV Show Episodes, Sports Event or Book. The Library removes the Media Files that are gone, reads the new and changed videos with ffprobe, or all of them, finds the Media of each new file, and saves them as Media Files, with their tracks, Keyframes and Subtitle Files. Reading a video reads the Keyframes the Player cuts it on from the index its file keeps of them, in a few reads: an MKV's Cues, an MP4's sample tables or an AVI's index. A video that indexes none is skipped, like one ffprobe can't read. A new video holds its Movie's Part, a Part of each TV Show Episode it has, or a Part of its Sports Event, such as a UFC event's Main Card. An ebook isn't read, and holds its Book's Ebook. A changed file keeps its Parts. The refresh of [Content Requests](requests.md#follow-a-content-request) hands it the files that an Automation App just downloaded, which it brings in the same way, without removing any Media File.
+A [Media Import](sources.md#run-a-media-import) hands the Library the files its Source lists, with what the Source says of their Movie, TV Show Episodes, Sports Event or Book. The Library removes the Media Files that are gone, reads the new and changed videos with ffprobe, or all of them, finds the Media of each new file, and saves them as Media Files, with their tracks, Keyframes and Subtitle Files. Reading a video reads the Keyframes the Player cuts it on from the index its file keeps of them, in a few reads: an MKV's Cues, an MP4's sample tables or an AVI's index. The rare video without an index or a duration is set aside until every other file is saved. ffprobe then reads it whole, for its frames, unless its file changed in the last 5 minutes, reading it failed in the last 24 hours, or the import has run for 25 minutes: the video then waits for a later import. A new video holds its Movie's Part, a Part of each TV Show Episode it has, or a Part of its Sports Event, such as a UFC event's Main Card. An ebook isn't read, and holds its Book's Ebook. A changed file keeps its Parts. The refresh of [Content Requests](requests.md#follow-a-content-request) hands it the files that an Automation App just downloaded, which it brings in the same way, without removing any Media File or reading any video whole.
 
 ```mermaid
 sequenceDiagram
@@ -32,6 +32,10 @@ sequenceDiagram
       Server->>Filesystem: reads its new and changed Subtitle Files, or all of them, with ffprobe
     end
     Server->>Database: saves the batch as Media Files, with their tracks and Keyframes, the Parts they hold and their Subtitle Files
+  end
+  loop each video without an index, in a Media Import
+    Server->>Filesystem: reads the whole video with ffprobe
+    Server->>Database: finds its Media and saves it, as above
   end
 ```
 
