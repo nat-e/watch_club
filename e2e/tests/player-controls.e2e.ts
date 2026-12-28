@@ -1,5 +1,5 @@
 import {expect} from 'e2e';
-import {stopInEpisode} from '../api.ts';
+import {ADMIN, playOnNewScreen, signIn, stopInEpisode} from '../api.ts';
 import {test} from '../fixtures.ts';
 
 /** The TMDB ID of BBS: The Documentary, whose Episodes the dev catalog has */
@@ -136,15 +136,15 @@ test('The Player stays on the Episode once the User cancels', {timeout: 240_000}
   await expect(screen.getByRole('button', 'Play S01E05')).toBeVisible({timeout: 30_000});
 });
 
-test('The Player stays in fullscreen as it moves to the next Episode', async ({
+test('The Player stays in fullscreen from one Episode to the next, until another device plays', async ({
   signedIn: _,
+  browser,
   button,
   openContent,
-  platform,
   playVersion,
   screen,
 }) => {
-  if (platform !== 'web') {
+  if (browser === undefined) {
     test.skip("The phone's Player always fills the screen");
     return;
   }
@@ -160,4 +160,14 @@ test('The Player stays in fullscreen as it moves to the next Episode', async ({
 
   await expect(screen.getByRole('button', 'Play S01E05')).toBeVisible({timeout: 30_000});
   await expect(screen.getByRole('button', 'Exit fullscreen')).toBeVisible();
+
+  await playOnNewScreen(
+    TV_SHOW_TMDB_ID,
+    /* episodeNumber= */ 5,
+    {kind: 'phone', name: 'Pixel 9'},
+    await signIn(ADMIN),
+  );
+  await expect(screen.getByText('Playing somewhere else')).toBeVisible();
+  const isInFullscreen = () => browser.evaluate<boolean>('document.fullscreenElement !== null');
+  await expect.poll(isInFullscreen).toBe(false);
 });
