@@ -25,7 +25,7 @@ use watch_club_test_macros::database_test;
 
 use crate::support::{
     self, FakeServarr,
-    fake_servarr::{self, AddedBook, ROOT_FOLDER, book_queue_entry, looked_up_book, queue_entry},
+    fake_servarr::{self, ROOT_FOLDER, book_queue_entry, looked_up_book, queue_entry},
 };
 
 /// Returns the app of the Source with this ID.
@@ -494,18 +494,15 @@ mod request_book {
         let item_id = request_frankenstein(&db, source_id).await.unwrap();
 
         assert_eq!(item_id, ServarrItemId::new(BOOK_ID));
-        assert_eq!(
-            chaptarr.added_books().await,
-            [AddedBook {
-                is_monitored: true,
-                is_searched_for: true,
-            }]
-        );
         let added = chaptarr.received_bodies("POST", "/ebook/api/v1/book").await;
+        assert_eq!(added.len(), 1);
         assert_eq!(
             added[0]["foreignBookId"],
             json!(CHAPTARR_HARDCOVER_ID.to_string())
         );
+        assert_eq!(added[0]["monitored"], json!(true));
+        assert_eq!(added[0]["ebookMonitored"], json!(true));
+        assert_eq!(added[0]["addOptions"]["searchForNewBook"], json!(true));
         assert_eq!(
             added[0]["author"],
             json!({
@@ -606,13 +603,11 @@ mod request_book {
         let result = request_frankenstein(&db, source_id).await;
 
         assert!(result.is_err(), "{result:?}");
-        assert_eq!(
-            chaptarr.added_books().await,
-            [AddedBook {
-                is_monitored: true,
-                is_searched_for: true,
-            }]
-        );
+        let added = chaptarr.received_bodies("POST", "/ebook/api/v1/book").await;
+        assert_eq!(added.len(), 1);
+        assert_eq!(added[0]["monitored"], json!(true));
+        assert_eq!(added[0]["ebookMonitored"], json!(true));
+        assert_eq!(added[0]["addOptions"]["searchForNewBook"], json!(true));
     }
 
     #[database_test]
