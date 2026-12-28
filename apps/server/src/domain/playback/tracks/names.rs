@@ -240,8 +240,8 @@ fn named_after_language(tag: Option<&str>, locale: Locale) -> TrackName {
 /// language, script or region. In French from Canada, "Français VFQ" adds "VFQ", and "French
 /// (Canadien)" nothing.
 ///
-/// A title that adds something loses at most the language's name at its start, and brackets around
-/// all the rest: a repeated word is better than a damaged title.
+/// A title that adds something loses at most the language's name at its start, or its code before a
+/// codec, and brackets around all the rest: a repeated word is better than a damaged title.
 fn title_addition(title: &str, language: Option<&str>, is_original: bool) -> Option<String> {
     // HLS can't write quotes and line breaks
     let title = title.replace('"', "");
@@ -262,17 +262,51 @@ fn title_addition(title: &str, language: Option<&str>, is_original: bool) -> Opt
     let has_only_known_words = folded_words(&title)
         .iter()
         .all(|word| known_words.contains(word));
-    let is_code_of_language = language
-        .zip(tag_in_title(&title))
-        .is_some_and(|(tag, title_tag)| {
-            [tag, language_of(tag), spoken_language_of(tag)].contains(&title_tag.as_str())
-        });
-    if has_only_known_words || is_code_of_language {
+    if has_only_known_words || language.is_some_and(|tag| is_code_of(&title, tag)) {
         return None;
     }
 
-    let addition = without_leading_name(&title, &language_names);
+    let addition = language
+        .and_then(|tag| without_leading_code(&title, tag))
+        .unwrap_or_else(|| without_leading_name(&title, &language_names));
     Some(without_brackets_around(addition).to_owned())
+}
+
+/// Returns whether the text is this tag, or a code of its language, such as "FRE" for `fr-CA`.
+fn is_code_of(text: &str, tag: &str) -> bool {
+    tag_in_title(text).is_some_and(|title_tag| {
+        [tag, language_of(tag), spoken_language_of(tag)].contains(&title_tag.as_str())
+    })
+}
+
+/// Returns the title without the code of the track's language that it starts with, or None unless
+/// the code is in capitals and before a codec or channels: "FR EAC3 2.0" → "EAC3 2.0". Codes are
+/// often words too, such as "NO" in "NO MUSIC", or parts of a codec, such as "HE" in "HE-AAC".
+fn without_leading_code<'a>(title: &'a str, tag: &str) -> Option<&'a str> {
+    let (code, rest) = title.split_once([' ', '-'])?;
+    let rest = rest.strip_prefix("- ").unwrap_or(rest);
+
+    let is_code = code.chars().all(|c| c.is_ascii_uppercase()) && is_code_of(code, tag);
+    let is_before_codec =
+        starts_with_codec_or_channels(rest) && !starts_with_codec_or_channels(title);
+    (is_code && is_before_codec).then_some(rest)
+}
+
+/// Returns whether the text starts with an audio codec, such as "AC3" or "DDP5.1", or with a number
+/// of channels, such as "5.1".
+fn starts_with_codec_or_channels(text: &str) -> bool {
+    const CODECS: [&str; 18] = [
+        "aac", "he-aac", "ac3", "ac-3", "eac3", "e-ac3", "eac-3", "e-ac-3", "dd", "ddp", "dolby",
+        "dts", "truehd", "flac", "mp3", "opus", "pcm", "lpcm",
+    ];
+
+    let text = text.to_ascii_lowercase();
+    let is_codec = CODECS.iter().any(|codec| {
+        text.strip_prefix(codec)
+            .is_some_and(|rest| !rest.starts_with(char::is_alphabetic))
+    });
+    let is_channels = matches!(text.as_bytes(), [b'1'..=b'9', b'.', b'0'..=b'9', ..]);
+    is_codec || is_channels
 }
 
 /// Returns the names that a title can give this language, alone or with its script and region: in
@@ -329,20 +363,24 @@ fn without_leading_name<'a>(title: &'a str, language_names: &[String]) -> &'a st
         .unwrap_or(title)
 }
 
-/// Returns the text after the separator it starts with: a space, one of these marks and a space, or
-/// nothing before a bracket. None when it goes on without one, as in "French-speaking".
+/// Returns the text after the separator it starts with: one of these marks and a space, a space
+/// before a letter or a digit, or nothing before a bracket. None when it goes on otherwise, as in
+/// "French-speaking" and "French / English".
 fn after_separator(text: &str) -> Option<&str> {
-    const MARKS: [char; 6] = ['-', '–', '—', ':', ',', '|'];
+    const MARKS: [char; 8] = ['-', '–', '—', ':', ',', '|', '·', '•'];
 
-    let after_mark = text
-        .trim_start()
+    let after_space = text.trim_start();
+    let after_mark = after_space
         .strip_prefix(MARKS)
         .and_then(|rest| rest.strip_prefix(' '));
-    let starts_with_bracket = BRACKETS.iter().any(|(open, _)| text.starts_with(*open));
+    let starts_with_bracket = BRACKETS
+        .iter()
+        .any(|(open, _)| after_space.starts_with(*open));
+    let starts_with_word = text
+        .strip_prefix(' ')
+        .is_some_and(|rest| rest.starts_with(char::is_alphanumeric));
 
-    after_mark
-        .or_else(|| text.strip_prefix(' '))
-        .or_else(|| starts_with_bracket.then_some(text))
+    after_mark.or_else(|| (starts_with_bracket || starts_with_word).then_some(after_space))
 }
 
 /// The brackets that titles have, in several scripts
@@ -720,6 +758,9 @@ mod tests {
             ("es-419", "Español (Latino)", "Spanish (Latin America)"),
             ("es-ES", "Castellano", "Spanish (Spain)"),
             ("pt-PT", "European Portuguese", "Portuguese (Portugal)"),
+            ("fr-FR", "European", "French (France)"),
+            ("es-ES", "European", "Spanish (Spain)"),
+            ("pt-PT", "European", "Portuguese (Portugal)"),
             ("pt-PT", "Português Europeu", "Portuguese (Portugal)"),
             ("pt-BR", "Português Brasileiro", "Portuguese (Brazil)"),
             ("en-GB", "British English", "English (United Kingdom)"),
@@ -780,18 +821,36 @@ mod tests {
             // Once
             ("en", "English English 5.1", "English (English 5.1)"),
             // What follows stays as it is
-            ("en", "English -3dB Mix", "English (-3dB Mix)"),
+            ("en", "English • 5.1", "English (5.1)"),
+            ("en", "English · 5.1", "English (5.1)"),
+            // With either apostrophe
             (
-                "en",
-                "English 'Director's Cut'",
-                "English ('Director's Cut')",
+                "es-419",
+                "Espagnol d'Amérique latine 5.1",
+                "Spanish (Latin America, 5.1)",
             ),
-            ("fr-CA", "Français « VFQ »", "French (Canada, « VFQ »)"),
+            ("es-ES", "Espagnol d’Espagne 5.1", "Spanish (Spain, 5.1)"),
             (
                 "en-US",
                 "English Us and Them",
                 "English (United States, Us and Them)",
             ),
+        ]);
+    }
+
+    #[test]
+    fn cuts_the_code_of_the_language_before_a_codec_or_channels() {
+        assert_names(&[
+            ("fr", "FR EAC3 2.0", "French (EAC3 2.0)"),
+            ("en", "EN AC3 5.1", "English (AC3 5.1)"),
+            ("fr", "FR-DTS", "French (DTS)"),
+            ("fr", "FR - DTS", "French (DTS)"),
+            ("ja", "JAP-DTS", "Japanese (DTS)"),
+            ("de", "GER DTS-HD MA 5.1", "German (DTS-HD MA 5.1)"),
+            ("en-US", "ENG DDP5.1", "English (United States, DDP5.1)"),
+            ("fr", "FRE 5.1", "French (5.1)"),
+            ("nb", "NOR 5.1", "Norwegian Bokmål (5.1)"),
+            ("he", "HE E-AC-3 5.1", "Hebrew (E-AC-3 5.1)"),
         ]);
     }
 
@@ -836,16 +895,30 @@ mod tests {
                 "English (English-language 5.1)",
             ),
             ("en", "English/French", "English (English/French)"),
+            ("en", "English / French", "English (English / French)"),
+            ("en", "English & French", "English (English & French)"),
+            (
+                "en",
+                "English + Commentary",
+                "English (English + Commentary)",
+            ),
+            ("en", "English -3dB Mix", "English (English -3dB Mix)"),
+            (
+                "fr-CA",
+                "Français « VFQ »",
+                "French (Canada, Français « VFQ »)",
+            ),
             ("ja", "日本語5.1", "Japanese (日本語5.1)"),
             // Codes
-            ("fr", "FRE 5.1", "French (FRE 5.1)"),
-            ("nb", "NOR 5.1", "Norwegian Bokmål (NOR 5.1)"),
             ("fr-CA", "FRE - fr-CA", "French (Canada, FRE - fr-CA)"),
             ("fr-CA", "fr-FR", "French (Canada, fr-FR)"),
             ("es-ES", "es-419 5.1", "Spanish (Spain, es-419 5.1)"),
             ("en-GB", "en-US", "English (United Kingdom, en-US)"),
             ("zh-Hans", "zh-Hant", "Chinese (Simplified, zh-Hant)"),
             ("en", "EN/FR", "English (EN/FR)"),
+            ("fr", "FR VFI", "French (FR VFI)"),
+            ("fr", "fr EAC3 2.0", "French (fr EAC3 2.0)"),
+            ("fr", "EN EAC3 2.0", "French (EN EAC3 2.0)"),
             // Words that look like codes
             ("he", "HE-AAC", "Hebrew (HE-AAC)"),
             ("he", "HE-AAC 5.1", "Hebrew (HE-AAC 5.1)"),
@@ -859,6 +932,10 @@ mod tests {
             ),
             ("fr-CA", "fr-CA-Atmos", "French (Canada, fr-CA-Atmos)"),
             ("no", "No Music", "Norwegian (No Music)"),
+            ("no", "NO MUSIC", "Norwegian (NO MUSIC)"),
+            ("no", "No-Subs", "Norwegian (No-Subs)"),
+            ("en", "en-Mono", "English (en-Mono)"),
+            ("en", "en-640", "English (en-640)"),
             ("no", "No-Music", "Norwegian (No-Music)"),
             ("no", "no-dialogue", "Norwegian (no-dialogue)"),
             ("de", "de-noised", "German (de-noised)"),
