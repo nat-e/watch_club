@@ -13,7 +13,7 @@ use tokio::{
     net::{TcpListener, TcpStream},
 };
 use watch_club::domain::mail_server::{
-    Credentials, EmailAddress, MailSecurity, MailServerSettings,
+    EmailAddress, EnteredCredentials, MailHost, MailSecurity, MailServerSettings,
 };
 
 /// The address that the emails come from
@@ -75,10 +75,10 @@ impl FakeMailServer {
     pub fn domain_settings(&self) -> MailServerSettings {
         MailServerSettings {
             sender_address: EmailAddress::parse(SENDER_ADDRESS).unwrap(),
-            host: "127.0.0.1".to_owned(),
+            host: MailHost::parse("127.0.0.1").unwrap(),
             port: NonZeroU16::new(self.port).unwrap(),
             security: MailSecurity::None,
-            credentials: Some(Credentials {
+            credentials: Some(EnteredCredentials {
                 username: USERNAME.to_owned(),
                 password: Some(MAIL_PASSWORD.into()),
             }),

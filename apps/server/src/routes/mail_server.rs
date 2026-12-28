@@ -18,8 +18,8 @@ use crate::{
     auth::InstanceAdministrator,
     db::Pool,
     domain::mail_server::{
-        self, Credentials, EmailAddress, InvalidEmailAddress, MailSecurity, MailServer,
-        MailServerSettings, SetUpMailServerError,
+        self, EmailAddress, EmptyMailHost, EnteredCredentials, InvalidEmailAddress, MailHost,
+        MailSecurity, MailServer, MailServerSettings, SetUpMailServerError,
     },
     error::{self, ApiError, ErrorBody},
     routes::Json,
@@ -44,7 +44,7 @@ async fn get_mail_server(
     State(db): State<Pool>,
     _: InstanceAdministrator,
 ) -> Result<Json<Option<MailServerResponse>>, ApiError> {
-    let mail_server = mail_server::find(&db).await?;
+    let mail_server = mail_server::get(&db).await?;
     Ok(Json(mail_server.map(MailServerResponse::from)))
 }
 
@@ -66,11 +66,11 @@ struct MailServerResponse {
 impl From<MailServer> for MailServerResponse {
     fn from(mail_server: MailServer) -> Self {
         Self {
-            username: mail_server.username().map(str::to_owned),
             sender_address: mail_server.sender_address.as_str().to_owned(),
-            host: mail_server.host,
+            host: mail_server.host.as_str().to_owned(),
             port: mail_server.port,
             security: mail_server.security,
+            username: mail_server.username,
         }
     }
 }
@@ -92,16 +92,12 @@ async fn set_up_mail_server(
     _: InstanceAdministrator,
     Json(body): Json<MailServerSettingsBody>,
 ) -> Result<StatusCode, SetUpMailServerRequestError> {
-    let host = body.host.trim();
-    if host.is_empty() {
-        return Err(SetUpMailServerRequestError::HostEmpty);
-    }
     let settings = MailServerSettings {
         sender_address: EmailAddress::parse(&body.sender_address)?,
-        host: host.to_owned(),
+        host: MailHost::parse(&body.host)?,
         port: body.port,
         security: body.security,
-        credentials: body.credentials.map(|credentials| Credentials {
+        credentials: body.credentials.map(|credentials| EnteredCredentials {
             username: credentials.username,
             password: credentials.password,
         }),
@@ -165,6 +161,12 @@ enum SetUpMailServerRequestError {
 impl From<InvalidEmailAddress> for SetUpMailServerRequestError {
     fn from(InvalidEmailAddress: InvalidEmailAddress) -> Self {
         Self::SenderAddressInvalid
+    }
+}
+
+impl From<EmptyMailHost> for SetUpMailServerRequestError {
+    fn from(EmptyMailHost: EmptyMailHost) -> Self {
+        Self::HostEmpty
     }
 }
 

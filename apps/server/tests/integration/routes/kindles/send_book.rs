@@ -11,6 +11,7 @@ use tempfile::TempDir;
 use tracing::instrument::WithSubscriber;
 use tracing_subscriber::fmt::format::FmtSpan;
 use watch_club::{
+    AppContext,
     db::Pool,
     domain::{
         contents::{ContentType, MediaId, MediaType},
@@ -199,6 +200,27 @@ async fn says_when_the_mail_server_refuses_the_email(db: PgPool) {
     assert_eq!(too_large.body["code"], "too_large");
     assert_eq!(failed.status, StatusCode::BAD_GATEWAY, "{failed:?}");
     assert_eq!(failed.body["code"], "mail_server_failed");
+}
+
+#[database_test]
+async fn fails_when_another_key_encrypted_the_password(db: PgPool) {
+    let mut instance = Instance::start(db).await;
+    let epub = instance.add_ebook("Example Book.epub").await;
+    instance.browser = Client::with_context(AppContext {
+        encryption_key: support::another_encryption_key(),
+        ..support::app_context(&instance.db).await
+    });
+    let user = json!({ "username": "ada", "password": support::PASSWORD });
+    instance.browser.post("/api/auth/login", user).await;
+
+    let failed = instance.send(epub).await;
+
+    assert_eq!(
+        failed.status,
+        StatusCode::INTERNAL_SERVER_ERROR,
+        "{failed:?}"
+    );
+    assert!(instance.mail_server.emails().is_empty());
 }
 
 /// Collects what the server logs.

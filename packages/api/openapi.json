@@ -5060,7 +5060,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorBody_SaveKindleRequestError"
+                  "$ref": "#/components/schemas/ErrorBody_ConnectKindleRequestError"
                 }
               }
             }
@@ -5188,7 +5188,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorBody_SaveKindleRequestError"
+                  "$ref": "#/components/schemas/ErrorBody_UpdateKindleRequestError"
                 }
               }
             }
@@ -5250,7 +5250,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorBody_SaveKindleRequestError"
+                  "$ref": "#/components/schemas/ErrorBody_UpdateKindleRequestError"
                 }
               }
             }
@@ -14427,6 +14427,74 @@
           }
         }
       },
+      "ConnectKindleRequestError": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "It isn't an email address, or not a Kindle's",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "address_invalid"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Nothing but spaces",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "name_empty"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "max",
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "name_too_long"
+                ]
+              },
+              "max": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "already_connected"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "The failures of a request to connect a Kindle."
+      },
       "ConnectionError": {
         "oneOf": [
           {
@@ -15730,6 +15798,91 @@
               }
             ],
             "description": "The failures of a request to change the signed-in User's password."
+          },
+          {
+            "type": "object",
+            "required": [
+              "message"
+            ],
+            "properties": {
+              "message": {
+                "type": "string",
+                "description": "The failure in English, for developers rather than users"
+              }
+            }
+          }
+        ],
+        "description": "The body of every error response: the error's `code` and details, and a message."
+      },
+      "ErrorBody_ConnectKindleRequestError": {
+        "allOf": [
+          {
+            "oneOf": [
+              {
+                "type": "object",
+                "description": "It isn't an email address, or not a Kindle's",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "address_invalid"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "description": "Nothing but spaces",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "name_empty"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "max",
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "name_too_long"
+                    ]
+                  },
+                  "max": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "already_connected"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "The failures of a request to connect a Kindle."
           },
           {
             "type": "object",
@@ -17350,106 +17503,6 @@
         ],
         "description": "The body of every error response: the error's `code` and details, and a message."
       },
-      "ErrorBody_SaveKindleRequestError": {
-        "allOf": [
-          {
-            "oneOf": [
-              {
-                "type": "object",
-                "description": "It isn't an email address, or not a Kindle's",
-                "required": [
-                  "code"
-                ],
-                "properties": {
-                  "code": {
-                    "type": "string",
-                    "enum": [
-                      "address_invalid"
-                    ]
-                  }
-                }
-              },
-              {
-                "type": "object",
-                "description": "Nothing but spaces",
-                "required": [
-                  "code"
-                ],
-                "properties": {
-                  "code": {
-                    "type": "string",
-                    "enum": [
-                      "name_empty"
-                    ]
-                  }
-                }
-              },
-              {
-                "type": "object",
-                "required": [
-                  "max",
-                  "code"
-                ],
-                "properties": {
-                  "code": {
-                    "type": "string",
-                    "enum": [
-                      "name_too_long"
-                    ]
-                  },
-                  "max": {
-                    "type": "integer",
-                    "minimum": 0
-                  }
-                }
-              },
-              {
-                "type": "object",
-                "required": [
-                  "code"
-                ],
-                "properties": {
-                  "code": {
-                    "type": "string",
-                    "enum": [
-                      "already_connected"
-                    ]
-                  }
-                }
-              },
-              {
-                "type": "object",
-                "description": "Only for a change: there's no such Kindle, or it's another User's",
-                "required": [
-                  "code"
-                ],
-                "properties": {
-                  "code": {
-                    "type": "string",
-                    "enum": [
-                      "not_found"
-                    ]
-                  }
-                }
-              }
-            ],
-            "description": "The failures of a request to connect a Kindle, or to change one."
-          },
-          {
-            "type": "object",
-            "required": [
-              "message"
-            ],
-            "properties": {
-              "message": {
-                "type": "string",
-                "description": "The failure in English, for developers rather than users"
-              }
-            }
-          }
-        ],
-        "description": "The body of every error response: the error's `code` and details, and a message."
-      },
       "ErrorBody_ScreenRequestError": {
         "allOf": [
           {
@@ -17880,6 +17933,106 @@
               }
             ],
             "description": "The failures of a request to change an Invitation."
+          },
+          {
+            "type": "object",
+            "required": [
+              "message"
+            ],
+            "properties": {
+              "message": {
+                "type": "string",
+                "description": "The failure in English, for developers rather than users"
+              }
+            }
+          }
+        ],
+        "description": "The body of every error response: the error's `code` and details, and a message."
+      },
+      "ErrorBody_UpdateKindleRequestError": {
+        "allOf": [
+          {
+            "oneOf": [
+              {
+                "type": "object",
+                "description": "There's no such Kindle, or it's another User's",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "not_found"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "description": "It isn't an email address, or not a Kindle's",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "address_invalid"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "description": "Nothing but spaces",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "name_empty"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "max",
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "name_too_long"
+                    ]
+                  },
+                  "max": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "already_connected"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "The failures of a request to change a Kindle."
           },
           {
             "type": "object",
@@ -21593,89 +21746,6 @@
         ],
         "description": "The failures of a request to reset a password."
       },
-      "SaveKindleRequestError": {
-        "oneOf": [
-          {
-            "type": "object",
-            "description": "It isn't an email address, or not a Kindle's",
-            "required": [
-              "code"
-            ],
-            "properties": {
-              "code": {
-                "type": "string",
-                "enum": [
-                  "address_invalid"
-                ]
-              }
-            }
-          },
-          {
-            "type": "object",
-            "description": "Nothing but spaces",
-            "required": [
-              "code"
-            ],
-            "properties": {
-              "code": {
-                "type": "string",
-                "enum": [
-                  "name_empty"
-                ]
-              }
-            }
-          },
-          {
-            "type": "object",
-            "required": [
-              "max",
-              "code"
-            ],
-            "properties": {
-              "code": {
-                "type": "string",
-                "enum": [
-                  "name_too_long"
-                ]
-              },
-              "max": {
-                "type": "integer",
-                "minimum": 0
-              }
-            }
-          },
-          {
-            "type": "object",
-            "required": [
-              "code"
-            ],
-            "properties": {
-              "code": {
-                "type": "string",
-                "enum": [
-                  "already_connected"
-                ]
-              }
-            }
-          },
-          {
-            "type": "object",
-            "description": "Only for a change: there's no such Kindle, or it's another User's",
-            "required": [
-              "code"
-            ],
-            "properties": {
-              "code": {
-                "type": "string",
-                "enum": [
-                  "not_found"
-                ]
-              }
-            }
-          }
-        ],
-        "description": "The failures of a request to connect a Kindle, or to change one."
-      },
       "Screen": {
         "type": "object",
         "description": "An app that plays a User's videos.",
@@ -23405,6 +23475,89 @@
           }
         ],
         "description": "The failures of a request to change an Invitation."
+      },
+      "UpdateKindleRequestError": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "There's no such Kindle, or it's another User's",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "not_found"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "It isn't an email address, or not a Kindle's",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "address_invalid"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Nothing but spaces",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "name_empty"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "max",
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "name_too_long"
+                ]
+              },
+              "max": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "already_connected"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "The failures of a request to change a Kindle."
       },
       "UpdateSourceRequestError": {
         "oneOf": [

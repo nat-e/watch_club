@@ -24,11 +24,7 @@ use tracing::Level;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use crate::{
-    AppContext,
-    db::Pool,
-    utils::encryption::{DecryptionError, EncryptedSecret, EncryptionKey},
-};
+use crate::{AppContext, db::Pool, utils::encryption::EncryptedSecret};
 
 /// The longest that sending an email takes, with a large attachment over a slow connection
 const SEND_TIMEOUT: Duration = Duration::from_mins(5);
@@ -81,6 +77,32 @@ impl EmailAddress {
     }
 }
 
+/// The host name or IP address of the mail server, such as `smtp.example.com`, without the spaces
+/// around it.
+#[derive(Clone, Debug, PartialEq, Eq, sqlx::Type)]
+#[sqlx(transparent)]
+pub struct MailHost(String);
+
+/// The text can't be the mail server's host, as it's nothing but spaces.
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+#[error("the host is empty")]
+pub struct EmptyMailHost;
+
+impl MailHost {
+    /// Trims the host and checks that something is left. Only connecting tells whether it exists.
+    pub fn parse(text: &str) -> Result<Self, EmptyMailHost> {
+        let host = text.trim();
+        if host.is_empty() {
+            return Err(EmptyMailHost);
+        }
+        Ok(Self(host.to_owned()))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
 /// How the connection to the mail server is encrypted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "lowercase")]
@@ -94,42 +116,53 @@ pub enum MailSecurity {
     None,
 }
 
+/// The settings of the host's mail server, without its password.
+#[derive(Clone, Debug)]
+pub struct MailServer {
+    /// The address the emails come from
+    pub sender_address: EmailAddress,
+    pub host: MailHost,
+    pub port: NonZeroU16,
+    pub security: MailSecurity,
+    /// None when it takes emails without signing in
+    pub username: Option<String>,
+}
+
 /// The settings that the Instance Administrator enters for the mail server.
 #[derive(Clone, Debug)]
 pub struct MailServerSettings {
     /// The address the emails come from
     pub sender_address: EmailAddress,
-    pub host: String,
+    pub host: MailHost,
     pub port: NonZeroU16,
     pub security: MailSecurity,
     /// None when it takes emails without signing in
-    pub credentials: Option<Credentials>,
+    pub credentials: Option<EnteredCredentials>,
 }
 
-/// The username and password that WatchClub signs in to the mail server with.
+/// The username and password that the Instance Administrator enters for the mail server.
 #[derive(Clone, Debug)]
-pub struct Credentials {
+pub struct EnteredCredentials {
     pub username: String,
     /// None for the saved one
     pub password: Option<SecretString>,
 }
 
-/// The host's mail server, ready to send emails. Its password never leaves it.
-#[derive(Clone, Debug)]
-pub struct MailServer {
-    /// The address the emails come from
-    pub sender_address: EmailAddress,
-    pub host: String,
-    pub port: NonZeroU16,
-    pub security: MailSecurity,
-    credentials: Option<SavedCredentials>,
+/// Sends emails through the host's mail server, whose password never leaves it.
+#[derive(Debug)]
+pub struct Mailer {
+    sender_address: EmailAddress,
+    host: MailHost,
+    port: NonZeroU16,
+    security: MailSecurity,
+    credentials: Option<Credentials>,
 }
 
-/// The username and password of the mail server, as WatchClub stores them.
-#[derive(Clone, Debug)]
-struct SavedCredentials {
+/// The username and password that WatchClub signs in to the mail server with.
+#[derive(Debug)]
+struct Credentials {
     username: String,
-    password: EncryptedSecret,
+    password: SecretString,
 }
 
 /// An email that only carries a file, without a text.
@@ -172,30 +205,65 @@ pub enum SendEmailError {
     Failed,
 }
 
-/// Returns the mail server, or None until the Instance Administrator sets it up.
+/// Returns the mail server's settings, or None until the Instance Administrator sets it up.
 #[tracing::instrument(skip_all)]
-pub async fn find(db: &Pool) -> anyhow::Result<Option<MailServer>> {
-    let row = sqlx::query!(
-        "SELECT sender_address, host, port, security, username, password_encrypted FROM mail_server"
-    )
-    .with_operation("SELECT", "mail_server")
-    .fetch_optional(db)
-    .await
-    .context("failed to find the mail server")?;
+pub async fn get(db: &Pool) -> anyhow::Result<Option<MailServer>> {
+    let row =
+        sqlx::query!("SELECT sender_address, host, port, security, username FROM mail_server")
+            .with_operation("SELECT", "mail_server")
+            .fetch_optional(db)
+            .await
+            .context("failed to find the mail server")?;
 
     Ok(row.map(|row| MailServer {
         sender_address: row.sender_address,
         host: row.host,
-        port: u16::try_from(row.port)
-            .ok()
-            .and_then(NonZeroU16::new)
-            .expect("the table's check keeps the port between 1 and 65535"),
+        port: read_port(row.port),
         security: row.security,
-        credentials: row
-            .username
-            .zip(row.password_encrypted)
-            .map(|(username, password)| SavedCredentials { username, password }),
+        username: row.username,
     }))
+}
+
+/// Returns what sends emails through the mail server, or None until the Instance Administrator sets
+/// it up. Fails when another key encrypted its password, such as before the host changed
+/// `ENCRYPTION_KEY`.
+#[tracing::instrument(skip_all)]
+pub async fn get_mailer(context: &AppContext) -> anyhow::Result<Option<Mailer>> {
+    let row = sqlx::query!(
+        "SELECT sender_address, host, port, security, username, password_encrypted FROM mail_server"
+    )
+    .with_operation("SELECT", "mail_server")
+    .fetch_optional(&context.db)
+    .await
+    .context("failed to find the mail server to send with")?;
+    let Some(row) = row else {
+        return Ok(None);
+    };
+
+    let credentials = match row.username.zip(row.password_encrypted) {
+        None => None,
+        Some((username, password)) => {
+            let password = context.encryption_key.decrypt(&password).context(
+                "failed to decrypt the mail server's password, which has to be entered again",
+            )?;
+            Some(Credentials { username, password })
+        }
+    };
+    Ok(Some(Mailer {
+        sender_address: row.sender_address,
+        host: row.host,
+        port: read_port(row.port),
+        security: row.security,
+        credentials,
+    }))
+}
+
+/// Returns the mail server's port, from its column.
+fn read_port(port: i32) -> NonZeroU16 {
+    u16::try_from(port)
+        .ok()
+        .and_then(NonZeroU16::new)
+        .expect("the table's check keeps the port between 1 and 65535")
 }
 
 /// Connects to the mail server and signs in, then saves its settings, in place of the last ones.
@@ -204,20 +272,17 @@ pub async fn set_up(
     context: &AppContext,
     settings: MailServerSettings,
 ) -> Result<(), SetUpMailServerError> {
-    let db = &context.db;
     let credentials = match settings.credentials {
         None => None,
-        Some(Credentials { username, password }) => {
+        Some(EnteredCredentials { username, password }) => {
             let password = match password {
-                Some(password) => context.encryption_key.encrypt(&password),
-                None => saved_password(db)
-                    .await?
-                    .ok_or(SetUpMailServerError::PasswordRequired)?,
+                Some(password) => password,
+                None => saved_password(context).await?,
             };
-            Some(SavedCredentials { username, password })
+            Some(Credentials { username, password })
         }
     };
-    let mail_server = MailServer {
+    let mailer = Mailer {
         sender_address: settings.sender_address,
         host: settings.host,
         port: settings.port,
@@ -225,20 +290,38 @@ pub async fn set_up(
         credentials,
     };
 
-    mail_server.check(&context.encryption_key).await?;
-    save(db, &mail_server).await?;
+    mailer.check().await?;
+    save(context, &mailer).await?;
     Ok(())
 }
 
-/// Returns the password of the mail server's saved credentials, if any.
-async fn saved_password(db: &Pool) -> anyhow::Result<Option<EncryptedSecret>> {
-    let credentials = find(db).await?.and_then(|saved| saved.credentials);
-    Ok(credentials.map(|credentials| credentials.password))
+/// Returns the saved password, for settings entered without one. Refuses it when another key encrypted
+/// it, such as before the host changed `ENCRYPTION_KEY`: the Instance Administrator enters it again.
+async fn saved_password(context: &AppContext) -> Result<SecretString, SetUpMailServerError> {
+    let encrypted = sqlx::query_scalar!("SELECT password_encrypted FROM mail_server")
+        .with_operation("SELECT", "mail_server")
+        .fetch_optional(&context.db)
+        .await
+        .context("failed to find the mail server's password")?
+        .flatten()
+        .ok_or(SetUpMailServerError::PasswordRequired)?;
+
+    context.encryption_key.decrypt(&encrypted).map_err(|error| {
+        tracing::event!(
+            name: "mail_server.password.unreadable",
+            Level::WARN,
+            exception.message = %error,
+            "failed to decrypt the mail server's password",
+        );
+        SetUpMailServerError::CredentialsRefused
+    })
 }
 
-/// Saves the mail server, in place of the last one.
-async fn save(db: &Pool, mail_server: &MailServer) -> anyhow::Result<()> {
-    let credentials = mail_server.credentials.as_ref();
+/// Saves the mail server that the mailer sends through, in place of the last one.
+async fn save(context: &AppContext, mailer: &Mailer) -> anyhow::Result<()> {
+    let credentials = mailer.credentials.as_ref();
+    let password_encrypted =
+        credentials.map(|credentials| context.encryption_key.encrypt(&credentials.password));
     sqlx::query!(
         r#"
         INSERT INTO mail_server (
@@ -250,15 +333,15 @@ async fn save(db: &Pool, mail_server: &MailServer) -> anyhow::Result<()> {
             security = excluded.security, username = excluded.username,
             password_encrypted = excluded.password_encrypted
         "#,
-        &mail_server.sender_address as &EmailAddress,
-        mail_server.host,
-        i32::from(mail_server.port.get()),
-        mail_server.security as MailSecurity,
+        &mailer.sender_address as &EmailAddress,
+        &mailer.host as &MailHost,
+        i32::from(mailer.port.get()),
+        mailer.security,
         credentials.map(|credentials| credentials.username.as_str()),
-        credentials.map(|credentials| &credentials.password) as Option<&EncryptedSecret>,
+        password_encrypted as Option<EncryptedSecret>,
     )
     .with_operation("INSERT", "mail_server")
-    .execute(db)
+    .execute(&context.db)
     .await
     .context("failed to save the mail server")?;
     Ok(())
@@ -275,25 +358,14 @@ pub async fn turn_off(db: &Pool) -> anyhow::Result<()> {
     Ok(())
 }
 
-impl MailServer {
-    /// Returns the username that WatchClub signs in with, or None when it doesn't sign in.
-    pub fn username(&self) -> Option<&str> {
-        self.credentials
-            .as_ref()
-            .map(|credentials| credentials.username.as_str())
-    }
-
+impl Mailer {
     /// Sends the email, and returns once the mail server accepts it. It doesn't tell whether the email
     /// then reaches its recipient.
     #[tracing::instrument(skip_all)]
-    pub async fn send(
-        &self,
-        encryption_key: &EncryptionKey,
-        email: Email,
-    ) -> Result<(), SendEmailError> {
+    pub async fn send(&self, email: Email) -> Result<(), SendEmailError> {
         let message = email.into_message(&self.sender_address);
         let sending = async {
-            self.transport(encryption_key)?.send(message).await?;
+            self.transport()?.send(message).await?;
             Ok(())
         };
 
@@ -307,8 +379,8 @@ impl MailServer {
 
     /// Connects to the mail server and signs in, without sending anything.
     #[tracing::instrument(skip_all)]
-    async fn check(&self, encryption_key: &EncryptionKey) -> Result<(), SetUpMailServerError> {
-        let checking = async { Ok(self.transport(encryption_key)?.test_connection().await?) };
+    async fn check(&self) -> Result<(), SetUpMailServerError> {
+        let checking = async { Ok(self.transport()?.test_connection().await?) };
 
         match exchange(CHECK_TIMEOUT, checking).await {
             Ok(true) => Ok(()),
@@ -320,23 +392,20 @@ impl MailServer {
     }
 
     /// Returns what connects to the mail server and signs in, for each email.
-    fn transport(
-        &self,
-        encryption_key: &EncryptionKey,
-    ) -> Result<AsyncSmtpTransport<Tokio1Executor>, ExchangeFailure> {
+    fn transport(&self) -> Result<AsyncSmtpTransport<Tokio1Executor>, smtp::Error> {
+        let host = self.host.as_str();
         let tls = match self.security {
-            MailSecurity::Tls => Tls::Wrapper(TlsParameters::new(self.host.clone())?),
-            MailSecurity::StartTls => Tls::Required(TlsParameters::new(self.host.clone())?),
+            MailSecurity::Tls => Tls::Wrapper(TlsParameters::new(host.to_owned())?),
+            MailSecurity::StartTls => Tls::Required(TlsParameters::new(host.to_owned())?),
             MailSecurity::None => Tls::None,
         };
         // Lettre calls it dangerous as it's unencrypted until `tls` says otherwise
-        let mut transport = AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(&self.host)
+        let mut transport = AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(host)
             .port(self.port.get())
             .tls(tls)
             .timeout(Some(CONNECT_TIMEOUT));
 
-        if let Some(SavedCredentials { username, password }) = &self.credentials {
-            let password = encryption_key.decrypt(password)?;
+        if let Some(Credentials { username, password }) = &self.credentials {
             transport = transport.credentials(SmtpCredentials::new(
                 username.clone(),
                 password.expose_secret().to_owned(),
@@ -371,8 +440,6 @@ async fn exchange<T>(
 /// The reason an exchange with the mail server failed. It has no `Debug` or `Display`, as Lettre's
 /// error has the mail server's reply, which can quote email addresses.
 enum ExchangeFailure {
-    /// `ENCRYPTION_KEY` changed since the password was saved
-    UnreadablePassword,
     TimedOut,
     Smtp(smtp::Error),
 }
@@ -381,7 +448,6 @@ impl ExchangeFailure {
     /// Returns the kind of failure, for the logs.
     fn kind(&self) -> &'static str {
         match self {
-            Self::UnreadablePassword => "unreadable_password",
             Self::TimedOut => "timeout",
             Self::Smtp(error) if error.is_timeout() => "timeout",
             Self::Smtp(error) if error.status().is_some() => "refused",
@@ -397,22 +463,14 @@ impl ExchangeFailure {
     fn reply_code(&self) -> Option<u16> {
         match self {
             Self::Smtp(error) => error.status().map(u16::from),
-            Self::UnreadablePassword | Self::TimedOut => None,
+            Self::TimedOut => None,
         }
     }
 
     /// Returns whether another username or password could fix it.
     fn refuses_credentials(&self) -> bool {
-        matches!(self, Self::UnreadablePassword)
-            || self
-                .reply_code()
-                .is_some_and(|code| SIGN_IN_REFUSED_CODES.contains(&code))
-    }
-}
-
-impl From<DecryptionError> for ExchangeFailure {
-    fn from(DecryptionError: DecryptionError) -> Self {
-        Self::UnreadablePassword
+        self.reply_code()
+            .is_some_and(|code| SIGN_IN_REFUSED_CODES.contains(&code))
     }
 }
 

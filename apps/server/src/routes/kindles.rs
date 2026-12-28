@@ -45,7 +45,7 @@ async fn list_kindles(
     State(db): State<Pool>,
     current_user: CurrentUser,
 ) -> Result<Json<ListKindlesResponse>, ApiError> {
-    let mail_server = mail_server::find(&db).await?;
+    let mail_server = mail_server::get(&db).await?;
     let kindles = kindles::list(&db, current_user.id).await?;
     Ok(Json(ListKindlesResponse {
         sender_address: mail_server.map(|server| server.sender_address.as_str().to_owned()),
@@ -93,7 +93,7 @@ impl From<Kindle> for KindleResponse {
     request_body = ConnectKindleRequest,
     responses(
         (status = CREATED, body = KindleResponse),
-        (status = UNPROCESSABLE_ENTITY, body = ErrorBody<SaveKindleRequestError>, description = "The address isn't a Kindle's, the User already connected it, or the name breaks the rules"),
+        (status = UNPROCESSABLE_ENTITY, body = ErrorBody<ConnectKindleRequestError>, description = "The address isn't a Kindle's, the User already connected it, or the name breaks the rules"),
     ),
     security(("session_cookie" = []), ("session_token" = [])),
 )]
@@ -101,7 +101,7 @@ async fn connect_kindle(
     State(db): State<Pool>,
     current_user: CurrentUser,
     Json(request): Json<ConnectKindleRequest>,
-) -> Result<(StatusCode, Json<KindleResponse>), SaveKindleRequestError> {
+) -> Result<(StatusCode, Json<KindleResponse>), ConnectKindleRequestError> {
     let address = KindleAddress::parse(&request.address)?;
     let name = match &request.name {
         Some(name) => KindleName::parse(name)?,
@@ -123,6 +123,62 @@ struct ConnectKindleRequest {
     name: Option<String>,
 }
 
+/// The failures of a request to connect a Kindle.
+#[derive(Debug, Serialize, ToSchema, thiserror::Error)]
+#[serde(tag = "code", rename_all = "snake_case")]
+enum ConnectKindleRequestError {
+    /// It isn't an email address, or not a Kindle's
+    #[error("the address isn't a Kindle's")]
+    AddressInvalid,
+    /// Nothing but spaces
+    #[error("the name is empty")]
+    NameEmpty,
+    #[error("the name is longer than {max} characters")]
+    NameTooLong { max: usize },
+    #[error("the User already connected a Kindle with this address")]
+    AlreadyConnected,
+    #[error(transparent)]
+    #[serde(skip)]
+    Internal(anyhow::Error),
+}
+
+impl From<InvalidKindleAddress> for ConnectKindleRequestError {
+    fn from(InvalidKindleAddress: InvalidKindleAddress) -> Self {
+        Self::AddressInvalid
+    }
+}
+
+impl From<ParseKindleNameError> for ConnectKindleRequestError {
+    fn from(error: ParseKindleNameError) -> Self {
+        match error {
+            ParseKindleNameError::Empty => Self::NameEmpty,
+            ParseKindleNameError::TooLong { max } => Self::NameTooLong { max },
+        }
+    }
+}
+
+impl From<ConnectKindleError> for ConnectKindleRequestError {
+    fn from(error: ConnectKindleError) -> Self {
+        match error {
+            ConnectKindleError::AlreadyConnected => Self::AlreadyConnected,
+            ConnectKindleError::Internal(error) => Self::Internal(error),
+        }
+    }
+}
+
+impl IntoResponse for ConnectKindleRequestError {
+    fn into_response(self) -> Response {
+        let status = match self {
+            Self::AddressInvalid
+            | Self::NameEmpty
+            | Self::NameTooLong { .. }
+            | Self::AlreadyConnected => StatusCode::UNPROCESSABLE_ENTITY,
+            Self::Internal(error) => return ApiError::from(error).into_response(),
+        };
+        error::response(status, &self)
+    }
+}
+
 /// Changes the name and the address of the signed-in User's Kindle.
 #[utoipa::path(
     put,
@@ -131,8 +187,8 @@ struct ConnectKindleRequest {
     request_body = UpdateKindleRequest,
     responses(
         (status = NO_CONTENT, description = "Changed"),
-        (status = NOT_FOUND, body = ErrorBody<SaveKindleRequestError>, description = "The User has no such Kindle"),
-        (status = UNPROCESSABLE_ENTITY, body = ErrorBody<SaveKindleRequestError>, description = "The address isn't a Kindle's, another Kindle of the User has it, or the name breaks the rules"),
+        (status = NOT_FOUND, body = ErrorBody<UpdateKindleRequestError>, description = "The User has no such Kindle"),
+        (status = UNPROCESSABLE_ENTITY, body = ErrorBody<UpdateKindleRequestError>, description = "The address isn't a Kindle's, another Kindle of the User has it, or the name breaks the rules"),
     ),
     security(("session_cookie" = []), ("session_token" = [])),
 )]
@@ -141,7 +197,7 @@ async fn update_kindle(
     current_user: CurrentUser,
     Path(id): Path<KindleId>,
     Json(request): Json<UpdateKindleRequest>,
-) -> Result<StatusCode, SaveKindleRequestError> {
+) -> Result<StatusCode, UpdateKindleRequestError> {
     let kindle = Kindle {
         id,
         name: KindleName::parse(&request.name)?,
@@ -161,10 +217,13 @@ struct UpdateKindleRequest {
     name: String,
 }
 
-/// The failures of a request to connect a Kindle, or to change one.
+/// The failures of a request to change a Kindle.
 #[derive(Debug, Serialize, ToSchema, thiserror::Error)]
 #[serde(tag = "code", rename_all = "snake_case")]
-enum SaveKindleRequestError {
+enum UpdateKindleRequestError {
+    /// There's no such Kindle, or it's another User's
+    #[error("the User has no such Kindle")]
+    NotFound,
     /// It isn't an email address, or not a Kindle's
     #[error("the address isn't a Kindle's")]
     AddressInvalid,
@@ -175,21 +234,18 @@ enum SaveKindleRequestError {
     NameTooLong { max: usize },
     #[error("another Kindle of the User has this address")]
     AlreadyConnected,
-    /// Only for a change: there's no such Kindle, or it's another User's
-    #[error("the User has no such Kindle")]
-    NotFound,
     #[error(transparent)]
     #[serde(skip)]
     Internal(anyhow::Error),
 }
 
-impl From<InvalidKindleAddress> for SaveKindleRequestError {
+impl From<InvalidKindleAddress> for UpdateKindleRequestError {
     fn from(InvalidKindleAddress: InvalidKindleAddress) -> Self {
         Self::AddressInvalid
     }
 }
 
-impl From<ParseKindleNameError> for SaveKindleRequestError {
+impl From<ParseKindleNameError> for UpdateKindleRequestError {
     fn from(error: ParseKindleNameError) -> Self {
         match error {
             ParseKindleNameError::Empty => Self::NameEmpty,
@@ -198,16 +254,7 @@ impl From<ParseKindleNameError> for SaveKindleRequestError {
     }
 }
 
-impl From<ConnectKindleError> for SaveKindleRequestError {
-    fn from(error: ConnectKindleError) -> Self {
-        match error {
-            ConnectKindleError::AlreadyConnected => Self::AlreadyConnected,
-            ConnectKindleError::Internal(error) => Self::Internal(error),
-        }
-    }
-}
-
-impl From<UpdateKindleError> for SaveKindleRequestError {
+impl From<UpdateKindleError> for UpdateKindleRequestError {
     fn from(error: UpdateKindleError) -> Self {
         match error {
             UpdateKindleError::NotFound => Self::NotFound,
@@ -217,14 +264,14 @@ impl From<UpdateKindleError> for SaveKindleRequestError {
     }
 }
 
-impl IntoResponse for SaveKindleRequestError {
+impl IntoResponse for UpdateKindleRequestError {
     fn into_response(self) -> Response {
         let status = match self {
+            Self::NotFound => StatusCode::NOT_FOUND,
             Self::AddressInvalid
             | Self::NameEmpty
             | Self::NameTooLong { .. }
             | Self::AlreadyConnected => StatusCode::UNPROCESSABLE_ENTITY,
-            Self::NotFound => StatusCode::NOT_FOUND,
             Self::Internal(error) => return ApiError::from(error).into_response(),
         };
         error::response(status, &self)

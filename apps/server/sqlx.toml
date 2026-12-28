@@ -158,6 +158,7 @@
 
 [macros.table-overrides.'mail_server']
 'sender_address' = "::watch_club::domain::mail_server::EmailAddress"
+'host' = "::watch_club::domain::mail_server::MailHost"
 'password_encrypted' = "::watch_club::utils::encryption::EncryptedSecret"
 
 [macros.table-overrides.'kindles']

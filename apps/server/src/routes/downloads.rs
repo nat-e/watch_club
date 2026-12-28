@@ -149,7 +149,8 @@ impl DownloadResponse {
                 audio_languages,
             },
             DownloadDetails::Ebook { format } => {
-                let kindle_refusal = kindles::check_file(&format, size.unsigned_abs()).err();
+                let size = u64::try_from(size).expect("the table's check refuses negative sizes");
+                let kindle_refusal = kindles::check_file(&format, size).err();
                 DownloadDetailsResponse::Ebook {
                     format,
                     kindle_refusal,

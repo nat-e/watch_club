@@ -296,7 +296,7 @@ pub async fn send_book(
     let KindleAddress(address) = find_address(db, user_id, kindle_id)
         .await?
         .ok_or(SendBookError::KindleNotFound)?;
-    let mail_server = mail_server::find(db)
+    let mailer = mail_server::get_mailer(context)
         .await?
         .ok_or(SendBookError::MailServerNotSetUp)?;
     let path = media_files::get_file_path(db, media_file_id)
@@ -326,13 +326,10 @@ pub async fn send_book(
         subject: file_name.clone(),
         attachment: Attachment { file_name, bytes },
     };
-    mail_server
-        .send(&context.encryption_key, email)
-        .await
-        .map_err(|error| match error {
-            SendEmailError::TooLarge => SendBookError::Refused(KindleRefusal::TooLarge),
-            SendEmailError::Failed => SendBookError::MailServerFailed,
-        })
+    mailer.send(email).await.map_err(|error| match error {
+        SendEmailError::TooLarge => SendBookError::Refused(KindleRefusal::TooLarge),
+        SendEmailError::Failed => SendBookError::MailServerFailed,
+    })
 }
 
 /// Returns the address of the User's Kindle, or None when they have no such Kindle.
