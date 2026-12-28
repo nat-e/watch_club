@@ -1,7 +1,10 @@
 //! Language tags, such as `fr-CA`, made canonical with Unicode's CLDR data from however files write
 //! them, such as `fre`, `fra` or `pt-br`, so that one language has one code.
 
-use icu_locale::{LanguageIdentifier, Locale, LocaleCanonicalizer};
+use icu_locale::{
+    LanguageIdentifier, Locale, LocaleCanonicalizer, langid,
+    names::{DisplayNamesPreferences, RegionDisplayName, ScriptDisplayName},
+};
 use isolang::Language;
 
 /// The two written forms of Norwegian, which have codes of their own: Bokmål and Nynorsk
@@ -9,6 +12,9 @@ const NORWEGIAN_WRITTEN_FORMS: &[&str] = &["nb", "nn"];
 
 /// The ISO 639 codes that name no language: undetermined, several, none, and others
 const NOT_LANGUAGES: &[&str] = &["und", "mul", "zxx", "mis"];
+
+/// The code of Japanese that titles often have, though it isn't ISO 639's
+const JAPANESE_CODE_IN_TITLES: &str = "jap";
 
 /// Returns the canonical tag of a language however a file writes it, with its script and region
 /// when it has them: `fre` → `fr`, `pt-br` → `pt-BR`, `chi-Hant` → `zh-Hant`. None for a language
@@ -41,15 +47,24 @@ pub(super) fn canonical_tag(text: &str) -> Option<String> {
 }
 
 /// Returns the canonical tag of a code that a title has, such as `pt-br`, or None when it's more
-/// than a language, a script and a region: the words of titles can look like the variants of a tag,
-/// as in "No-Music".
+/// than a language with a script and a region that have names: the words of titles can look like a
+/// tag, as in "No-Music" and "No-Subs".
 pub(crate) fn tag_in_title(text: &str) -> Option<String> {
-    let id: LanguageIdentifier = text.parse().ok()?;
-    if id.variants.is_empty() {
-        canonical_tag(text)
-    } else {
-        None
+    if text.eq_ignore_ascii_case(JAPANESE_CODE_IN_TITLES) {
+        return Some("ja".to_owned());
     }
+
+    let id: LanguageIdentifier = text.parse().ok()?;
+    let english = DisplayNamesPreferences::from(&langid!("en"));
+    let has_only_known_parts = id.variants.is_empty()
+        && id
+            .script
+            .is_none_or(|script| ScriptDisplayName::try_new_heavy(english, script).is_ok())
+        && id
+            .region
+            .is_none_or(|region| RegionDisplayName::try_new_light(english, region).is_ok());
+
+    has_only_known_parts.then(|| canonical_tag(text)).flatten()
 }
 
 /// Returns the language of a canonical tag, without its script and region: `fr-CA` → `fr`.
@@ -147,12 +162,20 @@ mod tests {
     fn takes_no_words_for_the_tag_of_a_title() {
         assert_eq!(tag_in_title("FRE").as_deref(), Some("fr"));
         assert_eq!(tag_in_title("pt-br").as_deref(), Some("pt-BR"));
+        assert_eq!(tag_in_title("es-419").as_deref(), Some("es-419"));
+        assert_eq!(tag_in_title("zh-Hant").as_deref(), Some("zh-Hant"));
+        assert_eq!(tag_in_title("JAP").as_deref(), Some("ja"));
         for words in [
             "No-Music",
             "In-Stereo",
             "en-US-Atmos",
             "en-x-dub",
             "English",
+            "No-Subs",
+            "en-Mono",
+            "en-640",
+            "en-192",
+            "co-op",
         ] {
             assert_eq!(tag_in_title(words), None, "{words}");
         }

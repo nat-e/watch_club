@@ -2,11 +2,13 @@
 
 use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 
-/// Returns the text in lowercase, without accents: "Québécois" → "quebecois".
+/// Returns the text in lowercase, without accents, and with straight apostrophes: "Québécois" →
+/// "quebecois", "d’Espagne" → "d'espagne".
 pub(crate) fn fold_case_and_accents(text: &str) -> String {
     text.to_lowercase()
         .nfd()
         .filter(|c| !is_combining_mark(*c))
+        .map(|c| if c == '’' { '\'' } else { c })
         .collect()
 }
 

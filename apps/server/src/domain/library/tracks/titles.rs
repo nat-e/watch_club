@@ -349,7 +349,7 @@ mod tests {
         assert_eq!(language(None, "Audio en").as_deref(), Some("en"));
         assert_eq!(language(None, "Track 2"), None);
         // Words that only look like tags
-        for title in ["No-Music", "In-Stereo", "en-Atmos", "en-2001"] {
+        for title in ["No-Music", "In-Stereo", "en-Atmos", "en-2001", "No-Subs"] {
             assert_eq!(language(None, title), None, "{title}");
         }
     }
