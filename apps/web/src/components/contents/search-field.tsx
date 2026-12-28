@@ -78,7 +78,6 @@ export function SearchField({
 
   const [open, setOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
-  const fieldRef = useRef<HTMLDivElement>(null);
   const query = useTypedQuery(text);
   const search = useSearch(query, filters);
   const hint = useSearchHint(filters);
@@ -120,15 +119,21 @@ export function SearchField({
             openSearchPage();
           }}
         >
-          <InputGroup
-            ref={fieldRef}
-            className="max-md:rounded-full max-md:border-transparent max-md:bg-muted"
+          {/* The drop-down lines up with the whole field, whose back arrow stays in reach on phones */}
+          <Autocomplete.InputGroup
+            render={
+              <InputGroup className="max-md:rounded-full max-md:border-transparent max-md:bg-muted" />
+            }
           >
             <InputGroupAddon>
               {open && isMobile ? (
                 <InputGroupButton
                   size="icon-xs"
                   aria-label={t($ => $.web.search.closeSearch)}
+                  onMouseDown={event => {
+                    // Keeps the focus in the field, which would close before the click
+                    event.preventDefault();
+                  }}
                   onClick={() => {
                     setText('');
                     setFilters(pageFilters);
@@ -153,13 +158,11 @@ export function SearchField({
                 setOpen(true);
               }}
             />
-          </InputGroup>
+          </Autocomplete.InputGroup>
         </form>
       </search>
       <Autocomplete.Portal>
         <Autocomplete.Positioner
-          // The whole field, as the input alone starts after the icon
-          anchor={fieldRef}
           side="bottom"
           align="end"
           sideOffset={8}
