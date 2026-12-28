@@ -12,8 +12,7 @@ import {
 
 /** The prompt that the Player shows: the countdown to the next Media File, or a skip button. */
 export type PlayerPrompt =
-  | {kind: 'countdown'; countdown: NextCountdown}
-  | {kind: 'skip'; skipButton: SkipButton};
+  {kind: 'countdown'; countdown: NextCountdown} | {kind: 'skip'; skipButton: SkipButton};
 
 /** The video as it plays, which decides the prompt. */
 interface PromptedVideo extends CountedVideo {
