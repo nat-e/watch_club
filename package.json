@@ -20,7 +20,7 @@
     "prototype": "scripts/prototype.sh"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.6",
+    "@biomejs/biome": "2.6.11",
     "i18next-cli": "^1.87.0",
     "likec4": "^1.61.0"
   }
