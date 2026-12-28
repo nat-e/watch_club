@@ -501,6 +501,7 @@ mod request_book {
             json!(CHAPTARR_HARDCOVER_ID.to_string())
         );
         assert_eq!(added[0]["monitored"], json!(true));
+        assert_eq!(added[0]["ebookMonitored"], json!(true));
         assert_eq!(added[0]["addOptions"]["searchForNewBook"], json!(true));
         assert_eq!(
             added[0]["author"],
@@ -602,6 +603,11 @@ mod request_book {
         let result = request_frankenstein(&db, source_id).await;
 
         assert!(result.is_err(), "{result:?}");
+        let added = chaptarr.received_bodies("POST", "/ebook/api/v1/book").await;
+        assert_eq!(added.len(), 1);
+        assert_eq!(added[0]["monitored"], json!(true));
+        assert_eq!(added[0]["ebookMonitored"], json!(true));
+        assert_eq!(added[0]["addOptions"]["searchForNewBook"], json!(true));
     }
 
     #[database_test]
