@@ -47,8 +47,8 @@ function buildUnsignedApk() {
       '-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g',
       ...['--init-script', path.join(import.meta.dirname, 'unsigned-release.init.gradle')],
     ],
-    output: 'app/build/outputs/apk/release/app-release-unsigned.apk',
-    buildPath: UNSIGNED_APK,
+    nativeOutput: 'app/build/outputs/apk/release/app-release-unsigned.apk',
+    destination: UNSIGNED_APK,
   });
 }
 

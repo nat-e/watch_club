@@ -27,7 +27,7 @@ const PLATFORMS = {
       `ARCHS=${process.arch === 'arm64' ? 'arm64' : 'x86_64'}`,
       '-quiet',
     ],
-    output: 'build/Build/Products/Debug-iphonesimulator/WatchClub.app',
+    nativeOutput: 'build/Build/Products/Debug-iphonesimulator/WatchClub.app',
   },
   android: {
     label: 'Android',
@@ -37,7 +37,7 @@ const PLATFORMS = {
       'assembleDebug',
       `-PreactNativeArchitectures=${process.arch === 'arm64' ? 'arm64-v8a' : 'x86_64'}`,
     ],
-    output: 'app/build/outputs/apk/debug/app-debug.apk',
+    nativeOutput: 'app/build/outputs/apk/debug/app-debug.apk',
   },
 };
 
@@ -54,8 +54,8 @@ if (!existsSync(buildPath)) {
       `No ${PLATFORMS[platform].label} build of this native code yet: run turbo run build:${platform} --filter=mobile`,
     );
   }
-  const {command, output} = PLATFORMS[platform];
-  buildNativeApp({platform, command, output, buildPath});
+  const {command, nativeOutput} = PLATFORMS[platform];
+  buildNativeApp({platform, command, nativeOutput, destination: buildPath});
 }
 
 console.log(buildPath);

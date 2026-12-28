@@ -15,10 +15,11 @@ const MODULE_BUILD_FOLDERS = {
 };
 
 /**
- * Builds the app at the path, in a new native project, then deletes the project and all that the build
- * wrote. The command runs in the native project, and writes the app at `output` there.
+ * Builds the app in a new native project, then deletes the project and all that the build wrote. The
+ * command runs in the native project, and writes the app at `nativeOutput` there. The app then moves to
+ * `destination`.
  */
-export function buildNativeApp({platform, command, output, buildPath}) {
+export function buildNativeApp({platform, command, nativeOutput, destination}) {
   const nativeProject = path.join(APP_ROOT, platform);
 
   // Stops Expo from asking questions
@@ -29,8 +30,8 @@ export function buildNativeApp({platform, command, output, buildPath}) {
     run(nativeProject, ...command);
 
     // Moved once complete, so that an interrupted build is never used
-    mkdirSync(path.dirname(buildPath), {recursive: true});
-    renameSync(path.join(nativeProject, output), buildPath);
+    mkdirSync(path.dirname(destination), {recursive: true});
+    renameSync(path.join(nativeProject, nativeOutput), destination);
   } finally {
     const moduleBuildFolders = globSync(MODULE_BUILD_FOLDERS[platform], {cwd: APP_ROOT});
     for (const folder of [platform, ...moduleBuildFolders]) {
