@@ -3,7 +3,6 @@ import type {AudioTrackChoice, Marker} from '@watchclub/api';
 import type {AutomaticNext} from '@watchclub/core/playback/next-countdown';
 import {formatPosition, type PlaybackMove, SKIP_SECONDS} from '@watchclub/core/playback/player';
 import {type Thumbnail, thumbnailAt, useThumbnails} from '@watchclub/core/playback/thumbnails';
-import type {ScreenPlayer} from '@watchclub/core/playback-sessions/screen';
 import {useEvent} from 'expo';
 import {SymbolView, type SymbolViewProps} from 'expo-symbols';
 import {VideoAirPlayButton, type VideoPlayer} from 'expo-video';
@@ -20,6 +19,7 @@ import {
 import Animated from 'react-native-reanimated';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {PlayOrPauseSymbol} from '@/components/play-symbol';
+import type {ExpoPlayer} from '@/components/playback/expo-player';
 import {PlayerPrompts} from '@/components/playback/player-prompts';
 import {SeekSlider} from '@/components/playback/seek-slider';
 import {ThumbnailImage} from '@/components/playback/thumbnail';
@@ -64,8 +64,8 @@ export function PlayerControls({
   onClose,
 }: {
   video: VideoPlayer;
-  /** Drives the video */
-  player: Pick<ScreenPlayer, 'play' | 'pause' | 'seek'>;
+  /** The player that drives the video */
+  player: ExpoPlayer;
   mediaFileId: string;
   /** The stream's, with their forced subtitles */
   audioTracks: readonly AudioTrackChoice[];
@@ -278,7 +278,8 @@ export function PlayerControls({
 
       {isTrackSheetOpen && (
         <TrackSheet
-          player={video}
+          video={video}
+          player={player}
           audioTracks={audioTracks}
           onClose={() => {
             setIsTrackSheetOpen(false);

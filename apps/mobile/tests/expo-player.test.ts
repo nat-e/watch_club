@@ -3,11 +3,13 @@ import type {StreamChoices} from '@watchclub/core/playback/player';
 import type {AudioTrack, SubtitleTrack, VideoPlayer} from 'expo-video';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 import {createExpoPlayer, type ExpoPlayer} from '@/components/playback/expo-player';
+import type {AvailableTracks} from '@/components/playback/tracks';
 
 const ENGLISH: AudioTrack = {language: 'en', label: 'anglais', name: 'English', isDefault: true};
 const FRENCH: AudioTrack = {language: 'fr', label: 'français', name: 'French', isDefault: false};
 const FULL: SubtitleTrack = {language: 'fr', label: 'français', name: 'French', isDefault: true};
 const FORCED: SubtitleTrack = {language: 'fr', label: 'français', name: 'French (forced)'};
+const AVAILABLE_TRACKS: AvailableTracks = {audio: [ENGLISH, FRENCH], subtitles: [FULL, FORCED]};
 
 const STREAM: StreamChoices = {
   mediaFileId: 'file',
@@ -36,11 +38,21 @@ class FakeVideo {
   audioTrack: AudioTrack | null = null;
   subtitleTrack: SubtitleTrack | null = null;
   // biome-ignore-end lint/style/useReadonlyClassProperties: the tests and the player set them
-  readonly availableAudioTracks: AudioTrack[] = [ENGLISH, FRENCH];
-  readonly availableSubtitleTracks: SubtitleTrack[] = [];
+  readonly audioTracks: AudioTrack[] = [ENGLISH, FRENCH];
+  readonly subtitleTracks: SubtitleTrack[] = [FULL, FORCED];
   readonly play = vi.fn<() => void>();
   readonly pause = vi.fn<() => void>();
   private readonly listeners = new Map<string, (event: object) => void>();
+
+  /** Fails, as Android's can at any time: it fills its lists again on another thread. */
+  get availableAudioTracks(): AudioTrack[] {
+    throw new Error('java.util.ConcurrentModificationException');
+  }
+
+  /** Fails as `availableAudioTracks` does. */
+  get availableSubtitleTracks(): SubtitleTrack[] {
+    throw new Error('java.util.ConcurrentModificationException');
+  }
 
   addListener(name: string, listener: (event: object) => void) {
     this.listeners.set(name, listener);
@@ -55,6 +67,15 @@ class FakeVideo {
     this.listeners.get(name)?.(event);
   }
 
+  /** Says that it loaded, with its tracks. */
+  emitSourceLoad() {
+    this.emit('sourceLoad', {
+      availableAudioTracks: [...this.audioTracks],
+      availableSubtitleTracks: [...this.subtitleTracks],
+      duration: this.duration,
+    });
+  }
+
   setStatus(status: string) {
     this.status = status;
     this.emit('statusChange', {status});
@@ -64,6 +85,42 @@ class FakeVideo {
     this.playing = isPlaying;
     this.emit('playingChange', {isPlaying});
   }
+
+  /** Says that its load failed, as the iPhone's does: without tracks nor a duration. */
+  emitFailedSourceLoad() {
+    this.emit('sourceLoad', {
+      availableAudioTracks: [],
+      availableSubtitleTracks: [],
+      duration: Number.NaN,
+    });
+  }
+}
+
+/**
+ * Makes the video pick tracks as Android's does: later, one after the other, and it says both of its tracks
+ * after each. Returns the function that applies the picks so far, and those that they lead to.
+ */
+function pickAsAndroid(fakeVideo: FakeVideo): () => void {
+  const current = {audioTrack: fakeVideo.audioTrack, subtitleTrack: fakeVideo.subtitleTrack};
+  const picks: Array<Partial<typeof current>> = [];
+  Object.defineProperties(fakeVideo, {
+    audioTrack: {
+      get: () => current.audioTrack,
+      set: (audioTrack: AudioTrack | null) => picks.push({audioTrack}),
+    },
+    subtitleTrack: {
+      get: () => current.subtitleTrack,
+      set: (subtitleTrack: SubtitleTrack | null) => picks.push({subtitleTrack}),
+    },
+  });
+
+  return () => {
+    for (const pick of picks) {
+      Object.assign(current, pick);
+      fakeVideo.emit('subtitleTrackChange', {subtitleTrack: current.subtitleTrack});
+      fakeVideo.emit('audioTrackChange', {audioTrack: current.audioTrack});
+    }
+  };
 }
 
 let video: FakeVideo;
@@ -99,7 +156,7 @@ function newPlayer({
 /** Loads the video, which then plays from its start. */
 function load() {
   player.start(listener);
-  video.emit('sourceLoad', {availableSubtitleTracks: [FULL], duration: 1200});
+  video.emitSourceLoad();
   video.setStatus('readyToPlay');
   video.setPlaying(true);
 }
@@ -135,9 +192,9 @@ describe('createExpoPlayer', () => {
     });
   });
 
-  it('catches up with a video that loaded before it listened', () => {
+  it('catches up with a video that was ready before it started', () => {
+    video.emitSourceLoad();
     video.status = 'readyToPlay';
-    video.availableSubtitleTracks.push(FULL);
 
     player.start(listener);
 
@@ -146,18 +203,60 @@ describe('createExpoPlayer', () => {
     expect(player.shown()).not.toBeNull();
   });
 
-  it('waits for the subtitles that the iPhone knows late', () => {
+  it('keeps the tracks of a video that still loads when it starts, and picks them only then', () => {
+    video.emitSourceLoad();
+    expect(player.availableTracks()).toEqual(AVAILABLE_TRACKS);
+    expect(video.subtitleTrack).toBeNull();
+
+    player.start(listener);
+    expect(video.subtitleTrack).toBe(FULL);
+
+    video.setStatus('readyToPlay');
+    expect(snapshot()?.tracks).toEqual({audio_track_id: 'audio-en', text_track_id: 'text-fr'});
+  });
+
+  it('waits for the tracks of a video that is ready before it knows them', () => {
     video.status = 'readyToPlay';
     player.start(listener);
+    expect(video.play).toHaveBeenCalledOnce();
     expect(player.shown()).toBeNull();
 
-    video.emit('sourceLoad', {availableSubtitleTracks: [FULL], duration: 1200});
+    video.emitSourceLoad();
 
     expect(snapshot()?.tracks.text_track_id).toBe('text-fr');
   });
 
+  it('gives the same tracks until they change, and then tells it', () => {
+    const onChange = vi.fn<() => void>();
+    player.onChange(onChange);
+    const tracksBefore = player.availableTracks();
+    expect(player.availableTracks()).toBe(tracksBefore);
+
+    video.emitSourceLoad();
+
+    expect(onChange).toHaveBeenCalledOnce();
+    const tracksLoaded = player.availableTracks();
+    expect(tracksLoaded).toEqual(AVAILABLE_TRACKS);
+    expect(player.availableTracks()).toBe(tracksLoaded);
+  });
+
+  it('leaves out a load that failed, and takes the tracks of the next one', () => {
+    player.start(listener);
+
+    video.emitFailedSourceLoad();
+    expect(player.availableTracks()).toEqual({audio: [], subtitles: []});
+
+    video.emitSourceLoad();
+    video.setStatus('readyToPlay');
+    expect(player.availableTracks()).toEqual(AVAILABLE_TRACKS);
+    expect(video.subtitleTrack).toBe(FULL);
+
+    video.emitFailedSourceLoad();
+    expect(player.availableTracks()).toEqual(AVAILABLE_TRACKS);
+  });
+
   it("is on the audio it starts on when the iPhone doesn't name the only one", () => {
-    video.availableAudioTracks.length = 0;
+    video.audioTracks.length = 0;
     load();
 
     expect(snapshot()?.tracks.audio_track_id).toBe('audio-en');
@@ -168,7 +267,6 @@ describe('createExpoPlayer', () => {
       startsPaused: false,
       tracks: {audio_track_id: 'audio-fr', text_track_id: null},
     });
-    video.availableSubtitleTracks.push(FULL, FORCED);
     load();
 
     expect(video.audioTrack).toBe(FRENCH);
@@ -176,8 +274,22 @@ describe('createExpoPlayer', () => {
     expect(video.subtitleTrack).toBe(FORCED);
   });
 
+  it('goes on with both the audio and the subtitles that played, which Android picks in turn', () => {
+    const applyPicks = pickAsAndroid(video);
+    player = newPlayer({
+      startsPaused: false,
+      tracks: {audio_track_id: 'audio-fr', text_track_id: 'text-fr'},
+    });
+    player.start(listener);
+    video.emitSourceLoad();
+
+    applyPicks();
+
+    expect(video.audioTrack).toBe(FRENCH);
+    expect(video.subtitleTrack).toBe(FULL);
+  });
+
   it('shows the forced subtitles of the audio while subtitles are off, and reads them as off', () => {
-    video.availableSubtitleTracks.push(FULL, FORCED);
     load();
 
     player.pickAudio('audio-fr');
@@ -250,7 +362,7 @@ describe('createExpoPlayer', () => {
     player.seek(600);
     expect(listener.onSeek).toHaveBeenCalledExactlyOnceWith(600);
     expect(video.currentTime).toBe(0);
-    video.emit('sourceLoad', {availableSubtitleTracks: [FULL], duration: 1200});
+    video.emitSourceLoad();
     video.setStatus('readyToPlay');
 
     expect(video.currentTime).toBe(600);
@@ -292,6 +404,20 @@ describe('createExpoPlayer', () => {
     expect(video.currentTime).toBe(0);
     expect(video.play).toHaveBeenCalledOnce();
     expect(snapshot()).toMatchObject({position_seconds: 0, is_paused: false});
+  });
+
+  it("picks tracks and names them without the video's own lists, which Android rebuilds", () => {
+    load();
+
+    player.pickAudio('audio-fr');
+    video.emit('audioTrackChange', {audioTrack: FRENCH});
+    player.pickSubtitles(null);
+    video.emit('subtitleTrackChange', {subtitleTrack: null});
+
+    expect(video.subtitleTrack).toBe(FORCED);
+    expect(snapshot()?.tracks).toEqual({audio_track_id: 'audio-fr', text_track_id: null});
+    expect(player.playingTrackNames()).toEqual({audio: 'French', subtitles: 'French (forced)'});
+    expect(player.availableTracks()).toEqual(AVAILABLE_TRACKS);
   });
 
   it('picks tracks by their IDs, and keeps its own without', () => {

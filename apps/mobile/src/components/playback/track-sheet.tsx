@@ -2,10 +2,12 @@ import type {AudioTrackChoice} from '@watchclub/api';
 import {useEvent} from 'expo';
 import {SymbolView} from 'expo-symbols';
 import type {AudioTrack, SubtitleTrack, VideoPlayer} from 'expo-video';
+import {useSyncExternalStore} from 'react';
 import {useTranslation} from 'react-i18next';
 import {Modal, Pressable, ScrollView, Text, useWindowDimensions, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useCSSVariable} from 'uniwind';
+import type {ExpoPlayer} from '@/components/playback/expo-player';
 import {pickableSubtitles, playingAudioTrack, trackLabel} from '@/components/playback/tracks';
 
 /**
@@ -13,11 +15,14 @@ import {pickableSubtitles, playingAudioTrack, trackLabel} from '@/components/pla
  * the other, or side by side in landscape.
  */
 export function TrackSheet({
+  video,
   player,
   audioTracks: streamAudioTracks,
   onClose,
 }: {
-  player: VideoPlayer;
+  video: VideoPlayer;
+  /** The player that drives the video, and knows its tracks */
+  player: ExpoPlayer;
   /** The stream's, with their forced subtitles, which show as Off */
   audioTracks: readonly AudioTrackChoice[];
   onClose: () => void;
@@ -27,26 +32,21 @@ export function TrackSheet({
   const {width, height} = useWindowDimensions();
   const isLandscape = width > height;
 
-  const {availableAudioTracks: audioTracks} = useEvent(player, 'availableAudioTracksChange', {
-    availableAudioTracks: player.availableAudioTracks,
+  const availableTracks = useSyncExternalStore(player.onChange, player.availableTracks);
+  const {audioTrack} = useEvent(video, 'audioTrackChange', {audioTrack: video.audioTrack});
+  const {subtitleTrack} = useEvent(video, 'subtitleTrackChange', {
+    subtitleTrack: video.subtitleTrack,
   });
-  const {availableSubtitleTracks: subtitleTracks} = useEvent(
-    player,
-    'availableSubtitleTracksChange',
-    {availableSubtitleTracks: player.availableSubtitleTracks},
+  const subtitleOptions = pickableSubtitles(streamAudioTracks, availableTracks.subtitles).map(
+    track => ({
+      key: trackKey(track),
+      label: trackLabel(track),
+      track,
+    }),
   );
-  const {audioTrack} = useEvent(player, 'audioTrackChange', {audioTrack: player.audioTrack});
-  const {subtitleTrack} = useEvent(player, 'subtitleTrackChange', {
-    subtitleTrack: player.subtitleTrack,
-  });
-  const subtitleOptions = pickableSubtitles(streamAudioTracks, subtitleTracks).map(track => ({
-    key: trackKey(track),
-    label: trackLabel(track),
-    track,
-  }));
   const shownKey = subtitleTrack && trackKey(subtitleTrack);
   const pickedOption = subtitleOptions.find(option => option.key === shownKey);
-  const playingTrack = playingAudioTrack({audioTrack, availableAudioTracks: audioTracks});
+  const playingTrack = playingAudioTrack(audioTrack, availableTracks.audio);
 
   return (
     <Modal
@@ -73,17 +73,17 @@ export function TrackSheet({
             contentContainerClassName={`px-2 ${isLandscape ? 'flex-row gap-group' : ''}`}
             contentContainerStyle={{paddingBottom: Math.max(insets.bottom, 16)}}
           >
-            {audioTracks.length > 0 && (
+            {availableTracks.audio.length > 0 && (
               <TrackList
                 title={t($ => $.core.player.audio)}
-                options={audioTracks.map(track => ({
+                options={availableTracks.audio.map(track => ({
                   key: trackKey(track),
                   label: trackLabel(track),
                   track,
                 }))}
                 selectedKey={playingTrack && trackKey(playingTrack)}
                 onSelect={track => {
-                  player.audioTrack = track;
+                  video.audioTrack = track;
                 }}
               />
             )}
@@ -95,7 +95,7 @@ export function TrackSheet({
               ]}
               selectedKey={pickedOption?.key ?? null}
               onSelect={track => {
-                player.subtitleTrack = track;
+                video.subtitleTrack = track;
               }}
             />
           </ScrollView>

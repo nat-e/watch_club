@@ -3,20 +3,23 @@
  * their own ways, which this hides.
  */
 import type {PlayingTracks, TrackChoice} from '@watchclub/api';
-import {hasForcedSubtitles} from '@watchclub/core/playback/forced-subtitles';
 import type {StreamChoices} from '@watchclub/core/playback/player';
 import type {ScreenPlayer} from '@watchclub/core/playback-sessions/screen';
 import type {SubtitleTrack, VideoPlayer, VideoPlayerStatus} from 'expo-video';
 import {
+  type AvailableTracks,
+  type CurrentTracks,
   type PlayingTrackNames,
   playingTrackNames,
   subtitlesToSwitchTo,
   trackLabel,
-  type VideoTracks,
 } from '@/components/playback/tracks';
 
 /** The seconds a video can be from where it was moved to, before its position counts again */
 const MOVE_TOLERANCE_SECONDS = 2;
+
+/** The tracks of a video that hasn't loaded */
+const NO_TRACKS: AvailableTracks = {audio: [], subtitles: []};
 
 /** The player of one load of a stream: after an error, the Player makes another one. */
 export interface ExpoPlayer extends ScreenPlayer {
@@ -27,6 +30,13 @@ export interface ExpoPlayer extends ScreenPlayer {
   start: (listener: ExpoPlayerListener) => () => void;
   /** Returns whether the video stays on its last picture, as the Player didn't move on: see `onEnded` */
   hasEnded: () => boolean;
+  /**
+   * Returns the tracks that the video offers, or none until it loads. It's the same object until they
+   * change, as `useSyncExternalStore` needs, and `onChange` tells when they do
+   */
+  availableTracks: () => AvailableTracks;
+  /** Returns the names of the tracks that play, forced subtitles included */
+  playingTrackNames: () => PlayingTrackNames;
 }
 
 /** The load of a stream. */
@@ -53,7 +63,10 @@ interface ExpoPlayerListener {
   onFailed: () => void;
 }
 
-/** Returns the player that drives this video. */
+/**
+ * Returns the player that drives this video. Call it as soon as the video is created, before anything
+ * asynchronous: the video says its tracks only once, when it loads them.
+ */
 export function createExpoPlayer(
   video: VideoPlayer,
   {stream, startAt, tracks, startsPaused}: StreamLoad,
@@ -61,6 +74,7 @@ export function createExpoPlayer(
   const listeners = new Set<() => void>();
   let listener: ExpoPlayerListener | null = null;
   let isReady = false;
+  let availableTracks = NO_TRACKS;
   // Its subtitles would read as off until then
   let hasPickedSubtitles = false;
   // The ones it picked, until the video says that they show: the iPhone's takes a moment
@@ -108,30 +122,38 @@ export function createExpoPlayer(
     handleChange();
   }
 
-  // The video itself starts on the stream's default Audio Track, but on Android, not on its default
-  // subtitles
-  function pickStartingTracks(subtitleTracks: readonly SubtitleTrack[]) {
-    if (hasPickedSubtitles) {
+  function currentTracks(): CurrentTracks {
+    return {audio: video.audioTrack, subtitles: video.subtitleTrack};
+  }
+
+  /**
+   * Picks the tracks that the video starts on, once it has loaded them and the Player has started it. The
+   * video itself starts on the stream's default Audio Track, but on Android, not on its default subtitles.
+   */
+  function pickStartingTracks() {
+    if (hasPickedSubtitles || listener === null || availableTracks === NO_TRACKS) {
       return;
     }
     hasPickedSubtitles = true;
+
+    const name = nameOf(stream.textTracks, tracks.text_track_id);
+    const picked = availableTracks.subtitles.find(track => trackLabel(track) === name);
+    pickedSubtitles = picked ?? null;
+    video.subtitleTrack = pickedSubtitles;
+
+    // After the subtitles: once it's picked, Android's video also says which subtitles show, and if none
+    // did yet, the forced ones would replace those picked
     if (tracks.audio_track_id !== stream.startingTracks.audio_track_id) {
       pickAudio(tracks.audio_track_id);
     }
-
-    const name = nameOf(stream.textTracks, tracks.text_track_id);
-    const picked = subtitleTracks.find(track => trackLabel(track) === name);
-    pickedSubtitles = picked ?? null;
-    video.subtitleTrack = pickedSubtitles;
     if (picked === undefined) {
-      showForcedSubtitles({subtitleTrack: null});
+      showForcedSubtitles({subtitles: null});
     }
-    handleChange();
   }
 
   function pickAudio(trackId: string | null) {
     const name = nameOf(stream.audioTracks, trackId);
-    const picked = video.availableAudioTracks.find(track => trackLabel(track) === name);
+    const picked = availableTracks.audio.find(track => trackLabel(track) === name);
     if (picked !== undefined) {
       video.audioTrack = picked;
     }
@@ -141,15 +163,14 @@ export function createExpoPlayer(
    * Shows the forced subtitles of the audio while subtitles are off, whatever the phone's own player does
    * with them.
    */
-  function showForcedSubtitles(changed: Partial<VideoTracks>) {
+  function showForcedSubtitles(changed: Partial<CurrentTracks>) {
     // Before, it picks those of the start
     if (!hasPickedSubtitles) {
       return;
     }
-    const {audioTrack, availableAudioTracks, availableSubtitleTracks} = video;
-    const subtitleTrack = pickedSubtitles ?? video.subtitleTrack;
-    const playing: VideoTracks = {audioTrack, availableAudioTracks, subtitleTrack, ...changed};
-    const track = subtitlesToSwitchTo(stream.audioTracks, availableSubtitleTracks, playing);
+    const subtitles = pickedSubtitles ?? video.subtitleTrack;
+    const current: CurrentTracks = {...currentTracks(), subtitles, ...changed};
+    const track = subtitlesToSwitchTo(stream.audioTracks, current, availableTracks);
     if (track !== undefined) {
       video.subtitleTrack = track;
     }
@@ -157,13 +178,7 @@ export function createExpoPlayer(
 
   /** Does what the events would have, for a video that loaded before `start` listened to it. */
   function catchUp() {
-    const subtitleTracks = video.availableSubtitleTracks;
-    // The iPhone's player can be ready before it knows the subtitles: the event then comes later
-    const hasSubtitles = stream.textTracks.length > 0 || hasForcedSubtitles(stream.audioTracks);
-    const knowsSubtitles = subtitleTracks.length > 0 || !hasSubtitles;
-    if (video.status === 'readyToPlay' && knowsSubtitles) {
-      pickStartingTracks(subtitleTracks);
-    }
+    pickStartingTracks();
     if (video.status !== 'readyToPlay' || !isReady) {
       handleStatus(video.status);
     }
@@ -180,6 +195,24 @@ export function createExpoPlayer(
     return hasEnded || (video.status === 'readyToPlay' ? !video.playing : staysPaused);
   }
 
+  // From now on, rather than from `start`, as the video can load before. It comes once per load, even
+  // without subtitles, and its lists are copies. The video's own are never read: each time that a track
+  // is picked, Android empties them and fills them again on another thread, so that a read can throw, or
+  // miss some.
+  // TODO: read the video's lists once expo-video gives JavaScript copies of them. Expo has no issue for it
+  // yet
+  video.addListener('sourceLoad', loaded => {
+    // The iPhone's player also sends it for a load that failed, without a duration
+    if (loaded.duration > 0) {
+      availableTracks = {
+        audio: loaded.availableAudioTracks,
+        subtitles: loaded.availableSubtitleTracks,
+      };
+      pickStartingTracks();
+      handleChange();
+    }
+  });
+
   return {
     start: startedListener => {
       listener = startedListener;
@@ -187,13 +220,6 @@ export function createExpoPlayer(
         // Its own status, as the iPhone's player can send the event just before its `status` changes
         video.addListener('statusChange', ({status}) => {
           handleStatus(status);
-        }),
-        // Once per load, even for a video without subtitles: what the User picks then stays. The
-        // iPhone's player also sends it for a load that failed, without a duration
-        video.addListener('sourceLoad', ({availableSubtitleTracks, duration}) => {
-          if (duration > 0) {
-            pickStartingTracks(availableSubtitleTracks);
-          }
         }),
         video.addListener('timeUpdate', ({currentTime}) => {
           const isMoving =
@@ -219,12 +245,12 @@ export function createExpoPlayer(
           }
         }),
         video.addListener('audioTrackChange', ({audioTrack}) => {
-          showForcedSubtitles({audioTrack});
+          showForcedSubtitles({audio: audioTrack});
           handleChange();
         }),
         video.addListener('subtitleTrackChange', ({subtitleTrack}) => {
           pickedSubtitles = null;
-          showForcedSubtitles({subtitleTrack});
+          showForcedSubtitles({subtitles: subtitleTrack});
           handleChange();
         }),
       ];
@@ -238,6 +264,8 @@ export function createExpoPlayer(
     },
 
     hasEnded: () => hasEnded,
+    availableTracks: () => availableTracks,
+    playingTrackNames: () => playingTrackNames(currentTracks(), availableTracks),
     shown: () => {
       if (!isReady || !hasPickedSubtitles || video.status === 'error') {
         return null;
@@ -248,7 +276,7 @@ export function createExpoPlayer(
           media_file_id: stream.mediaFileId,
           position_seconds: Math.max(movingTo ?? video.currentTime, 0),
           is_paused: isPaused(),
-          tracks: playingTracksByName(stream, playingTrackNames(video)),
+          tracks: playingTracksByName(stream, playingTrackNames(currentTracks(), availableTracks)),
           // It always plays in Auto
           quality: null,
         },
@@ -296,7 +324,7 @@ export function createExpoPlayer(
         return;
       }
       const name = nameOf(stream.textTracks, trackId);
-      const picked = video.availableSubtitleTracks.find(track => trackLabel(track) === name);
+      const picked = availableTracks.subtitles.find(track => trackLabel(track) === name);
       if (picked !== undefined) {
         video.subtitleTrack = picked;
       }
