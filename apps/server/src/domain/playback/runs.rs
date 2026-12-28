@@ -5,6 +5,11 @@
 //! `StreamRuns` coordinates the runs of one stream, so that requests for segments a run is already
 //! making wait for it rather than starting another, and retries once if a run ends early.
 //!
+//! A run lives as long as something holds it: a request that waits for one of its segments, or a
+//! viewer who follows it, which `FollowedRuns` says. When the last one lets go, such as after a
+//! jump, its ffmpeg stops. A dropped request alone doesn't stop it, as players give up on a slow
+//! segment, then ask for it again.
+//!
 //! A run starts early and throws its first segment away, so that the decoder and the audio encoder
 //! get what came before: the segments it keeps then hold the same frames, at the same times, as a
 //! run that started anywhere else. Their playlists make this work: every run cuts the video on the
@@ -16,12 +21,12 @@
 mod subtitles;
 
 use std::{
-    collections::VecDeque,
+    collections::{HashMap, VecDeque},
     ffi::OsString,
     path::{Path, PathBuf},
     process::Stdio,
     sync::{
-        Arc, Mutex, MutexGuard, PoisonError,
+        Arc, Mutex, MutexGuard, PoisonError, Weak,
         atomic::{AtomicU64, Ordering},
     },
     time::Duration,
@@ -44,13 +49,17 @@ use super::{
     segments::Segments,
     stream_path::{self, SegmentFormat},
 };
-use crate::domain::library::media_files::MediaFileId;
+use crate::domain::{accounts::users::UserId, library::media_files::MediaFileId};
 
 /// How long a request waits for the segment a run is making. Players give up first, and come back
 const SEGMENT_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// How many runs a segment waits for before the request fails: one more after a run died
 const ATTEMPTS: u32 = 2;
+
+/// How many segments behind the one asked for a run can be for the request to wait for it, about 24
+/// seconds of video. Further behind, a run that starts there makes it sooner
+const MAX_SEGMENTS_BEHIND: usize = 4;
 
 /// How long a run can make nothing before the server kills it: less than the 30 seconds players
 /// hold ahead, so that a stuck run costs one short wait
@@ -148,6 +157,18 @@ impl RunOutput {
             Self::Subtitles { .. } => SegmentFormat::WebVtt,
         }
     }
+
+    /// Returns the kind of track its viewers follow the runs of, or None for subtitles, whose runs
+    /// end after the one segment they make.
+    const fn followed_track(&self) -> Option<FollowedTrack> {
+        match self {
+            Self::Fmp4(Fmp4Output::CopiedVideo { .. } | Fmp4Output::EncodedVideo(_)) => {
+                Some(FollowedTrack::Video)
+            }
+            Self::Fmp4(Fmp4Output::Audio) => Some(FollowedTrack::Audio),
+            Self::Subtitles { .. } => None,
+        }
+    }
 }
 
 impl Fmp4Output {
@@ -161,19 +182,87 @@ impl Fmp4Output {
     }
 }
 
-/// The runs making one stream's files, which the server keeps while the Media File plays, so that
-/// requests for the segments a run is making wait for it rather than starting another.
+/// The runs that the viewers need now: for each User, one of video and one of audio, which make
+/// what they last asked for. The streams of every Media File share it, so that a User who jumps,
+/// switches Quality or plays another video lets go of their last run.
+///
+/// A viewer is a User, as they play on one Screen at a time.
+#[derive(Clone, Debug, Default)]
+pub(super) struct FollowedRuns(Arc<Mutex<RunsByViewer>>);
+
+type RunsByViewer = HashMap<(UserId, FollowedTrack), Arc<Run>>;
+
+/// A kind of track that a viewer follows one run of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum FollowedTrack {
+    Video,
+    Audio,
+}
+
+impl FollowedRuns {
+    /// Forgets the runs that ended, which nobody needs any more.
+    pub(super) fn forget_ended(&self) {
+        self.by_viewer().retain(|_, run| run.is_going());
+    }
+
+    /// Makes the viewer follow this run, or none, and let go of the one they followed.
+    fn follow(&self, viewer: UserId, track: FollowedTrack, run: Option<Arc<Run>>) {
+        let mut followed = self.by_viewer();
+        match run {
+            Some(run) => followed.insert((viewer, track), run),
+            None => followed.remove(&(viewer, track)),
+        };
+    }
+
+    /// Makes the viewer follow the run that `join_or_start` gives, and returns it. The followed
+    /// runs are locked while `join_or_start` is called, so it can't use them.
+    ///
+    /// `ended_run` is the one their request already waited for. When they now follow another, they
+    /// moved on: they keep it, and this returns None. Following none doesn't mean that, as
+    /// `forget_ended` forgets the run too.
+    fn follow_unless_moved_on(
+        &self,
+        viewer: UserId,
+        track: FollowedTrack,
+        ended_run: Option<&Arc<Run>>,
+        join_or_start: impl FnOnce() -> Arc<Run>,
+    ) -> Option<Arc<Run>> {
+        let mut followed = self.by_viewer();
+        if let Some(ended_run) = ended_run
+            && let Some(current_run) = followed.get(&(viewer, track))
+            && !Arc::ptr_eq(current_run, ended_run)
+        {
+            return None;
+        }
+
+        let run = join_or_start();
+        followed.insert((viewer, track), Arc::clone(&run));
+        Some(run)
+    }
+
+    /// Returns the runs by who follows them. Each change is a single one, so a poisoned lock goes
+    /// on serving.
+    fn by_viewer(&self) -> MutexGuard<'_, RunsByViewer> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// The runs making one stream's files, which the server remembers while the Media File plays, so
+/// that requests for the segments a run is making wait for it rather than starting another.
 #[derive(Debug)]
 pub(super) struct StreamRuns {
     target: Arc<RunTarget>,
-    runs: Mutex<Vec<Arc<Run>>>,
+    /// Without holding them: a run that nobody needs stops
+    runs: Mutex<Vec<Weak<Run>>>,
+    followed_runs: FollowedRuns,
 }
 
 impl StreamRuns {
-    pub(super) fn new(target: RunTarget) -> Self {
+    pub(super) fn new(target: RunTarget, followed_runs: FollowedRuns) -> Self {
         Self {
             target: Arc::new(target),
             runs: Mutex::default(),
+            followed_runs,
         }
     }
 
@@ -184,7 +273,10 @@ impl StreamRuns {
 
     /// Returns whether a run is still making segments of the stream.
     pub(super) fn is_running(&self) -> bool {
-        self.going().iter().any(|run| run.is_going())
+        self.going()
+            .iter()
+            .filter_map(Weak::upgrade)
+            .any(|run| run.is_going())
     }
 
     /// Returns the header that an fMP4 stream's segments need, or None for a stream without one,
@@ -223,9 +315,13 @@ impl StreamRuns {
     }
 
     /// Returns the segment's bytes, reading it from the cache folder or making it with an ffmpeg
-    /// run: waits for a run already making it or starts one, and tries once more if its run ends
-    /// without it.
-    pub(super) async fn get_or_make_segment(&self, number: usize) -> anyhow::Result<Vec<u8>> {
+    /// run: waits for a run about to make it or starts one, and tries once more if its run ends
+    /// without it. The viewer then follows the run that makes the segments after this one, if any.
+    pub(super) async fn get_or_make_segment(
+        &self,
+        number: usize,
+        viewer: UserId,
+    ) -> anyhow::Result<Vec<u8>> {
         let asked_at = Instant::now();
         let path = stream_path::segment_path(
             self.target.output.format(),
@@ -233,13 +329,32 @@ impl StreamRuns {
             number,
         );
 
-        if let Some(segment) = read_if_present(&path).await? {
-            observability::segment_served(self.kind(), SegmentSource::Cache, asked_at.elapsed());
-            return Ok(segment);
+        let is_in_cache = tokio::fs::try_exists(&path)
+            .await
+            .with_context(|| format!("failed to look for {}", path.display()))?;
+        if is_in_cache {
+            // Before reading the segment, which takes a while: a newer request of the viewer could
+            // start a run meanwhile, and this one would make them let go of it
+            self.follow_run_near(number, viewer);
+
+            // The cleanup may have just deleted it, and a run then makes it again
+            if let Some(segment) = read_if_present(&path).await? {
+                observability::segment_served(
+                    self.kind(),
+                    SegmentSource::Cache,
+                    asked_at.elapsed(),
+                );
+                return Ok(segment);
+            }
         }
 
+        let mut ended_run = None;
         for _ in 0..ATTEMPTS {
-            let run = self.making(number, || Run::start(self.plan(number)));
+            let start = || Run::start(self.plan(number));
+            let Some(run) = self.join_or_start_run(number, viewer, ended_run.as_ref(), start)
+            else {
+                break;
+            };
             match run.wait_for(number, SEGMENT_TIMEOUT).await {
                 Wait::Made | Wait::RunEnded => {}
                 Wait::TimedOut => break,
@@ -248,6 +363,7 @@ impl StreamRuns {
                 observability::segment_served(self.kind(), SegmentSource::Run, asked_at.elapsed());
                 return Ok(segment);
             }
+            ended_run = Some(run);
         }
 
         anyhow::bail!(
@@ -263,25 +379,66 @@ impl StreamRuns {
         }
     }
 
-    /// Returns the run making the segment: the one already making it, else the one `start` gives,
-    /// which it keeps until that run ends.
-    fn making(&self, segment: usize, start: impl FnOnce() -> Arc<Run>) -> Arc<Run> {
-        let mut runs = self.going();
-        runs.retain(|run| run.is_going());
-        if let Some(run) = runs.iter().find(|run| run.makes(segment)) {
-            return Arc::clone(run);
-        }
+    /// Makes the viewer follow the run near the segment, which they got from the cache folder. With
+    /// none, they let go of their last run all the same, as they're no longer where it is.
+    fn follow_run_near(&self, segment: usize, viewer: UserId) {
+        let Some(track) = self.target.output.followed_track() else {
+            return;
+        };
 
-        let run = start();
-        runs.push(Arc::clone(&run));
-        run
+        // Locked until the viewer follows the run, so that no other request changes it in between
+        let runs = self.going();
+        self.followed_runs
+            .follow(viewer, track, run_near(&runs, segment));
+    }
+
+    /// Returns the run that a request for the segment waits for, which its viewer now follows: the
+    /// one near it, else the one `start` gives.
+    ///
+    /// `ended_run` is the one the request already waited for. When the viewer moved on to another
+    /// meanwhile, the request only shares a run that's near, or gets None: starting one for a
+    /// segment they no longer need would stop the run they follow now.
+    fn join_or_start_run(
+        &self,
+        segment: usize,
+        viewer: UserId,
+        ended_run: Option<&Arc<Run>>,
+        start: impl FnOnce() -> Arc<Run>,
+    ) -> Option<Arc<Run>> {
+        let mut runs = self.going();
+        runs.retain(|run| run.upgrade().is_some_and(|run| run.is_going()));
+
+        let near = run_near(&runs, segment);
+        let join_or_start = || {
+            near.clone().unwrap_or_else(|| {
+                let run = start();
+                runs.push(Arc::downgrade(&run));
+                run
+            })
+        };
+
+        // Nobody follows a subtitle run, so nobody moves on from one either
+        let Some(track) = self.target.output.followed_track() else {
+            return Some(join_or_start());
+        };
+        self.followed_runs
+            .follow_unless_moved_on(viewer, track, ended_run, join_or_start)
+            .or(near)
     }
 
     /// Returns the runs. A panicking request leaves them whole, as a run only ever reports its own
     /// progress, so a poisoned lock goes on serving.
-    fn going(&self) -> MutexGuard<'_, Vec<Arc<Run>>> {
+    fn going(&self) -> MutexGuard<'_, Vec<Weak<Run>>> {
         self.runs.lock().unwrap_or_else(PoisonError::into_inner)
     }
+}
+
+/// Returns the run that a viewer at this segment needs: the furthest one of those near it.
+fn run_near(runs: &[Weak<Run>], segment: usize) -> Option<Arc<Run>> {
+    runs.iter()
+        .filter_map(Weak::upgrade)
+        .filter(|run| run.is_near(segment))
+        .max_by_key(|run| run.position())
 }
 
 /// What one ffmpeg run makes: a stretch of its stream, starting for `segment`.
@@ -309,6 +466,8 @@ enum StoppedBy {
     Silence,
     /// It made the segments it planned
     Plan,
+    /// No request waited for it and no viewer followed it any more
+    Unneeded,
 }
 
 impl StoppedBy {
@@ -317,25 +476,23 @@ impl StoppedBy {
             Self::Ffmpeg => "ffmpeg",
             Self::Silence => "silence",
             Self::Plan => "plan",
+            Self::Unneeded => "unneeded",
         }
     }
 }
 
 /// An ffmpeg run in progress, which requests for the segments it makes wait on.
+///
+/// Whoever needs it holds it. Dropping the last hold closes the channel of its progress, which its
+/// task sees, and stops ffmpeg.
 #[derive(Debug)]
 struct Run {
     /// The first segment it keeps: the one that was asked for
     kept_from: usize,
     last_segment: usize,
-    progress: watch::Sender<RunProgress>,
-}
-
-/// How far a run got: what it has made, and whether it ended.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-struct RunProgress {
-    /// The last segment it moved into the stream's folder
-    made: Option<usize>,
-    has_ended: bool,
+    /// The last segment it moved into the stream's folder. Its task holds the only sender, so the
+    /// channel closes when the run ends
+    progress: watch::Receiver<Option<usize>>,
 }
 
 /// What a request waiting for a segment got.
@@ -352,12 +509,20 @@ enum Wait {
 impl Run {
     /// Starts a run that makes the planned segments, and returns it while it goes.
     fn start(plan: RunPlan) -> Arc<Self> {
-        let (progress, _) = watch::channel(RunProgress::default());
+        let (progress, followed_progress) = watch::channel(None);
         let run = Arc::new(Self {
             kept_from: plan.segment,
             last_segment: plan.last_segment(),
-            progress: progress.clone(),
+            progress: followed_progress,
         });
+        // Nobody follows a subtitle run, so it holds itself until it ends: a request that comes
+        // back for its segment then finds it
+        let held_by_itself = plan
+            .target
+            .output
+            .followed_track()
+            .is_none()
+            .then(|| Arc::clone(&run));
 
         let kind = plan.target.output.kind();
         let span = tracing::info_span!(
@@ -388,36 +553,40 @@ impl Run {
                         "an ffmpeg run failed, so a player waits for its segments",
                     );
                 }
-                progress.send_modify(|progress| progress.has_ended = true);
+                drop(progress);
+                drop(held_by_itself);
             }
             .instrument(span),
         );
         run
     }
 
-    /// Returns whether the run plans to make this segment, so that a request for it waits rather
-    /// than starting another run.
-    fn makes(&self, segment: usize) -> bool {
-        self.is_going() && (self.kept_from..=self.last_segment).contains(&segment)
+    /// Returns whether the run made this segment or makes it soon, so that a request for it waits
+    /// rather than starting another run.
+    fn is_near(&self, segment: usize) -> bool {
+        self.is_going()
+            && (self.kept_from..=self.last_segment).contains(&segment)
+            && segment.saturating_sub(self.position()) <= MAX_SEGMENTS_BEHIND
+    }
+
+    /// Returns how far the run got: the last segment it made, or the one it starts for.
+    fn position(&self) -> usize {
+        self.progress.borrow().unwrap_or(self.kept_from)
     }
 
     /// Returns whether the run is still making segments.
     fn is_going(&self) -> bool {
-        !self.progress.borrow().has_ended
+        !self.progress.is_closed()
     }
 
     /// Waits until the run makes the segment, ends without it, or takes longer than players do.
     async fn wait_for(&self, segment: usize, timeout: Duration) -> Wait {
-        let mut progress = self.progress.subscribe();
-        let made_or_ended = progress.wait_for(|progress| {
-            progress.made.is_some_and(|made| made >= segment) || progress.has_ended
-        });
+        let mut progress = self.progress.clone();
+        let made = progress.wait_for(|made| made.is_some_and(|made| made >= segment));
 
-        match time::timeout(timeout, made_or_ended).await {
-            // The run holds the sender while a request waits on it, so the channel can't close
-            Ok(Err(_)) => Wait::RunEnded,
-            Ok(Ok(progress)) if progress.has_ended => Wait::RunEnded,
+        match time::timeout(timeout, made).await {
             Ok(Ok(_)) => Wait::Made,
+            Ok(Err(_)) => Wait::RunEnded,
             Err(_) => Wait::TimedOut,
         }
     }
@@ -557,10 +726,10 @@ impl Fmp4Plan<'_> {
 }
 
 /// Runs ffmpeg and moves every segment it finishes into the stream's folder, until it has made the
-/// segments it planned, stops making any, or ends.
+/// segments it planned, nobody needs them, it stops making any, or ends.
 async fn make_segments(
     plan: &RunPlan,
-    progress: &watch::Sender<RunProgress>,
+    progress: &watch::Sender<Option<usize>>,
 ) -> anyhow::Result<()> {
     let folder = plan.target.runs_folder.join(run_folder_name());
     tokio::fs::create_dir_all(&folder)
@@ -585,7 +754,7 @@ async fn make_subtitle_segment(
     plan: &RunPlan,
     language: Option<&str>,
     folder: &Path,
-    progress: &watch::Sender<RunProgress>,
+    progress: &watch::Sender<Option<usize>>,
 ) -> anyhow::Result<()> {
     let line_starts = plan.target.segments.line_starts(plan.segment);
     let stretch = subtitles::SubtitleStretch {
@@ -622,7 +791,7 @@ async fn make_subtitle_segment(
     .await
     .with_context(|| format!("failed to keep the subtitle segment {}", plan.segment))?;
 
-    progress.send_modify(|progress| progress.made = Some(plan.segment));
+    progress.send_replace(Some(plan.segment));
     report(1, StoppedBy::Ffmpeg);
     Ok(())
 }
@@ -638,7 +807,7 @@ fn report(segments_made: usize, stopped_by: StoppedBy) {
 async fn read_fmp4_segments(
     plan: &Fmp4Plan<'_>,
     folder: &Path,
-    progress: &watch::Sender<RunProgress>,
+    progress: &watch::Sender<Option<usize>>,
 ) -> anyhow::Result<()> {
     let run_arguments = fmp4_ffmpeg_arguments(plan, folder);
     let mut ffmpeg = Command::new("ffmpeg")
@@ -657,7 +826,15 @@ async fn read_fmp4_segments(
     let mut finished = BufReader::new(finished).lines();
     let mut made = 0_usize;
     let stopped_by = loop {
-        let line = match time::timeout(SILENCE_TIMEOUT, finished.next_line()).await {
+        let next_line = time::timeout(SILENCE_TIMEOUT, finished.next_line());
+        // Only stops between two segments, so that it never leaves one half moved, and checks that
+        // somebody needs it first, so that it doesn't move one for nobody
+        let line = tokio::select! {
+            biased;
+            () = progress.closed() => break StoppedBy::Unneeded,
+            line = next_line => line,
+        };
+        let line = match line {
             Ok(Ok(Some(line))) => line,
             Ok(Ok(None)) => break StoppedBy::Ffmpeg,
             Ok(Err(error)) => return Err(error).context("failed to read what ffmpeg finished"),
@@ -670,7 +847,7 @@ async fn read_fmp4_segments(
         if number >= plan.segment {
             move_in(plan, folder, number).await?;
             made += 1;
-            progress.send_modify(|progress| progress.made = Some(number));
+            progress.send_replace(Some(number));
         }
         if number >= plan.last_segment() {
             break StoppedBy::Plan;
@@ -696,8 +873,8 @@ async fn read_fmp4_segments(
 }
 
 /// Stops ffmpeg, and returns how it failed, or None when it did what it was asked for. A run the
-/// server kills, once it has its segments or because it made none, isn't a failure: the request
-/// starts another run, and a stall is only worth a warning.
+/// server kills, once it has its segments, because nobody needs them or because it made none, isn't
+/// a failure: the request starts another run, and a stall is only worth a warning.
 async fn stop(ffmpeg: &mut Child, stopped_by: StoppedBy) -> Option<String> {
     if stopped_by == StoppedBy::Ffmpeg {
         let status = ffmpeg.wait().await.ok()?;
@@ -1036,6 +1213,216 @@ mod tests {
             }),
             segment,
         }
+    }
+
+    /// Two viewers: Ada, then Grace.
+    fn viewers() -> [UserId; 2] {
+        [1, 2].map(|number| {
+            serde_json::from_value(uuid::Uuid::from_u128(number).to_string().into()).unwrap()
+        })
+    }
+
+    /// The runs of a stream of a video of 20 segments, whose viewers follow these runs.
+    fn runs_of(output: RunOutput, followed_runs: &FollowedRuns) -> StreamRuns {
+        let RunPlan { target, .. } = plan_of(every_six_seconds(), 0, output);
+        StreamRuns::new(Arc::into_inner(target).unwrap(), followed_runs.clone())
+    }
+
+    fn copied_video_runs(followed_runs: &FollowedRuns) -> StreamRuns {
+        runs_of(RunOutput::Fmp4(copied_h264()), followed_runs)
+    }
+
+    /// What stands for the ffmpeg of a run in these tests: it says how far the run got, its channel
+    /// closes when the run has to stop, and dropping it ends the run.
+    type FakeFfmpeg = watch::Sender<Option<usize>>;
+
+    /// Asks for a segment that isn't in the cache folder. Returns the run that the request waits
+    /// for, which it holds, and the ffmpeg of that run when it had to start one.
+    fn ask(runs: &StreamRuns, segment: usize, viewer: UserId) -> (Arc<Run>, Option<FakeFfmpeg>) {
+        let (run, ffmpeg) = ask_again(runs, segment, viewer, None);
+        (run.expect("a first request always gets a run"), ffmpeg)
+    }
+
+    /// Asks as `ask` does, after this run ended without the segment.
+    fn ask_again(
+        runs: &StreamRuns,
+        segment: usize,
+        viewer: UserId,
+        ended_run: Option<&Arc<Run>>,
+    ) -> (Option<Arc<Run>>, Option<FakeFfmpeg>) {
+        let mut started = None;
+        let run = runs.join_or_start_run(segment, viewer, ended_run, || {
+            let (ffmpeg, progress) = watch::channel(None);
+            started = Some(ffmpeg);
+            Arc::new(Run {
+                kept_from: segment,
+                last_segment: 19,
+                progress,
+            })
+        });
+        (run, started)
+    }
+
+    /// Asks for a segment that needs a new run, gets it, and returns the ffmpeg of that run.
+    fn start_at(runs: &StreamRuns, segment: usize, viewer: UserId) -> FakeFfmpeg {
+        let (_, ffmpeg) = ask(runs, segment, viewer);
+        ffmpeg.expect("no run was near the segment")
+    }
+
+    #[test]
+    fn stops_the_run_that_its_viewer_left() {
+        let [ada, _] = viewers();
+        let followed_runs = FollowedRuns::default();
+        let original = copied_video_runs(&followed_runs);
+        let another_video = copied_video_runs(&followed_runs);
+        let audio = runs_of(RunOutput::Fmp4(Fmp4Output::Audio), &followed_runs);
+        let audio_run = start_at(&audio, 0, ada);
+
+        let first = start_at(&original, 0, ada);
+        assert!(!first.is_closed(), "it goes on once its request is served");
+
+        let after_a_jump = start_at(&original, 10, ada);
+        assert!(first.is_closed());
+
+        let in_another_video = start_at(&another_video, 10, ada);
+        assert!(after_a_jump.is_closed());
+
+        // The run of the segment it stopped on is of no use, so a request for it starts another
+        let back = start_at(&original, 10, ada);
+        assert!(in_another_video.is_closed());
+        assert!(!back.is_closed());
+        assert!(!audio_run.is_closed(), "the audio has a run of its own");
+    }
+
+    #[test]
+    fn follows_its_viewer_through_the_segments_in_the_cache_folder() {
+        let [ada, _] = viewers();
+        let runs = copied_video_runs(&FollowedRuns::default());
+        let ffmpeg = start_at(&runs, 5, ada);
+        ffmpeg.send_replace(Some(12));
+
+        runs.follow_run_near(6, ada);
+        assert!(!ffmpeg.is_closed(), "the run makes what plays next");
+
+        // Made by an earlier run
+        runs.follow_run_near(2, ada);
+        assert!(ffmpeg.is_closed());
+    }
+
+    #[test]
+    fn keeps_the_run_of_a_dropped_request_for_the_next_one() {
+        let [ada, _] = viewers();
+        let runs = copied_video_runs(&FollowedRuns::default());
+        let (dropped, ffmpeg) = ask(&runs, 10, ada);
+        let ffmpeg = ffmpeg.unwrap();
+        drop(dropped);
+
+        let (_, started) = ask(&runs, 10, ada);
+
+        assert!(started.is_none());
+        assert!(!ffmpeg.is_closed());
+    }
+
+    #[test]
+    fn keeps_a_run_that_somebody_else_needs() {
+        let [ada, grace] = viewers();
+        let runs = copied_video_runs(&FollowedRuns::default());
+        let shared = start_at(&runs, 0, ada);
+        let (_, started) = ask(&runs, 1, grace);
+        assert!(started.is_none(), "they share a run");
+
+        let _ada_run = start_at(&runs, 10, ada);
+        assert!(!shared.is_closed(), "Grace follows it");
+
+        let (waiting, _) = ask(&runs, 1, grace);
+        runs.follow_run_near(10, grace);
+        assert!(!shared.is_closed(), "a request waits for it");
+
+        drop(waiting);
+        assert!(shared.is_closed());
+    }
+
+    #[test]
+    fn starts_a_run_rather_than_wait_for_one_far_behind() {
+        let [ada, grace] = viewers();
+        let runs = copied_video_runs(&FollowedRuns::default());
+        let ffmpeg = start_at(&runs, 0, ada);
+
+        // It has made nothing yet, so it's at the segment it starts for
+        let (_, started) = ask(&runs, 4, grace);
+        assert!(started.is_none());
+
+        ffmpeg.send_replace(Some(3));
+        let (_, started) = ask(&runs, 7, grace);
+        assert!(started.is_none());
+
+        let (_, started) = ask(&runs, 8, grace);
+        assert!(started.is_some());
+    }
+
+    #[test]
+    fn starts_a_run_again_unless_its_viewer_left() {
+        let [ada, _] = viewers();
+        let runs = copied_video_runs(&FollowedRuns::default());
+        let (failed, ffmpeg) = ask(&runs, 0, ada);
+        drop(ffmpeg);
+
+        let (retried, ffmpeg) = ask_again(&runs, 0, ada, Some(&failed));
+        assert!(ffmpeg.is_some());
+        drop(ffmpeg);
+
+        let elsewhere = start_at(&runs, 10, ada);
+        let (run, started) = ask_again(&runs, 0, ada, retried.as_ref());
+        assert!(run.is_none());
+        assert!(started.is_none());
+        assert!(!elsewhere.is_closed());
+
+        // It still shares the run of another request, which made it start again
+        let (run, _) = ask_again(&runs, 11, ada, retried.as_ref());
+        assert!(run.is_some());
+    }
+
+    #[test]
+    fn starts_a_run_again_after_the_cleanup_forgot_the_one_that_ended() {
+        let [ada, _] = viewers();
+        let followed_runs = FollowedRuns::default();
+        let runs = copied_video_runs(&followed_runs);
+        let (failed, ffmpeg) = ask(&runs, 0, ada);
+        drop(ffmpeg);
+
+        followed_runs.forget_ended();
+        let (_, started) = ask_again(&runs, 0, ada, Some(&failed));
+
+        assert!(!started.expect("Ada still needs a run").is_closed());
+    }
+
+    #[test]
+    fn forgets_the_runs_that_ended() {
+        let [ada, _] = viewers();
+        let followed_runs = FollowedRuns::default();
+        let runs = copied_video_runs(&followed_runs);
+        let (served, ffmpeg) = ask(&runs, 0, ada);
+        let run = Arc::downgrade(&served);
+        drop(served);
+
+        followed_runs.forget_ended();
+        assert!(run.upgrade().is_some());
+
+        drop(ffmpeg);
+        followed_runs.forget_ended();
+        assert!(run.upgrade().is_none());
+    }
+
+    #[tokio::test]
+    async fn lets_a_subtitle_run_end_by_itself() {
+        let subtitles = Segments::of_subtitles(&every_six_seconds());
+
+        // Their tasks start once this test waits, which it doesn't
+        let subtitle_run = Arc::downgrade(&Run::start(subtitle_plan_of(subtitles, 0)));
+        let video_run = Arc::downgrade(&Run::start(video_plan(0)));
+
+        assert!(subtitle_run.upgrade().is_some());
+        assert!(video_run.upgrade().is_none());
     }
 
     #[test]

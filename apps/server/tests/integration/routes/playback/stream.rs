@@ -1,11 +1,21 @@
-use std::{io::Write, path::Path, process::Command};
+use std::{
+    io::Write,
+    path::Path,
+    process::Command,
+    sync::atomic::{AtomicU32, Ordering},
+    time::Duration,
+};
 
 use axum::http::StatusCode;
 use sqlx::PgPool;
-use watch_club::domain::{
-    contents::{ContentType, MediaType},
-    library::media_files::MediaFileId,
-    sources::SourceId,
+use watch_club::{
+    AppContext,
+    domain::{
+        contents::{ContentType, MediaType},
+        library::media_files::MediaFileId,
+        playback::Streams,
+        sources::SourceId,
+    },
 };
 use watch_club_test_macros::database_test;
 
@@ -14,6 +24,9 @@ use crate::support::{self, Client, videos};
 /// Saves a Media File of the video, this many seconds long, with one Audio Track and a Keyframe
 /// every 10 seconds, which holds the whole of a Movie, and returns its ID.
 async fn save_video(db: &watch_club::db::Pool, video: &Path, seconds: u32) -> MediaFileId {
+    // Each Movie has its own, as a test can save two
+    static NEXT_TMDB_ID: AtomicU32 = AtomicU32::new(9_000_001);
+
     let folder = video.parent().unwrap().to_string_lossy().into_owned();
     let name = video.file_name().unwrap().to_string_lossy().into_owned();
     let keyframe_times: Vec<f64> = (0..seconds / 10)
@@ -74,10 +87,11 @@ async fn save_video(db: &watch_club::db::Pool, video: &Path, seconds: u32) -> Me
     .await
     .unwrap();
 
+    let tmdb_id = NEXT_TMDB_ID.fetch_add(1, Ordering::Relaxed);
     let movie_id = support::create_content(
         db,
         ContentType::Movie,
-        "9000001",
+        &tmdb_id.to_string(),
         "Adélie",
         Some("2003-10-08"),
     )
@@ -238,29 +252,31 @@ const AAC_FRAME_SECONDS: f64 = 1024.0 / 48_000.0;
 /// frames of a video aren't shown at a negative time
 const STREAM_TIME_OFFSET: f64 = 10.0;
 
-/// Returns when a segment's audio starts and ends, in seconds of the stream's timeline: the
-/// first packet's time, and where the last one's samples run out.
-fn audio_span(header: &[u8], segment: &[u8]) -> (f64, f64) {
+/// Returns when the audio or the video of a segment starts and ends, in seconds of the stream's
+/// timeline: the first time of its packets, and when the last one runs out.
+fn time_span(header: &[u8], segment: &[u8]) -> (f64, f64) {
     let packets = probe_packets(
         header,
         segment,
-        &[
-            "-select_streams",
-            "a:0",
-            "-show_entries",
-            "packet=pts_time,duration_time",
-        ],
+        &["-show_entries", "packet=pts_time,duration_time"],
     );
 
-    let times: Vec<(f64, f64)> = packets
+    // Re-encoded video isn't in the order it shows
+    packets
         .iter()
         .filter_map(|line| line.split_once(','))
-        .map(|(start, duration)| (start.parse().unwrap(), duration.parse().unwrap()))
-        .collect();
+        .map(|(start, duration)| {
+            let start: f64 = start.parse().unwrap();
+            (start, start + duration.parse::<f64>().unwrap())
+        })
+        .reduce(|(start, end), (next_start, next_end)| (start.min(next_start), end.max(next_end)))
+        .expect("the segment holds packets")
+}
 
-    let (first, _) = *times.first().expect("the segment holds audio");
-    let (last, duration) = *times.last().expect("the segment holds audio");
-    (first, last + duration)
+/// Returns the ID of the Video Track that the master playlist lists first.
+fn first_video_track(master: &str) -> &str {
+    let (_, after) = master.split_once("\nvideo/").unwrap();
+    after.split_once('/').unwrap().0
 }
 
 /// Returns the folder of a stream, which its files are under, and its token.
@@ -278,6 +294,15 @@ async fn stream_url(browser: &mut Client, media_file_id: MediaFileId) -> String 
         .as_str()
         .unwrap()
         .to_owned()
+}
+
+/// Returns the URL of the first segment of the Media File's Original video.
+async fn first_video_segment(browser: &mut Client, media_file_id: MediaFileId) -> String {
+    let stream_url = stream_url(browser, media_file_id).await;
+    let (stream, token) = split_stream_url(&stream_url);
+    let master = browser.get(&stream_url).await;
+    let video_track = first_video_track(master.body.as_str().unwrap());
+    format!("{stream}/video/{video_track}/original/0.m4s?token={token}")
 }
 
 #[database_test]
@@ -476,8 +501,8 @@ async fn joins_the_audio_segments_of_two_runs(db: PgPool) {
     assert_eq!(before_it.status, StatusCode::OK, "{before_it:?}");
 
     // Both runs put their AAC frames on one grid: a whole number of frames apart
-    let (from_the_start, _) = audio_span(&header.bytes, &first.bytes);
-    let (starts, _) = audio_span(&header.bytes, &after_a_seek.bytes);
+    let (from_the_start, _) = time_span(&header.bytes, &first.bytes);
+    let (starts, _) = time_span(&header.bytes, &after_a_seek.bytes);
     let frames = (starts - from_the_start) / AAC_FRAME_SECONDS;
     assert!(
         (frames - frames.round()).abs() < 0.05,
@@ -487,12 +512,91 @@ async fn joins_the_audio_segments_of_two_runs(db: PgPool) {
 
     // So the segment of one run starts on the sample where the segment before it, of another
     // run, runs out, give or take the rounding of the times ffprobe reads
-    let (_, ends) = audio_span(&header.bytes, &before_it.bytes);
+    let (_, ends) = time_span(&header.bytes, &before_it.bytes);
     assert!(
         (starts - ends).abs() < 0.0001,
         "the segments of two runs leave {} ms between them",
         (starts - ends) * 1000.0,
     );
+}
+
+#[database_test]
+async fn joins_the_video_segments_of_two_runs(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let user = support::create_user(&db, "ada").await;
+    let media_file_id = save_video(&db, videos::two_runs_ac3_mkv(), 130).await;
+    save_a_1080p_video_track(&db, media_file_id).await;
+    let mut browser = Client::new(&db).await;
+    browser.sign_in(&user).await;
+    let stream_url = stream_url(&mut browser, media_file_id).await;
+    let (stream, token) = split_stream_url(&stream_url);
+    let master = browser.get(&stream_url).await;
+    let video_track = first_video_track(master.body.as_str().unwrap());
+
+    for quality in ["original", "480p"] {
+        let folder = format!("{stream}/video/{video_track}/{quality}");
+
+        // The last segment, then the one before it, which only another run makes
+        let last = browser.get(&format!("{folder}/12.m4s?token={token}")).await;
+        let before_it = browser.get(&format!("{folder}/11.m4s?token={token}")).await;
+        let header = browser
+            .get(&format!("{folder}/init.mp4?token={token}"))
+            .await;
+
+        assert_eq!(last.status, StatusCode::OK, "{last:?}");
+        assert_eq!(before_it.status, StatusCode::OK, "{before_it:?}");
+        let (_, ends) = time_span(&header.bytes, &before_it.bytes);
+        let (starts, _) = time_span(&header.bytes, &last.bytes);
+        assert!(
+            (starts - ends).abs() < 0.001,
+            "the {quality} segments of two runs leave {} ms between them",
+            (starts - ends) * 1000.0,
+        );
+    }
+}
+
+#[database_test]
+async fn stops_the_ffmpeg_of_what_its_viewer_left(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let user = support::create_user(&db, "ada").await;
+    let folder = tempfile::tempdir().unwrap();
+    let left_video = folder.path().join("example-movie.mkv");
+    std::fs::copy(videos::two_runs_ac3_mkv(), &left_video).unwrap();
+    let left_media_file_id = save_video(&db, &left_video, 130).await;
+    let next_media_file_id = save_video(&db, videos::two_runs_ac3_mkv(), 130).await;
+    let cache_folder = folder.path().join("cache");
+    let mut browser = Client::with_context(AppContext {
+        streams: Streams::in_cache_folder(db.clone(), &cache_folder),
+        ..support::app_context(&db).await
+    });
+    browser.sign_in(&user).await;
+    let left_segment = first_video_segment(&mut browser, left_media_file_id).await;
+    let next_segment = first_video_segment(&mut browser, next_media_file_id).await;
+    let is_ffmpeg_running = async || videos::is_in_a_running_command(left_video.to_str().unwrap());
+
+    // ffmpeg reads a file that says nothing, as on a slow disk, and the player gives up
+    let _pipe = videos::replace_with_silent_pipe(&left_video);
+    tokio::select! {
+        response = browser.get(&left_segment) => {
+            panic!("ffmpeg made a segment of nothing: {response:?}")
+        }
+        () = support::wait_until(is_ffmpeg_running) => {}
+    }
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(is_ffmpeg_running().await, "the player can ask again");
+
+    // The User plays another video
+    let response = browser.get(&next_segment).await;
+
+    assert_eq!(response.status, StatusCode::OK, "{response:?}");
+    let has_stopped = async || {
+        let runs = std::fs::read_dir(cache_folder.join("streams/runs")).unwrap();
+        !is_ffmpeg_running().await && runs.count() == 0
+    };
+    // Well before the 20 seconds after which the server stops any ffmpeg that makes nothing
+    tokio::time::timeout(Duration::from_secs(10), support::wait_until(has_stopped))
+        .await
+        .expect("the server stops ffmpeg, and deletes what it wrote");
 }
 
 #[database_test]

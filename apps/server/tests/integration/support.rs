@@ -924,3 +924,15 @@ pub async fn wait_for_a_blocked_query(db: &Pool) {
         .await
         .expect("a query waits for another transaction");
 }
+
+/// Waits until the condition is true, for up to 30 seconds.
+pub async fn wait_until(is_true: impl AsyncFn() -> bool) {
+    let wait = async {
+        while !is_true().await {
+            time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    time::timeout(Duration::from_secs(30), wait)
+        .await
+        .expect("it comes true within 30 seconds");
+}
