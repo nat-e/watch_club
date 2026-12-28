@@ -2,13 +2,6 @@ export default {
   browse: {
     anyRating: 'Dowolna',
     clearFilters: 'Wyczyść filtry',
-    contentType: 'Typ',
-    contentTypes: {
-      book: 'Książki',
-      movie: 'Filmy',
-      sportsEvent: 'Sport',
-      tvShow: 'Seriale',
-    },
     decade: 'Lata {{decade}}',
     empty_book: 'Nie ma jeszcze książek',
     empty_movie: 'Nie ma jeszcze filmów',
@@ -118,6 +111,13 @@ export default {
   },
   contentTypes: {
     book: 'Książka',
+    chips: {
+      book: 'Książki',
+      movie: 'Filmy',
+      sportsEvent: 'Sport',
+      tvShow: 'Seriale',
+    },
+    label: 'Typ',
     movie: 'Film',
     sportsEvent: 'Wydarzenie sportowe',
     tvShow: 'Serial',

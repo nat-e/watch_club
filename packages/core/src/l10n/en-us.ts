@@ -2,13 +2,6 @@ export default {
   browse: {
     anyRating: 'Any',
     clearFilters: 'Clear filters',
-    contentType: 'Type',
-    contentTypes: {
-      book: 'Books',
-      movie: 'Movies',
-      sportsEvent: 'Sports',
-      tvShow: 'TV shows',
-    },
     decade: '{{decade}}s',
     empty_book: 'No books yet',
     empty_movie: 'No movies yet',
@@ -113,6 +106,13 @@ export default {
   },
   contentTypes: {
     book: 'Book',
+    chips: {
+      book: 'Books',
+      movie: 'Movies',
+      sportsEvent: 'Sports',
+      tvShow: 'TV shows',
+    },
+    label: 'Type',
     movie: 'Movie',
     sportsEvent: 'Sports event',
     tvShow: 'TV show',

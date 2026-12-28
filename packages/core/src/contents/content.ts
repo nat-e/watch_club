@@ -14,6 +14,9 @@ import {
 import {useTranslation} from 'react-i18next';
 import {type LanguageLabel, languageLabel} from '../l10n';
 
+/** Every Content Type, in the order of the chips that pick one */
+export const CONTENT_TYPES: readonly ContentType[] = ['movie', 'tv_show', 'sports_event', 'book'];
+
 /** The number of characters past which a Content's page shortens its overview, with More */
 export const LONG_OVERVIEW_LENGTH = 300;
 
@@ -36,6 +39,19 @@ export function useContentTypeNames(): Record<ContentType, string> {
     // biome-ignore lint/style/useNamingConvention: the API's Content Types are snake_case
     sports_event: t($ => $.core.contentTypes.sportsEvent),
     book: t($ => $.core.contentTypes.book),
+  };
+}
+
+/** Returns the name of each Content Type on the chips that pick one, such as "Sports". */
+export function useContentTypeChipNames(): Record<ContentType, string> {
+  const {t} = useTranslation('core');
+  return {
+    movie: t($ => $.core.contentTypes.chips.movie),
+    // biome-ignore-start lint/style/useNamingConvention: the API's Content Types are snake_case
+    tv_show: t($ => $.core.contentTypes.chips.tvShow),
+    sports_event: t($ => $.core.contentTypes.chips.sportsEvent),
+    // biome-ignore-end lint/style/useNamingConvention: the API's Content Types are snake_case
+    book: t($ => $.core.contentTypes.chips.book),
   };
 }
 
