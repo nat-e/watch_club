@@ -74,6 +74,34 @@ sequenceDiagram
   end
 ```
 
+## Connect the mobile app
+
+A signed-in User opens Get the app in the web app, which creates an App Sign-In Link. On a computer, it shows the QR code of a page of the web app, which their phone opens; on a phone, it opens that page itself. The page leads to the app's download, then opens the app with the Instance's address and the link's token. The token comes after the `#` of the page's address, which browsers don't send to the server. Nothing signs in until the User has seen which Instance and which User it is.
+
+```mermaid
+sequenceDiagram
+  actor User
+  participant Web as Web app
+  participant Mobile as Mobile app
+  participant Server
+  participant Database
+
+  User->>Web: opens Get the app
+  Web->>Server: POST /api/me/app-sign-in-link
+  Server->>Database: saves the App Sign-In Link, in place of the User's last one
+  Server-->>Web: the link's token
+  User->>Web: opens the page on their phone, installs the app, and taps Open WatchClub
+  Web->>Mobile: opens, with the Instance's address and the token
+  Mobile->>Server: GET /api/instance
+  Mobile->>Server: POST /api/app-sign-in/check
+  Server->>Database: finds whose link it is, unless it expired
+  Server-->>Mobile: the User's Username, or none when the link no longer works
+  User->>Mobile: checks the address and the Username, and taps Sign in
+  Mobile->>Server: POST /api/app-sign-in
+  Server->>Database: deletes the link, and starts a session
+  Server-->>Mobile: signs the User in, with a session token
+```
+
 ## Change a password
 
 A signed-in User changes their password in Settings, with their current one, and is signed out on their other devices.
@@ -88,7 +116,7 @@ sequenceDiagram
   User->>Web: types their current password, and a new one twice, in Settings
   Web->>Server: PUT /api/me/password
   Server->>Database: checks the current password
-  Server->>Database: saves the new password, signs the User out on their other devices, and cancels their Password Reset Link
+  Server->>Database: saves the new password, signs the User out on their other devices, and cancels their Password Reset Link and App Sign-In Link
   Server-->>Web: changed, or the current password is wrong, or the new one breaks the rules
 ```
 
@@ -137,7 +165,7 @@ sequenceDiagram
   Server-->>Web: the User's Username, or none when the link no longer works
   User->>Web: chooses a new password
   Web->>Server: POST /api/password-reset
-  Server->>Database: deletes the link, changes the password, and signs the User out everywhere
+  Server->>Database: deletes the link, changes the password, signs the User out everywhere, and cancels their App Sign-In Link
   Web->>Server: POST /api/auth/logout
   Server->>Database: ends the session of whoever is signed in on the device, if anyone
 ```

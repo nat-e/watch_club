@@ -8,6 +8,33 @@ export default {
   copyText: {
     failed: "On n'a pas pu copier. Sélectionne le texte ci-dessous pour le copier toi-même.",
   },
+  getApp: {
+    address: 'Adresse de ton WatchClub',
+    code: 'QR code qui ouvre cette page sur ton téléphone',
+    codeLifetime: 'Il marche une seule fois, pendant 30 minutes.',
+    description:
+      'Scanne ce code avec ton téléphone ou ta tablette pour installer WatchClub et te connecter, sans rien taper.',
+    download: 'Télécharger pour Android',
+    failed: "On n'a pas pu te créer un code. Réessaie dans un instant.",
+    install: "Installe l'application",
+    installDescription:
+      'Télécharge-la, puis ouvre le fichier. Ton téléphone demande si ton navigateur peut installer des applications : accepte.',
+    notAvailable: 'Pas encore sur iPhone et iPad',
+    notAvailableDescription:
+      "On travaille encore sur l'application pour iPhone et iPad. En attendant, utilise WatchClub dans ton navigateur.",
+    notInstalled:
+      "WatchClub n'est pas encore sur cet appareil. Installe d'abord l'application, puis reviens ici.",
+    openApp: 'Ouvrir WatchClub',
+    openOnPhone:
+      "L'application WatchClub est faite pour les téléphones et les tablettes. Ouvre cette page sur le tien :",
+    signIn: 'Connecte-toi',
+    signInDescription: "L'application s'ouvre avec ton compte : tu n'as rien à taper.",
+    title: "Obtenir l'application",
+    typeAddress: 'Ouvre WatchClub, puis connecte-toi avec cette adresse :',
+    typeAddressInstead:
+      "Si l'application ne s'ouvre pas, ouvre-la toi-même et connecte-toi avec cette adresse :",
+    useBrowser: 'Aller sur WatchClub',
+  },
   instanceSettings: {
     description: 'Choisis comment ton instance se présente et envoie des e-mails.',
     general: 'Général',

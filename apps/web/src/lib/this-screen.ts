@@ -4,7 +4,7 @@ import {createScreenId} from '@watchclub/core/playback-sessions/playback-session
 import type {TFunction} from 'i18next';
 import {useEffect, useMemo, useState} from 'react';
 import {useTranslation} from 'react-i18next';
-import {parseBrowserName} from '@/lib/browser-name';
+import {thisBrowserName} from '@/lib/browser-name';
 
 /** The key under which a tab keeps the ID while its Player is open */
 const STORAGE_KEY = 'screenId';
@@ -18,7 +18,7 @@ let screenId = readStoredId() ?? createScreenId();
 /** Returns the Screen that this page is, for a Player to play on until it unmounts. */
 export function useThisScreen(): Screen {
   const {t} = useTranslation('core');
-  const name = thisBrowserName(t);
+  const name = thisScreenName(t);
   // The same for this Player, even once the page has another one
   const [id] = useState(screenId);
 
@@ -42,8 +42,8 @@ export function renewScreenId(): void {
 }
 
 /** Returns the name of this browser on the Remote, such as "Chrome on Mac". */
-function thisBrowserName(t: TFunction<'core'>): string {
-  const {browser, system} = parseBrowserName(navigator.userAgent, navigator.maxTouchPoints > 1);
+function thisScreenName(t: TFunction<'core'>): string {
+  const {browser, system} = thisBrowserName();
   const browserName = browser ?? t($ => $.core.remote.unknownBrowser);
   return system === null
     ? browserName

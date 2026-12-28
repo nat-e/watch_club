@@ -9,6 +9,33 @@ export default {
     failed:
       'Nie udało nam się tego skopiować. Zaznacz tekst poniżej, aby skopiować go samodzielnie.',
   },
+  getApp: {
+    address: 'Adres twojego klubu WatchClub',
+    code: 'Kod QR, który otwiera tę stronę na telefonie',
+    codeLifetime: 'Działa jeden raz, przez 30 minut.',
+    description:
+      'Zeskanuj ten kod telefonem lub tabletem, aby zainstalować WatchClub i zalogować się bez wpisywania czegokolwiek.',
+    download: 'Pobierz na Androida',
+    failed: 'Nie udało nam się utworzyć kodu. Spróbuj ponownie za chwilę.',
+    install: 'Zainstaluj aplikację',
+    installDescription:
+      'Pobierz ją, a potem otwórz plik. Telefon zapyta, czy przeglądarka może instalować aplikacje: zezwól na to.',
+    notAvailable: 'Jeszcze niedostępna na iPhone i iPad',
+    notAvailableDescription:
+      'Wciąż pracujemy nad aplikacją na iPhone i iPad. Do tego czasu korzystaj z WatchClub w przeglądarce.',
+    notInstalled:
+      'Na tym urządzeniu nie ma jeszcze WatchClub. Najpierw zainstaluj aplikację, a potem wróć tutaj.',
+    openApp: 'Otwórz WatchClub',
+    openOnPhone:
+      'Aplikacja WatchClub jest na telefony i tablety. Otwórz tę stronę na swoim urządzeniu:',
+    signIn: 'Zaloguj się',
+    signInDescription: 'Aplikacja otworzy się z twoim kontem: nie musisz nic wpisywać.',
+    title: 'Pobierz aplikację',
+    typeAddress: 'Otwórz WatchClub, a potem zaloguj się, używając tego adresu:',
+    typeAddressInstead:
+      'Jeśli aplikacja się nie otworzy, otwórz ją samodzielnie i zaloguj się, używając tego adresu:',
+    useBrowser: 'Przejdź do WatchClub',
+  },
   instanceSettings: {
     description: 'Określ, jak twoja instancja się prezentuje i jak wysyła e-maile.',
     general: 'Ogólne',

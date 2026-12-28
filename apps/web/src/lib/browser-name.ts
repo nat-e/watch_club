@@ -27,6 +27,11 @@ const SYSTEMS: ReadonlyArray<[RegExp, string]> = [
   [/\bLinux\b/, 'Linux'],
 ];
 
+/** Returns the names of the browser that this page is open in, and of its system. */
+export function thisBrowserName(): BrowserName {
+  return parseBrowserName(navigator.userAgent, navigator.maxTouchPoints > 1);
+}
+
 /** Returns the names of the browser with this user agent, and of its system. */
 export function parseBrowserName(userAgent: string, hasTouchScreen: boolean): BrowserName {
   const nameIn = (names: ReadonlyArray<[RegExp, string]>) =>

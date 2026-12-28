@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./accounts/app-sign-in-links": "./src/accounts/app-sign-in-links.ts",
     "./accounts/avatars": "./src/accounts/avatars.ts",
     "./accounts/preferences": "./src/accounts/preferences.ts",
     "./accounts/current-user": "./src/accounts/current-user.ts",
@@ -36,6 +37,7 @@
     "./library/new-in-library": "./src/library/new-in-library.ts",
     "./library/track-corrections": "./src/library/track-corrections.ts",
     "./mail-server/mail-server": "./src/mail-server/mail-server.ts",
+    "./mobile-app/app-links": "./src/mobile-app/app-links.ts",
     "./playback/forced-subtitles": "./src/playback/forced-subtitles.ts",
     "./playback/markers": "./src/playback/markers.ts",
     "./playback/next-countdown": "./src/playback/next-countdown.ts",
