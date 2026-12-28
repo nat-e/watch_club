@@ -134,7 +134,7 @@ jobs:
     name: Build the Android app
     # For releases, and on release-please's pull request, so that a broken build shows before the
     # release exists
-    if: startsWith(github.ref, 'refs/tags/v') || startsWith(github.head_ref, 'release-please--') || github.head_ref == 'WC-238'
+    if: startsWith(github.ref, 'refs/tags/v') || startsWith(github.head_ref, 'release-please--')
     runs-on: ubuntu-26.04
     permissions:
       contents: read
