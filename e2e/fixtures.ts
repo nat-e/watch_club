@@ -14,8 +14,8 @@ const APP_LOAD_TIMEOUT = 30_000;
 /** A Content to search for, as its search result names it. */
 export interface SearchedContent {
   title: string;
-  /** Its Content Type's name, such as "TV show" */
-  contentType: string;
+  /** Its Content Type's name */
+  contentType: 'Movie' | 'TV show';
   /** The year it came out */
   year: number;
 }
@@ -45,7 +45,7 @@ interface AppFixtures {
   signIn: (credentials: {username: string; password: string}) => Promise<void>;
   /** Opens a section of the app, such as Browse: a link of the main navigation on web, a tab on mobile. */
   openSection: (name: string) => Promise<void>;
-  /** Opens the page of a Content, which it searches for from Browse. */
+  /** Opens the page of a Content, which it searches for from Browse, among its Content Type. */
   openContent: (content: SearchedContent) => Promise<void>;
   /**
    * Opens an item of the signed-in User's own menu, such as Settings: on web, the menu of their name,
@@ -151,17 +151,21 @@ export const test = base.extend<AppFixtures, object, typeof config>({
     });
   },
 
-  openContent: async ({contentTitle, openSection, platform, screen}, use) => {
+  openContent: async ({contentTitle, openSection, platform, screen, screenTitle}, use) => {
     await use(async ({title, contentType, year}) => {
       await openSection('Browse');
       // The web app searches from Browse's field, and the mobile app from a search bar it opens
       if (platform === 'web') {
         await screen.getByRole('combobox', 'Search').fill(title);
         await screen.getByRole('combobox', 'Search').press('Enter');
+        // Browse has the same chips as the search page
+        await screenTitle('Search').waitFor();
       } else {
         await screen.getByLabel('Search').tap();
         await screen.getByRole('textbox', 'Search').fill(title);
       }
+      // The chip that picks a Content Type has its plural name
+      await screen.getByRole('radio', `${contentType}s`).tap();
       const result = new RegExp(`^${title},? ${contentType}\\W+${year}`);
       await screen.getByRole(platform === 'web' ? 'link' : 'button', result).tap();
       await contentTitle(title).waitFor();
