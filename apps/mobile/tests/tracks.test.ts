@@ -1,6 +1,7 @@
 import type {AudioTrack, SubtitleTrack} from 'expo-video';
 import {describe, expect, it} from 'vitest';
 import {
+  type AvailableTracks,
   pickableSubtitles,
   playingTrackNames,
   subtitlesToSwitchTo,
@@ -21,6 +22,8 @@ const FRENCH: AudioTrack = {
 const FORCED: SubtitleTrack = {language: 'fr', label: 'français', name: 'French (Canada, forced)'};
 const FULL: SubtitleTrack = {language: 'fr', label: 'français', name: 'French (Canada)'};
 
+const AVAILABLE_TRACKS: AvailableTracks = {audio: [ENGLISH, FRENCH], subtitles: [FULL, FORCED]};
+
 const AUDIO_TRACKS = [
   {
     id: 'audio-fr',
@@ -34,29 +37,21 @@ const AUDIO_TRACKS = [
 
 describe('playingTrackNames', () => {
   it('gives the names of the stream, not those of the device', () => {
-    const names = playingTrackNames({
-      audioTrack: ENGLISH,
-      availableAudioTracks: [ENGLISH, FRENCH],
-      subtitleTrack: FORCED,
-    });
+    const names = playingTrackNames({audio: ENGLISH, subtitles: FORCED}, AVAILABLE_TRACKS);
 
     expect(names).toEqual({audio: 'English - Original', subtitles: 'French (Canada, forced)'});
   });
 
   it("gives the default audio until the User picks one, which Android doesn't say", () => {
-    const names = playingTrackNames({
-      audioTrack: null,
-      availableAudioTracks: [ENGLISH, FRENCH],
-      subtitleTrack: null,
-    });
+    const names = playingTrackNames({audio: null, subtitles: null}, AVAILABLE_TRACKS);
 
     expect(names).toEqual({audio: 'French (Canada, VFQ)', subtitles: null});
   });
 
   it('gives no audio while the video loads', () => {
-    const loading = {audioTrack: null, availableAudioTracks: [], subtitleTrack: null};
+    const names = playingTrackNames({audio: null, subtitles: null}, {audio: [], subtitles: []});
 
-    expect(playingTrackNames(loading)).toEqual({audio: null, subtitles: null});
+    expect(names).toEqual({audio: null, subtitles: null});
   });
 });
 
@@ -67,12 +62,8 @@ describe('pickableSubtitles', () => {
 });
 
 describe('subtitlesToSwitchTo', () => {
-  const switchTo = (audioTrack: AudioTrack, subtitleTrack: SubtitleTrack | null) =>
-    subtitlesToSwitchTo(AUDIO_TRACKS, [FULL, FORCED], {
-      audioTrack,
-      availableAudioTracks: [ENGLISH, FRENCH],
-      subtitleTrack,
-    });
+  const switchTo = (audio: AudioTrack, subtitles: SubtitleTrack | null) =>
+    subtitlesToSwitchTo(AUDIO_TRACKS, {audio, subtitles}, AVAILABLE_TRACKS);
 
   it('shows the forced ones of the audio while subtitles are off', () => {
     expect(switchTo(FRENCH, null)).toEqual(FORCED);

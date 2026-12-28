@@ -6,12 +6,6 @@
  */
 import type {AudioTrackChoice, ScreenPlayback, TrackChoice} from '@watchclub/api';
 
-/** Returns whether one of these Audio Tracks has forced subtitles. */
-export function hasForcedSubtitles(audioTracks: readonly AudioTrackChoice[]): boolean {
-  // An older server leaves them out
-  return audioTracks.some(({forced_text_track: forced}) => Boolean(forced));
-}
-
 /**
  * Returns the forced subtitles that show on the Screen, or null: when the User picked subtitles, and when
  * the audio has none.

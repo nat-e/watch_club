@@ -2,26 +2,30 @@ import type {AudioTrackChoice} from '@watchclub/api';
 import {isForcedSubtitles, subtitlesToShow} from '@watchclub/core/playback/forced-subtitles';
 import type {AudioTrack, SubtitleTrack} from 'expo-video';
 
-/** The Audio Tracks of a video, as its player knows them. */
-interface AudioTracks {
-  /** The one picked, or null when the player doesn't say */
-  audioTrack: AudioTrack | null;
-  availableAudioTracks: AudioTrack[];
+/**
+ * The tracks that a video offers. The names aren't expo-video's, so that its video can't pass for them:
+ * see `createExpoPlayer`.
+ */
+export interface AvailableTracks {
+  readonly audio: readonly AudioTrack[];
+  readonly subtitles: readonly SubtitleTrack[];
 }
 
-/** The tracks of a video, as its player knows them. */
-export interface VideoTracks extends AudioTracks {
-  /** The one that shows, or null without subtitles */
-  subtitleTrack: SubtitleTrack | null;
+/** The tracks that a video is on, as its player says. */
+export interface CurrentTracks {
+  /** The Audio Track, or null when the player doesn't say: see `playingAudioTrack` */
+  readonly audio: AudioTrack | null;
+  /** The subtitles that show, or null without */
+  readonly subtitles: SubtitleTrack | null;
 }
 
 /** Returns the Audio Track that plays, or null while the video loads, and without sound. */
-export function playingAudioTrack({
-  audioTrack,
-  availableAudioTracks,
-}: AudioTracks): AudioTrack | null {
+export function playingAudioTrack(
+  currentAudio: AudioTrack | null,
+  availableAudio: readonly AudioTrack[],
+): AudioTrack | null {
   // Android says nothing of the Audio Track it started on: the stream's default
-  return audioTrack ?? availableAudioTracks.find(track => track.isDefault) ?? null;
+  return currentAudio ?? availableAudio.find(track => track.isDefault) ?? null;
 }
 
 /** The names of the tracks that play, as `trackLabel` gives them, or null without. */
@@ -31,11 +35,14 @@ export interface PlayingTrackNames {
 }
 
 /** Returns the names of the tracks that play. */
-export function playingTrackNames(video: VideoTracks): PlayingTrackNames {
-  const audioTrack = playingAudioTrack(video);
+export function playingTrackNames(
+  current: CurrentTracks,
+  available: AvailableTracks,
+): PlayingTrackNames {
+  const audioTrack = playingAudioTrack(current.audio, available.audio);
   return {
     audio: audioTrack && trackLabel(audioTrack),
-    subtitles: video.subtitleTrack && trackLabel(video.subtitleTrack),
+    subtitles: current.subtitles && trackLabel(current.subtitles),
   };
 }
 
@@ -53,15 +60,15 @@ export function pickableSubtitles(
  */
 export function subtitlesToSwitchTo(
   audioTracks: readonly AudioTrackChoice[],
-  availableSubtitleTracks: readonly SubtitleTrack[],
-  video: VideoTracks,
+  current: CurrentTracks,
+  available: AvailableTracks,
 ): SubtitleTrack | null | undefined {
-  const names = playingTrackNames(video);
+  const names = playingTrackNames(current, available);
   const wanted = subtitlesToShow(audioTracks, names);
   if (wanted === names.subtitles) {
     return undefined;
   }
-  const track = availableSubtitleTracks.find(available => trackLabel(available) === wanted) ?? null;
+  const track = available.subtitles.find(subtitles => trackLabel(subtitles) === wanted) ?? null;
   // The player doesn't have them, and shows none already
   return track === null && names.subtitles === null ? undefined : track;
 }

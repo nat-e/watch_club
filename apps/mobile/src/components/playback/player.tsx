@@ -22,7 +22,7 @@ import {Host} from '@/components/host';
 import {StatusScreen} from '@/components/layouts/status-screen';
 import {createExpoPlayer} from '@/components/playback/expo-player';
 import {PlayerControls, PlayerCover} from '@/components/playback/player-controls';
-import {playingTrackNames} from '@/components/playback/tracks';
+import type {PlayingTrackNames} from '@/components/playback/tracks';
 import {NATIVE_CAST_SENDER} from '@/components/playback-sessions/cast-sender';
 import {deviceDescription} from '@/components/problem-reports/device-description';
 import {openReportProblem} from '@/components/problem-reports/report-problem-route';
@@ -175,6 +175,7 @@ function Stream({
     return newVideo;
   }, [stream.url, reloadCount]);
 
+  // In the same render as its video, whose tracks it would miss later
   // biome-ignore lint/correctness/useExhaustiveDependencies: one for each video, which is one load of the stream
   const player = useMemo(
     () =>
@@ -324,7 +325,9 @@ function Stream({
             onCast={casting.cast}
             onReportProblem={() => {
               reportProblem(
-                hasLoaded.current ? shownChoices(video, stream.qualities, t) : NOTHING_SHOWN,
+                hasLoaded.current
+                  ? shownChoices(video, player.playingTrackNames(), stream.qualities, t)
+                  : NOTHING_SHOWN,
               );
             }}
             onClose={onClose}
@@ -338,10 +341,10 @@ function Stream({
 /** Returns the names of what plays, forced subtitles included. It always plays in Auto. */
 function shownChoices(
   video: VideoPlayer,
+  {audio, subtitles}: PlayingTrackNames,
   qualities: readonly QualityChoice[],
   t: TFunction<'core'>,
 ): ShownChoices {
-  const {audio, subtitles} = playingTrackNames(video);
   return {
     audio,
     subtitles: subtitles ?? t($ => $.core.player.subtitlesOff),
