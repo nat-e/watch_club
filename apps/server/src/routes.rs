@@ -2,6 +2,7 @@
 //! on every other path.
 
 mod activity_feed;
+mod app_sign_in;
 mod auth;
 mod changes;
 mod contents;
@@ -53,6 +54,7 @@ pub(crate) fn routes() -> OpenApiRouter<AppContext> {
     let api = OpenApiRouter::new()
         .merge(instance::routes())
         .merge(auth::routes())
+        .merge(app_sign_in::routes())
         .merge(activity_feed::routes())
         .merge(me::routes())
         .merge(users::routes())

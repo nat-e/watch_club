@@ -32,6 +32,9 @@
 [macros.table-overrides.'sessions']
 'user_id' = "::watch_club::domain::accounts::users::UserId"
 
+[macros.table-overrides.'app_sign_in_links']
+'user_id' = "::watch_club::domain::accounts::users::UserId"
+
 [macros.table-overrides.'password_reset_links']
 'user_id' = "::watch_club::domain::accounts::users::UserId"
 

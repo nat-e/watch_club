@@ -1,5 +1,5 @@
-//! The random secrets that sign Users in or let them choose a new password: the session tokens and
-//! the tokens of Password Reset Links.
+//! The random secrets that sign Users in or let them choose a new password: the session tokens, and
+//! the tokens of App Sign-In Links and Password Reset Links.
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use secrecy::{ExposeSecret, ExposeSecretMut, SecretBox};

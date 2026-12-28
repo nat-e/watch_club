@@ -31,6 +31,7 @@ use watch_club::{
     db::Pool,
     domain::{
         accounts::{
+            app_sign_in_links,
             invitations::InvitationId,
             preferences::{AudioLanguage, Locale, TrackLanguage, UserPreferences},
             profile_pictures::{self, ProfilePictureFiles, ProfilePictureId},
@@ -321,6 +322,25 @@ pub async fn expire_invitation(db: &Pool, invitation_id: InvitationId) {
     sqlx::query!(
         "UPDATE invitations SET expires_at = now() - interval '1 second' WHERE id = $1",
         invitation_id as InvitationId,
+    )
+    .execute(db)
+    .await
+    .unwrap();
+}
+
+/// Creates an App Sign-In Link for the User, as they do in the web app, and returns its token.
+pub async fn create_app_sign_in_link(db: &Pool, user_id: UserId) -> String {
+    let token = app_sign_in_links::create(&app_context(db).await, user_id)
+        .await
+        .unwrap();
+    token.expose_secret().to_owned()
+}
+
+/// Makes the User's App Sign-In Link expire, as if its time had run out.
+pub async fn expire_app_sign_in_link(db: &Pool, user_id: UserId) {
+    sqlx::query!(
+        "UPDATE app_sign_in_links SET expires_at = now() - interval '1 second' WHERE user_id = $1",
+        user_id as UserId,
     )
     .execute(db)
     .await

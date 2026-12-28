@@ -50,6 +50,15 @@ model {
       expires_at = column 'expires_at' { metadata { type 'timestamptz' } }
     }
 
+    app_sign_in_links = table 'app_sign_in_links' {
+      metadata { domain 'accounts' }
+      user_id = column 'user_id' { metadata { type 'uuid, primary key, foreign key' } }
+      token_hash = column 'token_hash' {
+        metadata { type 'bytea, unique' doc 'SHA-256 of the token' }
+      }
+      expires_at = column 'expires_at' { metadata { type 'timestamptz' } }
+    }
+
     invitations = table 'invitations' {
       metadata { domain 'accounts' }
       id = column 'id' { metadata { type 'uuid, primary key' } }
@@ -641,6 +650,7 @@ model {
   // Foreign keys
   watchclub.database.sessions.user_id -> watchclub.database.users.id
   watchclub.database.password_reset_links.user_id -> watchclub.database.users.id
+  watchclub.database.app_sign_in_links.user_id -> watchclub.database.users.id
   watchclub.database.content_localizations.content_id -> watchclub.database.contents.id
   watchclub.database.content_credits.content_id -> watchclub.database.contents.id
   watchclub.database.media.content_id -> watchclub.database.contents.id

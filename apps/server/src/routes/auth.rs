@@ -15,7 +15,10 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 use crate::{
     AppContext,
     auth::SessionCookie,
-    domain::accounts::sessions::{self, SessionToken, SignInError},
+    domain::accounts::{
+        sessions::{self, SessionToken, SignInError},
+        users::CurrentUser,
+    },
     error::{self, ApiError, ErrorBody},
     routes::{Json, me::CurrentUserResponse},
 };
@@ -102,20 +105,28 @@ async fn login_token(
 ) -> Result<(StatusCode, Json<LoginTokenResponse>), LoginRequestError> {
     let (user, token) =
         sessions::sign_in(&context, &credentials.username, credentials.password).await?;
-    let session = LoginTokenResponse {
-        token: token.encode(),
-        user: user.into(),
-    };
-    Ok((StatusCode::CREATED, Json(session)))
+    Ok((
+        StatusCode::CREATED,
+        Json(LoginTokenResponse::new(user, &token)),
+    ))
 }
 
 /// The session token a mobile app signed in with, and its User.
 #[derive(Serialize, ToSchema)]
 #[schema(as = AppSession)]
-struct LoginTokenResponse {
+pub(super) struct LoginTokenResponse {
     /// The token to send as `Authorization: Bearer <token>`
     token: String,
     user: CurrentUserResponse,
+}
+
+impl LoginTokenResponse {
+    pub(super) fn new(user: CurrentUser, token: &SessionToken) -> Self {
+        Self {
+            token: token.encode(),
+            user: user.into(),
+        }
+    }
 }
 
 /// Signs out the browser or app the request comes from. Succeeds when it's signed out already.

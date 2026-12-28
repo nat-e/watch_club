@@ -1,5 +1,5 @@
-//! The signed-in User, their User Preferences, with how the API sends and takes them, their password
-//! and their Profile Picture.
+//! The signed-in User, their User Preferences, with how the API sends and takes them, their password,
+//! their App Sign-In Link and their Profile Picture.
 
 use std::collections::BTreeSet;
 
@@ -8,7 +8,7 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use secrecy::SecretString;
+use secrecy::{ExposeSecret, SecretString};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
@@ -17,6 +17,7 @@ use crate::{
     AppContext,
     auth::CurrentSession,
     domain::accounts::{
+        app_sign_in_links,
         preferences::{self, AudioLanguage, Locale, TrackLanguage, UserPreferences},
         profile_pictures::{self, ProfilePictureId, SetProfilePictureError},
         users::{self, ChangePasswordError, CurrentUser, Password, UserId},
@@ -30,6 +31,7 @@ pub(super) fn routes() -> OpenApiRouter<AppContext> {
         .routes(routes!(get_current_user))
         .routes(routes!(update_preferences))
         .routes(routes!(change_password))
+        .routes(routes!(create_app_sign_in_link))
         .routes(routes!(set_profile_picture, remove_profile_picture))
 }
 
@@ -133,6 +135,32 @@ impl IntoResponse for ChangePasswordRequestError {
         };
         error::response(status, &self)
     }
+}
+
+/// Creates the signed-in User's App Sign-In Link, which signs them in to the mobile app once, for 30
+/// minutes. It replaces their last link, which stops working.
+#[utoipa::path(
+    post,
+    path = "/me/app-sign-in-link",
+    responses((status = CREATED, body = AppSignInLink)),
+    security(("session_cookie" = []), ("session_token" = [])),
+)]
+async fn create_app_sign_in_link(
+    State(context): State<AppContext>,
+    current_user: CurrentUser,
+) -> Result<(StatusCode, Json<AppSignInLink>), ApiError> {
+    let token = app_sign_in_links::create(&context, current_user.id).await?;
+    let link = AppSignInLink {
+        token: token.expose_secret().to_owned(),
+    };
+    Ok((StatusCode::CREATED, Json(link)))
+}
+
+/// A link that signs a User in to the mobile app once, until it expires.
+#[derive(Serialize, ToSchema)]
+struct AppSignInLink {
+    /// The token in the link
+    token: String,
 }
 
 /// Makes the image the signed-in User's Profile Picture, in place of the last one, and returns the User

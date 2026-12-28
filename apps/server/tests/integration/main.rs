@@ -10,6 +10,7 @@ mod config;
 mod db;
 mod domain {
     mod accounts {
+        mod app_sign_in_links;
         mod instance_administrator;
         mod instance_name;
         mod invitations;
@@ -69,6 +70,10 @@ mod routes {
         mod set_up;
         mod turn_off;
     }
+    mod app_sign_in {
+        mod check;
+        mod sign_in;
+    }
     mod changes {
         mod stream;
     }
@@ -96,6 +101,7 @@ mod routes {
     }
     mod me {
         mod change_password;
+        mod create_app_sign_in_link;
         mod get;
         mod profile_picture;
         mod update_preferences;
