@@ -61,19 +61,18 @@ export function qualityLabel(quality: QualityChoice, t: TFunction<'core'>): stri
     : t($ => $.core.player.originalWithSize, {size});
 }
 
-/** Returns the label of Auto, with the size of what it plays when it's known, such as "Auto (1080p)". */
-export function autoQualityLabel(playing: QualityChoice | null, t: TFunction<'core'>): string {
+/**
+ * Returns the label of Auto, such as "Auto (1080p)" from the URL of the media playlist that plays, or
+ * "Auto" when it's of none of these Qualities.
+ */
+export function autoQualityLabel(
+  qualities: readonly QualityChoice[],
+  playingUrl: string | null,
+  t: TFunction<'core'>,
+): string {
+  const playing = findQualityByUrl(qualities, playingUrl);
   const size = playing === null ? null : sizeName(playing);
   return size === null ? t($ => $.core.player.auto) : t($ => $.core.player.autoWithSize, {size});
-}
-
-/** Returns the one of these Qualities whose media playlist has this URL, or null without. */
-export function findQualityByUrl(
-  qualities: readonly QualityChoice[],
-  url?: string | null,
-): QualityChoice | null {
-  const name = playlistName(url);
-  return qualities.find(quality => quality.name === name) ?? null;
 }
 
 /**
@@ -83,6 +82,7 @@ export function findQualityByUrl(
  * The server lists both the Original and an H.264 copy in its Definition for HEVC and AV1 files so
  * devices without those decoders can still play. When the Original omits `CODECS` (such as AV1),
  * the player cannot verify browser support at manifest parse time, so its H.264 fallback stays.
+ * There are none either when an older server doesn't give the Original's Definition.
  */
 export function duplicateQualityIndices(
   levels: readonly StreamQualityLevel[],
@@ -92,7 +92,7 @@ export function duplicateQualityIndices(
   const playsOriginal = levels.some(
     ({url, hasKnownCodec}) => hasKnownCodec && playlistName(url) === ORIGINAL_NAME,
   );
-  if (original === undefined || !playsOriginal) {
+  if (original === undefined || original.definition == null || !playsOriginal) {
     return [];
   }
 
@@ -119,9 +119,11 @@ export function qualityMenu(
   {renditions, selectedId, activeId}: QualityMenuState,
   t: TFunction<'core'>,
 ): QualityMenu {
-  const activeUrl = renditions.find(({id}) => id === activeId)?.url;
-  const playing = selectedId === null ? findQualityByUrl(qualities, activeUrl) : null;
-  const options: QualityMenuOption[] = [{id: null, label: autoQualityLabel(playing, t)}];
+  const activeUrl = renditions.find(({id}) => id === activeId)?.url ?? null;
+  const urlInAuto = selectedId === null ? activeUrl : null;
+  const options: QualityMenuOption[] = [
+    {id: null, label: autoQualityLabel(qualities, urlInAuto, t)},
+  ];
 
   for (const quality of qualities) {
     const rendition = renditions.find(({url}) => playlistName(url) === quality.name);
@@ -144,6 +146,15 @@ export function playlistName(url?: string | null): string | null {
   return path?.match(/([^/]+)\.m3u8$/)?.[1] ?? null;
 }
 
+/** Returns the one of these Qualities whose media playlist has this URL, or null without. */
+function findQualityByUrl(
+  qualities: readonly QualityChoice[],
+  url?: string | null,
+): QualityChoice | null {
+  const name = playlistName(url);
+  return qualities.find(quality => quality.name === name) ?? null;
+}
+
 /**
  * Returns the name of a Quality's size, such as "1080p", or null when an older server doesn't say it of
  * the Original.
@@ -152,5 +163,6 @@ function sizeName({name, definition}: QualityChoice): string | null {
   if (name !== ORIGINAL_NAME) {
     return name;
   }
-  return definition ? definitionName(definition) : null;
+  // An older server leaves the field out
+  return definition == null ? null : definitionName(definition);
 }

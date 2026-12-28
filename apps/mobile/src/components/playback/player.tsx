@@ -7,7 +7,7 @@ import {
   usePlayerPlayback,
   useStreamPlayback,
 } from '@watchclub/core/playback/player';
-import {autoQualityLabel, findQualityByUrl} from '@watchclub/core/playback/qualities';
+import {autoQualityLabel} from '@watchclub/core/playback/qualities';
 import {useCasting} from '@watchclub/core/playback-sessions/casting';
 import {NOTHING_SHOWN, type ShownChoices} from '@watchclub/core/problem-reports/problem-reports';
 import {useReleasingSharedObject} from 'expo';
@@ -345,7 +345,7 @@ function shownChoices(
   return {
     audio,
     subtitles: subtitles ?? t($ => $.core.player.subtitlesOff),
-    quality: autoQualityLabel(findQualityByUrl(qualities, video.videoTrack?.url), t),
+    quality: autoQualityLabel(qualities, video.videoTrack?.url ?? null, t),
   };
 }
 

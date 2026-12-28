@@ -4,7 +4,6 @@ import {createI18n} from '../../src/l10n';
 import {
   autoQualityLabel,
   duplicateQualityIndices,
-  findQualityByUrl,
   playlistName,
   qualityLabel,
   qualityMenu,
@@ -34,11 +33,11 @@ function rendition(id: string, name: string): VideoRendition {
   return {id, url: urlOf(name)};
 }
 
-/** Returns the Original as a server that doesn't give Definitions yet describes it. */
-function originalOfOlderServer(): QualityChoice {
-  const {definition: _, ...original} = ORIGINAL_1080P;
+/** Returns the Quality as a server that doesn't give Definitions yet describes it. */
+function withoutDefinition(quality: QualityChoice): QualityChoice {
+  const {definition: _, ...olderQuality} = quality;
   // biome-ignore lint/nursery/noUnsafeTypeAssertion: the mobile app also talks to older servers
-  return original as QualityChoice;
+  return olderQuality as QualityChoice;
 }
 
 describe('qualityLabel', () => {
@@ -48,7 +47,7 @@ describe('qualityLabel', () => {
     [ORIGINAL_SD, 'Original (SD)'],
     [IN_720P, '720p'],
     [IN_480P, '480p'],
-    [originalOfOlderServer(), 'Original'],
+    [withoutDefinition(ORIGINAL_1080P), 'Original'],
   ])('names %o', (quality, label) => {
     expect(qualityLabel(quality, t)).toBe(label);
   });
@@ -56,23 +55,19 @@ describe('qualityLabel', () => {
 
 describe('autoQualityLabel', () => {
   it.each([
-    [ORIGINAL_4K, 'Auto (4K)'],
-    [ORIGINAL_SD, 'Auto (SD)'],
-    [IN_480P, 'Auto (480p)'],
-    [originalOfOlderServer(), 'Auto'],
-    [null, 'Auto'],
-  ])('says that it plays %o', (quality, label) => {
-    expect(autoQualityLabel(quality, t)).toBe(label);
+    [ORIGINAL_4K, 'original', 'Auto (4K)'],
+    [ORIGINAL_SD, 'original', 'Auto (SD)'],
+    [withoutDefinition(ORIGINAL_1080P), 'original', 'Auto'],
+    [ORIGINAL_4K, '480p', 'Auto (480p)'],
+  ])('with %o, says that it plays %s', (original, playingName, label) => {
+    expect(autoQualityLabel([original, IN_720P, IN_480P], urlOf(playingName), t)).toBe(label);
   });
-});
 
-describe('findQualityByUrl', () => {
-  it('tells the Quality from its playlist, if it is one of these', () => {
+  it('is bare when no known Quality plays', () => {
     const qualities = [ORIGINAL_1080P, IN_720P];
 
-    expect(findQualityByUrl(qualities, urlOf('720p'))).toBe(IN_720P);
-    expect(findQualityByUrl(qualities, urlOf('480p'))).toBeNull();
-    expect(findQualityByUrl(qualities, null)).toBeNull();
+    expect(autoQualityLabel(qualities, urlOf('480p'), t)).toBe('Auto');
+    expect(autoQualityLabel(qualities, null, t)).toBe('Auto');
   });
 });
 
@@ -90,7 +85,11 @@ describe('duplicateQualityIndices', () => {
   });
 
   it('keeps the copy when the Original has an unknown codec, such as AV1', () => {
-    const levels = [streamLevel('original', false), streamLevel('720p'), streamLevel('480p')];
+    const levels = [
+      streamLevel('original', /* hasKnownCodec= */ false),
+      streamLevel('720p'),
+      streamLevel('480p'),
+    ];
 
     expect(duplicateQualityIndices(levels, [ORIGINAL_720P, IN_720P, IN_480P])).toEqual([]);
   });
@@ -106,6 +105,19 @@ describe('duplicateQualityIndices', () => {
 
     expect(duplicateQualityIndices(levels, [ORIGINAL_4K, IN_1080P, IN_720P])).toEqual([]);
   });
+
+  it.each([
+    ['null', (quality: QualityChoice): QualityChoice => ({...quality, definition: null})],
+    ['missing', withoutDefinition],
+  ])(
+    'keeps every Quality when their Definitions are %s, from an older server',
+    (_, asOlderServer) => {
+      const levels = [streamLevel('original'), streamLevel('720p'), streamLevel('480p')];
+      const qualities = [ORIGINAL_720P, IN_720P, IN_480P].map(quality => asOlderServer(quality));
+
+      expect(duplicateQualityIndices(levels, qualities)).toEqual([]);
+    },
+  );
 });
 
 describe('qualityMenu', () => {
