@@ -51,7 +51,7 @@ function SearchPage() {
   return (
     <Page
       title={t($ => $.core.search.search)}
-      actions={<SearchField />}
+      actions={<SearchField query={query} filters={filters} />}
       toolbar={
         <SearchFilterChips
           filters={filters}

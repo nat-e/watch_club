@@ -1,8 +1,7 @@
 import {Autocomplete} from '@base-ui/react/autocomplete';
-import {Link, useMatch, useNavigate} from '@tanstack/react-router';
+import {Link, useNavigate} from '@tanstack/react-router';
 import type {SearchResult} from '@watchclub/api';
 import {
-  DEFAULT_SEARCH_FILTERS,
   type SearchFilters,
   useSearch,
   useSearchHint,
@@ -38,35 +37,45 @@ const SEE_ALL = 'seeAll';
 type Option = SearchResult | typeof SEE_ALL;
 
 /**
- * The search field of a page's bar. While the User types, a drop-down shows the first results with
- * the filters it shows, and Enter opens the search page with all of them. Up and Down move through
- * the results. On the search page, the field shows the page's query and filters.
+ * The search field of a page's bar, which starts with the page's query and filters, and follows them
+ * when they change. While the User types, a drop-down shows the first results with the filters it
+ * shows, which don't change the page's, and Enter opens the search page with all of them. Up and
+ * Down move through the results.
  *
  * On phones, the drop-down fills the screen below the bar, and the field's search icon becomes a
  * back arrow, which closes it.
  */
-export function SearchField() {
+export function SearchField({
+  query: pageQuery,
+  filters: pageFilters,
+}: {
+  /** The query the page shows the results of, or an empty one */
+  query: string;
+  /** The filters of the page's search, or those a search from it starts with */
+  filters: SearchFilters;
+}) {
   const {t} = useTranslation(['web', 'core']);
   const navigate = useNavigate();
   const isMobile = useMediaQuery(PHONE_WINDOW);
-  const searchPage = useMatch({from: '/_shell/search', shouldThrow: false});
-  const pageQuery = searchPage?.search.query ?? '';
-  const {contentType, inLibrary} = searchPage?.search ?? DEFAULT_SEARCH_FILTERS;
-  const pageFilters: SearchFilters = {contentType, inLibrary};
   const [text, setText] = useState(pageQuery);
   const [filters, setFilters] = useState(pageFilters);
-  // The field follows the search page's query and filters when its URL changes, and keeps what the
-  // User types and picks in between
-  const [shownPageSearch, setShownPageSearch] = useState({query: pageQuery, ...pageFilters});
-  if (
-    pageQuery !== shownPageSearch.query ||
-    contentType !== shownPageSearch.contentType ||
-    inLibrary !== shownPageSearch.inLibrary
-  ) {
-    setShownPageSearch({query: pageQuery, ...pageFilters});
+
+  // The field follows the page's query and filters when they change, and keeps what the User types
+  // and picks in between
+  const [shownPageQuery, setShownPageQuery] = useState(pageQuery);
+  if (pageQuery !== shownPageQuery) {
+    setShownPageQuery(pageQuery);
     setText(pageQuery);
+  }
+  const [shownPageFilters, setShownPageFilters] = useState(pageFilters);
+  if (
+    pageFilters.contentType !== shownPageFilters.contentType ||
+    pageFilters.inLibrary !== shownPageFilters.inLibrary
+  ) {
+    setShownPageFilters(pageFilters);
     setFilters(pageFilters);
   }
+
   const [open, setOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const fieldRef = useRef<HTMLDivElement>(null);
@@ -122,6 +131,7 @@ export function SearchField() {
                   aria-label={t($ => $.web.search.closeSearch)}
                   onClick={() => {
                     setText('');
+                    setFilters(pageFilters);
                     setOpen(false);
                     // Hides the keyboard
                     inputRef.current?.blur();
