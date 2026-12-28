@@ -17,7 +17,7 @@ concurrency:
 jobs:
   checks:
     name: Checks and tests
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
     env:
@@ -64,7 +64,7 @@ jobs:
 
   workflows:
     name: Workflow security
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
     steps:
@@ -78,7 +78,7 @@ jobs:
 
   image:
     name: Image smoke test
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
     env:
@@ -167,7 +167,7 @@ jobs:
     name: Vulnerability report
     needs: publish
     if: github.event_name == 'push'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       packages: read
       security-events: write
