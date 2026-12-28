@@ -138,6 +138,8 @@ jobs:
     runs-on: ubuntu-26.04
     permissions:
       contents: read
+    outputs:
+      unsigned-apk-checksum: ${{ steps.checksum.outputs.checksum }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -152,6 +154,12 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
       - run: turbo run build:android-release --filter=mobile
+
+      - name: Compute the checksum of the unsigned app
+        id: checksum
+        run: |
+          checksum=$(sha256sum tmp/android-release/*-unsigned.apk)
+          echo "checksum=$checksum" >> "$GITHUB_OUTPUT"
 
       - name: Hand the unsigned app over to the job that signs it
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -181,6 +189,12 @@ jobs:
         with:
           name: android-app-unsigned
           path: tmp/android-release/
+
+      # Any job of the run can replace the artifact, including those that use caches
+      - name: Check that the app is the one that was built
+        run: echo "$CHECKSUM" | sha256sum --check --strict
+        env:
+          CHECKSUM: ${{ needs.android-app.outputs.unsigned-apk-checksum }}
 
       - name: Sign the app
         run: node apps/mobile/scripts/android-release.mjs sign
