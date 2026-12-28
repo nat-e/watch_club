@@ -3,10 +3,10 @@ import {test} from '../fixtures.ts';
 
 test('searching finds a Movie, in the Library or not, and opens its page', async ({
   signedIn: _,
+  contentTitle,
   openSection,
   platform,
   screen,
-  screenTitle,
 }) => {
   await openSection('Browse');
   // The web app searches from Browse's field, whose results Enter opens on a page, and the mobile
@@ -35,5 +35,5 @@ test('searching finds a Movie, in the Library or not, and opens its page', async
 
   await search('Big Buck Bunny');
   await screen.getByRole(resultRole, /^Big Buck Bunny,? Movie\W+2008/).tap();
-  await expect(screenTitle('Big Buck Bunny')).toBeVisible();
+  await expect(contentTitle('Big Buck Bunny')).toBeVisible();
 });

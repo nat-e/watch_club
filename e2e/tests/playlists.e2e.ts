@@ -6,7 +6,6 @@ import {test} from '../fixtures.ts';
 test("creating a Playlist from a Movie's page adds the Movie to it", async ({
   signedIn: _,
   button,
-  fill,
   openContent,
   openSection,
   platform,
@@ -16,7 +15,6 @@ test("creating a Playlist from a Movie's page adds the Movie to it", async ({
   // The targets of a run share the test database, so each one names its own Playlist
   const playlistName = `Weekend ${platform}`;
   const playlist = new RegExp(`^${playlistName}\\b`);
-  const movieTitle = screenTitle('Big Buck Bunny');
 
   await openContent({title: 'Big Buck Bunny', contentType: 'Movie', year: 2008});
 
@@ -27,16 +25,29 @@ test("creating a Playlist from a Movie's page adds the Movie to it", async ({
   await screen.scrollTo('bottom');
   await addToPlaylist.tap();
   await screenTitle('Add Big Buck Bunny to a playlist').waitFor();
-  await fill('New playlist', playlistName);
+  const nameField = screen.getByRole('textbox');
+  await nameField.fill(playlistName);
   await button('Create').tap();
-  // The new Playlist shows among the others, ticked, once it's created with the Movie
-  const tickedPlaylist =
-    platform === 'web'
-      ? screen.getByRole('checkbox', playlist, {checked: true})
-      : screen.getByRole('button', playlist, {selected: true});
-  await tickedPlaylist.waitFor();
-  await button('Done').tap();
-  await movieTitle.waitFor();
+  // Once the Playlist is created with the Movie, the field empties, and the Playlist shows among the
+  // others, ticked
+  await expect(nameField).toBeEmpty();
+  switch (platform) {
+    case 'web':
+      await screen.getByRole('checkbox', playlist, {checked: true}).waitFor();
+      break;
+    case 'ios':
+      await screen.getByRole('button', playlist, {selected: true}).waitFor();
+      break;
+    // Its checkboxes have no name, beside the texts of their rows. The field is already empty, so the
+    // text is the new Playlist's row, which comes last
+    case 'android':
+      await screen.getByText(playlistName).waitFor();
+      await expect(screen.getByRole('checkbox').last()).toBeChecked();
+      break;
+  }
+  await (platform === 'android' ? screen.getByLabel('Close') : button('Done')).tap();
+  // The page is scrolled down: the heading that `contentTitle` looks for is off screen
+  await screenTitle('Big Buck Bunny').waitFor();
   await openSection('Playlists');
   await screen.getByRole(platform === 'web' ? 'link' : 'button', playlist).tap();
 

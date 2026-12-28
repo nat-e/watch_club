@@ -81,13 +81,20 @@ test('Download on a Book asks which file, by its format', async ({
   signedIn: _,
   browser,
   openSection,
+  platform,
+  revealPosterAction,
   screen,
 }) => {
   await openSection('Browse');
   await screen.getByRole('radio', 'Books').tap();
 
   // The dev catalog has an EPUB and an AZW3 of it
-  await screen.getByRole('button', 'Download Pride and Prejudice').first().tap();
+  const book = screen
+    .getByRole(platform === 'web' ? 'link' : 'button', 'Pride and Prejudice')
+    .first();
+  const downloadButton = screen.getByRole('button', 'Download Pride and Prejudice').first();
+  await revealPosterAction(book, downloadButton);
+  await downloadButton.tap();
   await expect(screen.getByRole('link', /^EPUB/)).toBeVisible();
   await expect(screen.getByRole('link', /^AZW3/)).toBeVisible();
 

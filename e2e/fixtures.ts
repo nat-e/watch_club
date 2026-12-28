@@ -54,9 +54,22 @@ interface AppFixtures {
   openAccountItem: (name: string) => Promise<void>;
   /**
    * Returns the title of the screen that shows: the page's heading on web, and the navigation bar's
-   * title on mobile.
+   * title on mobile. When opening a Content's page, use `contentTitle` instead: the screen before can
+   * show the same title.
    */
   screenTitle: (title: string) => Locator;
+  /**
+   * Returns the title of a Content's page that just opened, even when the screen before it shows the
+   * same title. On web and Android, it's the heading at the top of the page, which scrolls away with
+   * it.
+   */
+  contentTitle: (title: string) => Locator;
+  /**
+   * Makes a poster show its action, such as its Play button. On mobile, the action must start hidden:
+   * a first tap on the poster shows it, without opening the Content. On web, this returns at once, as
+   * the poster shows its action under the pointer.
+   */
+  revealPosterAction: (poster: Locator, action: Locator) => Promise<void>;
   /** Returns a Version in the pop-up that Play opens, by its Definition, such as `720p`. */
   version: (definition: string, options?: {checked: boolean}) => Locator;
   /**
@@ -138,7 +151,7 @@ export const test = base.extend<AppFixtures, object, typeof config>({
     });
   },
 
-  openContent: async ({openSection, platform, screen, screenTitle}, use) => {
+  openContent: async ({contentTitle, openSection, platform, screen}, use) => {
     await use(async ({title, contentType, year}) => {
       await openSection('Browse');
       // The web app searches from Browse's field, and the mobile app from a search bar it opens
@@ -151,7 +164,7 @@ export const test = base.extend<AppFixtures, object, typeof config>({
       }
       const result = new RegExp(`^${title},? ${contentType}\\W+${year}`);
       await screen.getByRole(platform === 'web' ? 'link' : 'button', result).tap();
-      await screenTitle(title).waitFor();
+      await contentTitle(title).waitFor();
     });
   },
 
@@ -178,6 +191,35 @@ export const test = base.extend<AppFixtures, object, typeof config>({
         case 'android':
           return screen.getByText(title).first();
       }
+    });
+  },
+
+  contentTitle: async ({platform, screen, screenTitle}, use) => {
+    await use(title => {
+      switch (platform) {
+        // Home's Continue Watching shows the title too, as a level 2 heading
+        case 'web':
+          return screen.getByRole('heading', title, {level: 1});
+        case 'ios':
+          return screenTitle(title);
+        // Other screens show the title too, such as in the search field, but not as a heading
+        case 'android':
+          return screen.getByRole('heading', title);
+      }
+    });
+  },
+
+  revealPosterAction: async ({platform}, use) => {
+    await use(async (poster, action) => {
+      if (platform === 'web') {
+        return;
+      }
+      await poster.waitFor();
+      await expect(action).not.toBeVisible();
+      // In its corner, as the tab bar can cover its middle
+      await poster.tap({position: {x: 16, y: 16}});
+      // The app loads what the action is, such as Play, after the poster
+      await action.waitFor();
     });
   },
 
