@@ -266,7 +266,6 @@ export default {
     openStore: 'Open {{store}}',
     remove: 'Remove',
     removed: 'Kindle removed.',
-    saved: 'Kindle saved.',
     send: 'Send to Kindle',
     sendFailed: "We couldn't send this book. Try again in a moment.",
     sent: 'Sent',

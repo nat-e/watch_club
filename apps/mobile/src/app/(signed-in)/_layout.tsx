@@ -44,17 +44,17 @@ export default function SignedInLayout() {
         name="settings/kindles/add"
         options={{title: t($ => $.core.kindles.connectTitle)}}
       />
-      <Stack.Screen
-        name="settings/kindles/[id]"
-        options={{title: t($ => $.core.kindles.editTitle)}}
-      />
       <Stack.Screen name="settings/password" options={{title: t($ => $.core.user.password)}} />
       <Stack.Screen name="settings/about" options={{title: t($ => $.core.settings.about)}} />
       <Stack.Screen
         name="settings/subtitles"
         options={{title: t($ => $.core.settings.subtitles)}}
       />
-      {/* It edits a draft that its Done or Save saves, so it opens over Settings */}
+      {/* These edit a draft that their Done or Save saves, so they open over Settings */}
+      <Stack.Screen
+        name="settings/kindles/[id]"
+        options={{title: t($ => $.core.kindles.editTitle), presentation: 'modal'}}
+      />
       <Stack.Screen
         name="settings/languages-without-subtitles"
         options={{title: t($ => $.core.settings.languagesWithoutSubtitles), presentation: 'modal'}}

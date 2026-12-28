@@ -1,7 +1,7 @@
 import type {Kindle} from '@watchclub/api';
 import {useConnectKindleFormOptions} from '@watchclub/core/kindles/kindles';
 import {useHeaderHeight} from 'expo-router/react-navigation';
-import type {ReactNode} from 'react';
+import {type ReactNode, useRef} from 'react';
 import {Trans, useTranslation} from 'react-i18next';
 import {
   KeyboardAvoidingView,
@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import {deviceAmazonStore} from '@/amazon-store';
 import {useAppForm} from '@/components/forms/form';
+import type {FocusableField} from '@/components/forms/text-field';
 import {Host} from '@/components/host';
 import {SenderAddress} from '@/components/kindles/sender-address';
 
@@ -38,6 +39,11 @@ export function KindleSetup({
   const headerHeight = useHeaderHeight();
   const form = useAppForm(useConnectKindleFormOptions(onConnected));
   const store = deviceAmazonStore();
+  // The keyboard's next key moves from the address to the name
+  const nameInput = useRef<FocusableField>(null);
+  const submit = () => {
+    void form.handleSubmit();
+  };
 
   return (
     // Android resizes the screen for the keyboard itself
@@ -82,6 +88,8 @@ export function KindleSetup({
                   hint={t($ => $.core.kindles.addressHint)}
                   placeholder={t($ => $.core.kindles.addressPlaceholder)}
                   purpose="email"
+                  returnKeyType={asksName ? 'next' : 'go'}
+                  onSubmitEditing={asksName ? () => nameInput.current?.focus() : submit}
                 />
               )}
             </form.Field>
@@ -91,9 +99,12 @@ export function KindleSetup({
               <form.Field name="name">
                 {field => (
                   <field.TextField
+                    ref={nameInput}
                     label={t($ => $.core.kindles.name)}
                     placeholder={t($ => $.core.kindles.namePlaceholder)}
                     purpose="text"
+                    returnKeyType="go"
+                    onSubmitEditing={submit}
                   />
                 )}
               </form.Field>

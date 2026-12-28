@@ -272,7 +272,6 @@ export default {
     openStore: 'Ouvrir {{store}}',
     remove: 'Retirer',
     removed: 'Kindle retiré.',
-    saved: 'Kindle enregistré.',
     send: 'Envoyer sur Kindle',
     sendFailed: "On n'a pas pu envoyer ce livre. Réessaie dans un instant.",
     sent: 'Envoyé',

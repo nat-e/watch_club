@@ -1,7 +1,12 @@
 import {MenuView} from '@expo/ui/community/menu';
-import type {BookFile, KindleAction, ReadBook} from '@watchclub/core/kindles/read-book';
+import type {
+  BookFile,
+  KindleAction,
+  KindleChoice,
+  ReadBook,
+} from '@watchclub/core/kindles/read-book';
 import {type AndroidSymbol, type SFSymbol, SymbolView} from 'expo-symbols';
-import type {ReactNode} from 'react';
+import {type ReactNode, useState} from 'react';
 import {Trans, useTranslation} from 'react-i18next';
 import {ActivityIndicator, Linking, Pressable, ScrollView, Text, View} from 'react-native';
 import {useCSSVariable} from 'uniwind';
@@ -97,20 +102,7 @@ function SendButton({action}: {action: KindleAction}) {
     />
   );
   if (press?.kind === 'choose') {
-    return (
-      <MenuView
-        style={{flex: 1}}
-        colorScheme="dark"
-        actions={press.kindles.map(({id, name}) => ({id, title: name}))}
-        onPressAction={({nativeEvent}) => {
-          press.kindles.find(({id}) => id === nativeEvent.event)?.send();
-        }}
-      >
-        <View accessible accessibilityRole="button" accessibilityLabel={action.label}>
-          {look}
-        </View>
-      </MenuView>
-    );
+    return <KindleMenu kindles={press.kindles} label={action.label} look={look} />;
   }
   return (
     <Pressable
@@ -121,6 +113,41 @@ function SendButton({action}: {action: KindleAction}) {
     >
       {look}
     </Pressable>
+  );
+}
+
+/** The button that opens the menu of the User's Kindles, which sends the file to the one picked. */
+function KindleMenu({
+  kindles,
+  label,
+  look,
+}: {
+  kindles: readonly KindleChoice[];
+  label: string;
+  /** The button, which the menu draws as it is */
+  look: ReactNode;
+}) {
+  // The menu takes the size of what opens it, rather than give it its own
+  const [width, setWidth] = useState<number>();
+  return (
+    <View
+      className="flex-1"
+      onLayout={({nativeEvent}) => {
+        setWidth(nativeEvent.layout.width);
+      }}
+    >
+      <MenuView
+        colorScheme="dark"
+        actions={kindles.map(({id, name}) => ({id, title: name}))}
+        onPressAction={({nativeEvent}) => {
+          kindles.find(({id}) => id === nativeEvent.event)?.send();
+        }}
+      >
+        <View accessible accessibilityRole="button" accessibilityLabel={label} style={{width}}>
+          {look}
+        </View>
+      </MenuView>
+    </View>
   );
 }
 
