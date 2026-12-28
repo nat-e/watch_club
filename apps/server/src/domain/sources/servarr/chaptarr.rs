@@ -64,14 +64,15 @@ pub(super) async fn list_import_candidates(
     Ok(candidates(configuration, files, &books, &authors))
 }
 
-/// Returns Chaptarr's ID of the Book's ebook, after adding it, with its author when Chaptarr
-/// doesn't have them, and searching for it. A Book Chaptarr lists without a file, as it lists every
-/// Book of its authors, is monitored and searched for.
+/// Returns Chaptarr's ID of the Book's ebook, after adding it when Chaptarr doesn't list it, with
+/// its author when Chaptarr doesn't have them. Chaptarr monitors the Book and searches for it,
+/// unless it already has files of it.
 ///
 /// Chaptarr finds the Book by any of the Hardcover IDs it merged into it, such as a duplicate's. A
 /// new author gets the Source's quality profile, root folder and metadata profile, and an author
 /// Chaptarr has keeps its own. Fails when Chaptarr doesn't know the Book, and while it prepares the
-/// Book's author, which it adds later by itself.
+/// Book's author: it then adds them by itself later, and still monitors the Book and searches for
+/// it.
 pub(super) async fn find_or_add_book(
     api: &ApiClient,
     configuration: &CommonServarrConfiguration,
@@ -91,6 +92,12 @@ pub(super) async fn find_or_add_book(
     let Some(mut book) = found.into_iter().next() else {
         bail!("Chaptarr doesn't know the Book");
     };
+
+    // The lookup fills in both fields. Chaptarr reads `ebookMonitored` first when it adds a Book,
+    // and only `monitored` when it updates one
+    book["monitored"] = json!(true);
+    book["ebookMonitored"] = json!(true);
+
     if let Some(book_id) = book
         .get("id")
         .and_then(Value::as_i64)
@@ -100,13 +107,12 @@ pub(super) async fn find_or_add_book(
         let book_id = ServarrItemId::new(book_id);
         let has_files = book.get("hasFiles").and_then(Value::as_bool) == Some(true);
         if !has_files {
-            want_book(api, book_id, book).await?;
+            want_book(api, book_id, &book).await?;
         }
         return Ok(book_id);
     }
 
     // The Book as the lookup found it, which Chaptarr adds as is, with what to do with it
-    book["monitored"] = json!(true);
     book["addOptions"] = json!({ "searchForNewBook": true });
     let author = book
         .get_mut("author")
@@ -140,12 +146,11 @@ pub(super) async fn find_or_add_book(
     Ok(book_id)
 }
 
-/// Has Chaptarr monitor the Book it lists, as the lookup found it, and search for it. Chaptarr's
+/// Has Chaptarr save the Book it lists, already marked as monitored, and search for it. Chaptarr's
 /// contract asks request apps to monitor a Book they request even when it is already, as a lookup
 /// changes nothing.
-async fn want_book(api: &ApiClient, book_id: ServarrItemId, mut book: Value) -> anyhow::Result<()> {
-    book["monitored"] = json!(true);
-    api.put::<IgnoredAny>("/book/{id}", &[&book_id.to_string()], &book)
+async fn want_book(api: &ApiClient, book_id: ServarrItemId, book: &Value) -> anyhow::Result<()> {
+    api.put::<IgnoredAny>("/book/{id}", &[&book_id.to_string()], book)
         .await
         .context("failed to have Chaptarr monitor the Book")?;
     api.post::<IgnoredAny>(

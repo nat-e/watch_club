@@ -575,6 +575,25 @@ impl FakeServarr {
             .await;
     }
 
+    /// Returns the Books it was asked to add, as Chaptarr saves them, now or once it has prepared
+    /// their author: `ebookMonitored` decides, else `monitored`, and it only searches for a
+    /// monitored Book.
+    pub async fn added_books(&self) -> Vec<AddedBook> {
+        self.received_bodies("POST", "/ebook/api/v1/book")
+            .await
+            .into_iter()
+            .map(|book| {
+                let is_monitored = book["ebookMonitored"]
+                    .as_bool()
+                    .unwrap_or(book["monitored"] == true);
+                AddedBook {
+                    is_monitored,
+                    is_searched_for: is_monitored && book["addOptions"]["searchForNewBook"] == true,
+                }
+            })
+            .collect()
+    }
+
     /// Answers `PUT /book/{id}` as Chaptarr does when it saves a Book, such as one it monitors now.
     pub async fn accept_book_updates(&self) {
         Mock::given(method("PUT"))
@@ -646,6 +665,13 @@ impl FakeServarr {
     ) -> ServarrConfiguration {
         configuration_of(self.app, common)
     }
+}
+
+/// A Book that a fake Chaptarr was asked to add, as Chaptarr saves it.
+#[derive(Debug, PartialEq, Eq)]
+pub struct AddedBook {
+    pub is_monitored: bool,
+    pub is_searched_for: bool,
 }
 
 /// Returns the Source Configuration of a Source of the app with what every app's has, and
@@ -799,6 +825,8 @@ pub fn looked_up_book(
         "foreignBookId": hardcover_id.to_string(),
         "authorId": 0,
         "monitored": false,
+        "ebookMonitored": false,
+        "audiobookMonitored": false,
         "mediaType": "ebook",
         "editions": [],
         "author": {
