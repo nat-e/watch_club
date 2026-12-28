@@ -95,6 +95,8 @@ function Screens() {
   return (
     <ThemeProvider value={useNavigationTheme()}>
       <Stack screenOptions={{headerShown: false, orientation}}>
+        {/* An App Sign-In Link opens it wherever the User is */}
+        <Stack.Screen name="open" />
         <Stack.Protected guard={isInstanceUnreachable}>
           <Stack.Screen name="unreachable" />
         </Stack.Protected>

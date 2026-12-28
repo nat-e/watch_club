@@ -63,6 +63,15 @@ const KFLIX: Instance = {
 
 const OTHER_NAME = 'Movie Night';
 
+/** The token of an App Sign-In Link that works, and signs Bob in. */
+const LINK_TOKEN = 'link-token';
+
+const BOB: CurrentUser = {
+  ...ALICE,
+  id: '0190c0de-0000-7000-8000-000000000002',
+  username: 'bob',
+};
+
 /** A request the API received: its URL and the session token it sent, if any. */
 interface Received {
   url: string;
@@ -99,6 +108,19 @@ function fakeApi({down = false, password = 'passw0rd'} = {}): Received[] {
         }
         tokens += 1;
         return Response.json({token: `token-${tokens}`, user: ALICE});
+      }
+      case '/api/app-sign-in': {
+        const body: unknown = await request.json();
+        if (
+          typeof body !== 'object' ||
+          body === null ||
+          !('token' in body) ||
+          body.token !== LINK_TOKEN
+        ) {
+          return Response.json({code: 'link_no_longer_works', message: 'Used'}, {status: 422});
+        }
+        tokens += 1;
+        return Response.json({token: `token-${tokens}`, user: BOB}, {status: 201});
       }
       case '/api/auth/logout':
         return new Response(null, {status: 204});
@@ -280,6 +302,73 @@ describe('SessionStore', () => {
     const store = await startApp();
 
     expect(store.getSession()).toEqual({instanceUrl: DEV_SERVER, token: null});
+  });
+
+  it('signs in with a link, and keeps the User signed in when the app starts again', async () => {
+    fakeApi();
+    const queryClient = new QueryClient();
+    const store = await startApp(queryClient);
+
+    await store.signInWithLink(INSTANCE, LINK_TOKEN);
+
+    expect(store.getSession()).toEqual({instanceUrl: INSTANCE, token: 'token-1'});
+    expect(queryClient.getQueryData(currentUserQuery.queryKey)).toEqual(BOB);
+    expect((await startApp()).getSession()).toEqual({instanceUrl: INSTANCE, token: 'token-1'});
+  });
+
+  it('ends the session that a link replaces, on its own Instance', async () => {
+    const received = fakeApi();
+    const store = await signedIn();
+
+    await store.signInWithLink(OTHER_INSTANCE, LINK_TOKEN);
+
+    expect(store.getSession()).toEqual({instanceUrl: OTHER_INSTANCE, token: 'token-2'});
+    const signOuts = received.filter(({url}) => url.endsWith('/api/auth/logout'));
+    expect(signOuts).toEqual([{url: `${INSTANCE}/api/auth/logout`, token: 'token-1'}]);
+    bundle.origin = INSTANCE;
+    expect((await startApp()).getSession()).toEqual({instanceUrl: INSTANCE, token: null});
+  });
+
+  it('closes the last session before the new one, so that its screens close too', async () => {
+    fakeApi();
+    const store = await signedIn();
+    const sessions: unknown[] = [];
+    store.subscribe(() => sessions.push(store.getSession()));
+
+    await store.signInWithLink(INSTANCE, LINK_TOKEN);
+
+    expect(sessions).toEqual([
+      {instanceUrl: INSTANCE, token: null},
+      {instanceUrl: INSTANCE, token: 'token-2'},
+    ]);
+  });
+
+  it("doesn't wait for the last Instance to end the session that a link replaces", async () => {
+    fakeApi();
+    const store = await signedIn();
+    const answer = globalThis.fetch;
+    vi.stubGlobal('fetch', (request: Request) =>
+      request.url.startsWith(INSTANCE)
+        ? Promise.withResolvers<Response>().promise
+        : answer(request),
+    );
+
+    await store.signInWithLink(OTHER_INSTANCE, LINK_TOKEN);
+
+    expect(store.getSession()).toEqual({instanceUrl: OTHER_INSTANCE, token: 'token-2'});
+  });
+
+  it('keeps the current session when the link no longer works', async () => {
+    const received = fakeApi();
+    const store = await signedIn();
+
+    await expect(store.signInWithLink(OTHER_INSTANCE, 'used')).rejects.toMatchObject({
+      code: 'link_no_longer_works',
+    });
+
+    expect(store.getSession()).toEqual({instanceUrl: INSTANCE, token: 'token-1'});
+    // Without the current session's token, which is another Instance's
+    expect(received.at(-1)).toEqual({url: `${OTHER_INSTANCE}/api/app-sign-in`, token: undefined});
   });
 
   it('tells its listeners about each change until they unsubscribe', async () => {

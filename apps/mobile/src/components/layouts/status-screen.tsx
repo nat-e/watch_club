@@ -1,5 +1,5 @@
 import {Button, Column} from '@expo/ui';
-import {Text as ReactNativeText, ScrollView} from 'react-native';
+import {Text as ReactNativeText, ScrollView, View} from 'react-native';
 import {Host} from '@/components/host';
 import {Description} from '@/components/text';
 
@@ -10,17 +10,25 @@ interface Action {
   disabled?: boolean;
 }
 
+/** A detail that a status screen shows, such as an address. */
+interface Detail {
+  label: string;
+  value: string;
+}
+
 /**
- * A screen that only says how things stand, such as an error: its title, if any, what to do, and
- * the buttons that do it, the first one filled.
+ * A screen that only says how things stand, such as an error: its title, if any, its details, if any,
+ * what to do, and the buttons that do it, the first one filled.
  */
 export function StatusScreen({
   title,
+  details = [],
   description,
   actions,
 }: {
   title?: string;
-  description: string;
+  details?: readonly Detail[];
+  description?: string;
   actions: readonly Action[];
 }) {
   return (
@@ -35,9 +43,20 @@ export function StatusScreen({
           {title}
         </ReactNativeText>
       )}
+      {/* Whole, on as many lines as they take, as the User decides by them */}
+      {details.map(({label, value}) => (
+        <View key={label} accessible className="gap-1">
+          <ReactNativeText className="text-center text-sm text-muted-foreground">
+            {label}
+          </ReactNativeText>
+          <ReactNativeText className="text-center text-lg font-semibold text-foreground">
+            {value}
+          </ReactNativeText>
+        </View>
+      ))}
       <Host matchContents={{vertical: true}}>
         <Column alignment="center" spacing={16} style={{width: '100%'}}>
-          <Description centered>{description}</Description>
+          {description !== undefined && <Description centered>{description}</Description>}
           {actions.map(({label, onPress, disabled}, index) => (
             <Button
               key={label}

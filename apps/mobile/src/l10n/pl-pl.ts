@@ -3,6 +3,20 @@ export default {
     cancel: 'Anuluj',
     done: 'Gotowe',
   },
+  openLink: {
+    address: 'Adres',
+    cannotSignIn: 'Nie możemy cię zalogować',
+    invalidAddress:
+      'Nie możemy zalogować się pod adresem z tego linku. Zeskanuj nowy kod w Pobierz aplikację.',
+    linkNoLongerWorks: 'Ten link już nie działa',
+    openNewLink:
+      'Linki działają jeden raz, przez 30 minut. Otwórz ponownie Pobierz aplikację w przeglądarce, aby dostać nowy.',
+    replacesAccount: 'Wylogujemy cię z konta {{username}} pod adresem {{address}}.',
+    replacesUnknownAccount: 'Wylogujemy cię z {{address}}.',
+    signInFailed: 'Nie udało nam się ciebie zalogować. Spróbuj ponownie za chwilę.',
+    signInTo: 'Zalogować się do {{name}}?',
+    signInWithPassword: 'Zaloguj się hasłem',
+  },
   player: {
     audioAndSubtitles: 'Dźwięk i napisy',
     hideControls: 'Ukryj elementy sterujące',
