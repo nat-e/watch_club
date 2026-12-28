@@ -214,6 +214,7 @@ function UserMenu({user}: {user: CurrentUser}) {
   const {t} = useTranslation(['web', 'core']);
   const {mode} = useSidebar();
   const queryClient = useQueryClient();
+  const {getApp, dialog} = useGetApp();
   const signOut = useMutation({
     ...logoutMutation(),
     // Fails at once when the device is offline, rather than waiting for the network unseen
@@ -225,8 +226,6 @@ function UserMenu({user}: {user: CurrentUser}) {
       toast.error(t($ => $.web.shell.signOutFailed));
     },
   });
-
-  const {getApp, dialog} = useGetApp();
 
   return (
     <>
