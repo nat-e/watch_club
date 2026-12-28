@@ -28,7 +28,8 @@ test('A User reports a problem from the Player, which the Instance Administrator
 
   await test.step('The Player skips the Intro', async () => {
     await button('Skip intro').tap();
-    await expect(button('Skip intro')).not.toBeVisible();
+    // Too soon for the button to leave by itself, as the Intro ends
+    await expect(button('Skip intro')).not.toBeVisible({timeout: 5_000});
     // Too soon for a video that only played on: it would take 15 seconds
     await expect.poll(episode.watchedPercent, {timeout: 10_000}).toBeGreaterThanOrEqual(25);
   });

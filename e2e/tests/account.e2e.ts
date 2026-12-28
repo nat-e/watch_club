@@ -19,6 +19,12 @@ test('A User signs in, changes their language, then signs out', async ({
 }) => {
   const avatar = screen.getByRole('button', 'You');
   const tabs = screen.getByRole('tab');
+  /** Checks that the tabs show, on this section's. */
+  const expectOpenTab = async (section: string) => {
+    await expect(tabs).toHaveCount(SECTIONS.length);
+    // Android adds the count of new notifications to a tab's name
+    await expect(screen.getByRole('tab', new RegExp(`^${section}\\b`))).toBeSelected();
+  };
 
   await test.step('A wrong password shows an error', async () => {
     await signIn({...user, password: 'wrong password'});
@@ -38,15 +44,16 @@ test('A User signs in, changes their language, then signs out', async ({
         await expect(button('Sign out')).toBeVisible();
         await expect(tabs).toHaveCount(0);
         await app.back();
-        await expect(tabs).toHaveCount(SECTIONS.length);
+        await expectOpenTab(section);
       }
     });
 
     await test.step('A link opens a page of Settings over the tabs', async () => {
       await device.openLink('watchclub://settings/language');
       await expect(screenTitle('Language')).toBeVisible();
+      await expect(tabs).toHaveCount(0);
       await app.back();
-      await expect(tabs).toHaveCount(SECTIONS.length);
+      await expectOpenTab('Requests');
     });
   }
 
@@ -57,26 +64,26 @@ test('A User signs in, changes their language, then signs out', async ({
       await screen.getByRole('combobox', 'Language').tap();
       await screen.getByRole('option', 'French').tap();
       await button('Save').first().tap();
-      await openSection('Accueil');
-      await expect(screenTitle('Accueil')).toBeVisible();
     } else {
       await button(/^Language\b/).tap();
       await button('French').tap();
-      // Saving goes back to Settings, which was already open in English
+      // Saving goes back to Settings. The screens below were already open in English
       await expect(screenTitle('Paramètres')).toBeVisible();
       // The toast covers the back button on iOS
-      await expect(screen.getByText('Ta langue est enregistrée').first()).not.toBeVisible({
-        timeout: 10_000,
-      });
+      await expect(screen.getByText('Ta langue est enregistrée').first()).not.toBeVisible();
+      await app.back();
+      await expect(screenTitle('Moi')).toBeVisible();
       await app.back();
     }
+    await openSection('Accueil');
+    await expect(screenTitle('Accueil')).toBeVisible();
   });
 
   await test.step('Signing out returns to the sign-in screen', async () => {
     if (platform === 'web') {
       await openAccountItem('Se déconnecter');
     } else {
-      // You is still open
+      await screen.getByRole('button', 'Moi').tap();
       await button('Se déconnecter').tap();
     }
     // Back in the device's language

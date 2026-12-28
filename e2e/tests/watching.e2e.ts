@@ -7,6 +7,9 @@ import {test} from '../fixtures.ts';
 /** The time between a tap on Play and the first position that the Player saves, at most */
 const POSITION_SAVE_TIMEOUT = 60_000;
 
+/** The file of Episodes 3 and 4 in 720p */
+const THIRD_EPISODE_HD_FILE = 'S01E04-E05 - Make It Pay + FidoNet.720p.mkv';
+
 test('A User watches Episodes one after the other', {timeout: 300_000}, async ({
   signedIn: _,
   browser,
@@ -21,8 +24,6 @@ test('A User watches Episodes one after the other', {timeout: 300_000}, async ({
   user,
   version,
 }) => {
-  const previousEpisode = screen.getByRole('button', 'Play S01E05');
-
   // In the middle of Episode 3, then Episode 1 in SD: Episode 2 comes next, and Play suggests it in SD
   const thirdEpisode = await stopInEpisode(user, tvShowEpisode(3), /* seconds= */ 200);
   await finishEpisode(user, tvShowEpisode(1), 'S01E01-E02 - Baud.mkv');
@@ -52,19 +53,21 @@ test('A User watches Episodes one after the other', {timeout: 300_000}, async ({
     await expect
       .poll(thirdEpisode.watchedPercent, {timeout: POSITION_SAVE_TIMEOUT})
       .toBeLessThan(20);
-    expect(await suggestedFile(user, tvShowEpisode(3))).toBe(
-      'S01E04-E05 - Make It Pay + FidoNet.720p.mkv',
-    );
+    expect(await suggestedFile(user, tvShowEpisode(3))).toBe(THIRD_EPISODE_HD_FILE);
   });
 
   // The mobile app's Player has no address to reload
   if (browser !== undefined) {
-    await test.step('A reload resumes the Episode', async () => {
+    await test.step('A reload resumes the Episode, in the same version', async () => {
       await jumpTo(browser, 200);
       await expect
         .poll(thirdEpisode.watchedPercent, {timeout: POSITION_SAVE_TIMEOUT})
         .toBeGreaterThan(40);
       const percentBeforeReload = await thirdEpisode.watchedPercent();
+      if (percentBeforeReload === null) {
+        throw new Error('Episode 3 finished before the reload');
+      }
+      const address = await browser.url();
       await browser.reload();
 
       // The browser can refuse to play with sound on a page that the User hasn't touched yet, and
@@ -81,9 +84,13 @@ test('A User watches Episodes one after the other', {timeout: 300_000}, async ({
       if ((await readPlayState()) === 'paused') {
         await screen.getByRole('button', 'Play').tap();
       }
+      // 4% of its 8 minutes is 19 seconds: the page also saves its position as it unloads, but only
+      // the few seconds since the last time
       await expect
         .poll(thirdEpisode.watchedPercent, {timeout: POSITION_SAVE_TIMEOUT})
-        .toBeGreaterThan(percentBeforeReload ?? 0);
+        .toBeGreaterThan(percentBeforeReload + 4);
+      expect(await browser.url()).toBe(address);
+      expect(await suggestedFile(user, tvShowEpisode(3))).toBe(THIRD_EPISODE_HD_FILE);
     });
   }
 
@@ -119,7 +126,9 @@ test('A User watches Episodes one after the other', {timeout: 300_000}, async ({
       await play.tap();
     }
     await expect(button('Cancel')).toBeVisible({timeout: 45_000});
-    await expect(previousEpisode).toBeVisible({timeout: 30_000});
+    // Once the next Episode plays, this one comes before it, and is finished
+    await expect(screen.getByRole('button', 'Play S01E05')).toBeVisible({timeout: 30_000});
+    await expect.poll(fifthEpisode.watchedPercent).toBeNull();
   });
 
   await test.step('The Player stops once the User plays on another device', async () => {

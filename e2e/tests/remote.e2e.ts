@@ -53,13 +53,14 @@ test('The Remote controls what plays on another Screen', {timeout: 300_000}, asy
     await openContent(TV_SHOW);
     await screen.getByRole('button', 'Episodes').tap();
     await screen.getByRole('button', platform === 'web' ? 'Play episode 2' : /S01E02/).tap();
-    await playVersion('720p');
+    // Play suggests the other one, in 720p
+    await playVersion('SD');
 
     await expect(screen.getByRole('button', 'Stop on Living Room')).toBeVisible();
     await expect(screen.getByText('SysOps and Users').first()).toBeVisible();
     await expect
       .poll(() => suggestedFile(user, tvShowEpisode(2)))
-      .toBe('S01E03 - SysOps and Users.720p.mkv');
+      .toBe('S01E03 - SysOps and Users.mkv');
   });
 
   await test.step('The Remote pauses the TV, and plays what comes next', async () => {
