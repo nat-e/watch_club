@@ -12,7 +12,6 @@ pub mod media_files;
 pub mod tracks;
 
 use anyhow::Context;
-use jiff::civil::Date;
 use sqlx::types::Json;
 use sqlx_otel::QueryAnnotateExt;
 
@@ -23,28 +22,13 @@ use crate::{
     db::Pool,
     domain::{
         accounts::preferences::Locale,
-        contents::{ContentId, ContentType, ExternalContentId, Image},
+        contents::{ContentId, ContentType, ExternalContentId, Image, PosterContent},
     },
 };
 
-/// A Content in the Library, as its poster shows it, with its texts in one Locale.
-#[derive(Clone, Debug, PartialEq)]
-pub struct LibraryContent {
-    pub id: ContentId,
-    pub external_content_id: ExternalContentId,
-    pub title: String,
-    pub poster: Option<Image>,
-    /// The day it came out, first aired or takes place
-    pub release_date: Option<Date>,
-    /// The average of its votes out of 10, to one decimal, or None when too few people voted
-    pub rating: Option<f32>,
-    /// Its original language, as an ISO 639-1 code such as `fr`
-    pub original_language: Option<String>,
-}
-
 /// A Content in the Library as the database stores it, which queries select into to return a
-/// `LibraryContent`.
-struct LibraryContentRow {
+/// `PosterContent`.
+struct PosterContentRow {
     id: ContentId,
     content_type: ContentType,
     main_external_id: String,
@@ -55,10 +39,10 @@ struct LibraryContentRow {
     original_language: Option<String>,
 }
 
-impl TryFrom<LibraryContentRow> for LibraryContent {
+impl TryFrom<PosterContentRow> for PosterContent {
     type Error = anyhow::Error;
 
-    fn try_from(row: LibraryContentRow) -> Result<Self, Self::Error> {
+    fn try_from(row: PosterContentRow) -> Result<Self, Self::Error> {
         Ok(Self {
             id: row.id,
             external_content_id: ExternalContentId::from_saved(
@@ -82,9 +66,9 @@ pub async fn latest_added_contents(
     content_types: &[ContentType],
     locale: Locale,
     limit: u32,
-) -> anyhow::Result<Vec<LibraryContent>> {
+) -> anyhow::Result<Vec<PosterContent>> {
     let rows = sqlx::query_as!(
-        LibraryContentRow,
+        PosterContentRow,
         r#"
         SELECT c.id, c.content_type, c.main_external_id, l.title, l.poster, c.release_date,
             c.rating, c.original_language
@@ -104,5 +88,5 @@ pub async fn latest_added_contents(
     .await
     .context("failed to list the latest Contents to join the Library")?;
 
-    rows.into_iter().map(LibraryContent::try_from).collect()
+    rows.into_iter().map(PosterContent::try_from).collect()
 }

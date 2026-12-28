@@ -15,7 +15,7 @@ import {PosterCard} from '@/components/contents/poster-card';
 import {StatusScreen} from '@/components/layouts/status-screen';
 import {TabToolbar} from '@/components/layouts/tab-toolbar';
 import {NewBadge} from '@/components/new-badge';
-import {OfferCircle, PlayOrRequestCircle} from '@/components/requests/play-or-request-button';
+import {OfferCircle} from '@/components/requests/play-or-request-button';
 import {RequestStatus} from '@/components/requests/request-status';
 import {ScrollRow} from '@/components/scroll-row';
 
@@ -89,9 +89,9 @@ function MyRequestsContent() {
 }
 
 /**
- * The Completed Content Requests the User follows, as posters in a row that scrolls sideways, with
- * their Play or Request button, as in Browse. Those completed since they last opened My Requests
- * lead, ringed, with a New badge.
+ * The Completed Content Requests the User follows, as the poster cards of Browse in a row that
+ * scrolls sideways. Those completed since they last opened My Requests lead, ringed, with a New
+ * badge.
  */
 function ReadyToWatch({requests}: {requests: ReadyRequest[]}) {
   const {t} = useTranslation('core');
@@ -102,13 +102,7 @@ function ReadyToWatch({requests}: {requests: ReadyRequest[]}) {
       </Text>
       <ScrollRow contentContainerClassName="gap-4 px-4">
         {requests.map(({content, is_unseen: isNew}) => (
-          <PosterCard
-            key={content.id}
-            content={content}
-            width={READY_POSTER_WIDTH}
-            isNew={isNew}
-            action={<PlayOrRequestCircle content={content} />}
-          />
+          <PosterCard key={content.id} content={content} width={READY_POSTER_WIDTH} isNew={isNew} />
         ))}
       </ScrollRow>
     </View>

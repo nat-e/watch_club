@@ -10,7 +10,7 @@ import {toast} from 'sonner';
 import {contentLink} from '@/components/contents/content-page';
 import {Poster} from '@/components/contents/poster';
 import {PosterCard} from '@/components/contents/poster-card';
-import {OfferButton, PlayOrRequestButton} from '@/components/requests/play-or-request-button';
+import {OfferButton} from '@/components/requests/play-or-request-button';
 import {RequestStatus} from '@/components/requests/request-status';
 import {ScrollRow} from '@/components/scroll-row';
 import {Badge} from '@/components/ui/badge';
@@ -74,8 +74,8 @@ export function MyRequestsContent({myRequests}: {myRequests: MyRequestsScreen}) 
 }
 
 /**
- * The Completed Content Requests the User follows, as poster cards in a row that scrolls sideways,
- * with their Play or Request button, as in Browse. The Unseen ones lead, ringed, with a New badge.
+ * The Completed Content Requests the User follows, as the poster cards of Browse in a row that
+ * scrolls sideways. The Unseen ones lead, ringed, with a New badge.
  */
 function ReadyToWatch({requests}: {requests: ReadyRequest[]}) {
   const {t} = useTranslation('core');
@@ -88,12 +88,7 @@ function ReadyToWatch({requests}: {requests: ReadyRequest[]}) {
       <ScrollRow list>
         {requests.map(request => (
           <li key={request.content.id} className="w-28 shrink-0 @3xl:w-36">
-            <PosterCard
-              content={request.content}
-              width={144}
-              isNew={request.is_unseen}
-              action={<PlayOrRequestButton content={request.content} size="poster" />}
-            />
+            <PosterCard content={request.content} width={144} isNew={request.is_unseen} />
           </li>
         ))}
       </ScrollRow>

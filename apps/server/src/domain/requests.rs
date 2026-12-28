@@ -29,7 +29,7 @@ use crate::{
     db::Pool,
     domain::{
         accounts::{preferences::Locale, users::UserId},
-        contents::{ContentId, ContentType, ExternalContentId, Image},
+        contents::{ContentId, ContentType, ExternalContentId, Image, PosterContent},
         sources::{
             SourceId,
             servarr::{self, DownloadState, ServarrItemId},
@@ -85,7 +85,7 @@ pub enum ContentRequestStatus {
 }
 
 /// The Content Requests a User follows, in My Requests.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, ToSchema)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct MyRequests {
     /// The Completed ones: the Unseen first, then the last completed first
     pub ready: Vec<ReadyRequest>,
@@ -94,9 +94,9 @@ pub struct MyRequests {
 }
 
 /// A Completed Content Request that a User follows.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ReadyRequest {
-    pub content: RequestedContent,
+    pub content: PosterContent,
     /// Whether the User hasn't seen it in My Requests since they followed it, or since it completed
     pub is_unseen: bool,
 }
@@ -129,8 +129,8 @@ pub struct EpisodeCounts {
     pub ready: u32,
 }
 
-/// The Content of a Content Request, as My Requests and For You show it, with its texts in one
-/// Locale.
+/// The Content of a Content Request, as the rows of My Requests and the cards of For You show it,
+/// with its texts in one Locale.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
 pub struct RequestedContent {
     pub id: ContentId,
@@ -323,8 +323,8 @@ pub async fn stop_getting_notified(
     Ok(())
 }
 
-/// Returns the Content Requests the User is a Request Subscriber of, with their Content's title and
-/// poster in the Locale, and a TV Show's episodes while it's on the way.
+/// Returns the Content Requests the User is a Request Subscriber of, with their Content's texts in
+/// the Locale, and a TV Show's episodes while it's on the way.
 #[tracing::instrument(skip_all)]
 pub async fn list_for_user(
     db: &Pool,
@@ -357,8 +357,9 @@ pub async fn list_for_user(
             GROUP BY m.content_id
         )
         SELECT r.content_id, c.content_type, c.main_external_id, l.title, l.poster, c.release_date,
-            r.inserted_at AS requested_at, r.completed_at, unseen.is_unseen AS "is_unseen!",
-            e.aired AS "aired_episode_count?", e.ready AS "ready_episode_count?"
+            c.rating, c.original_language, r.inserted_at AS requested_at, r.completed_at,
+            unseen.is_unseen AS "is_unseen!", e.aired AS "aired_episode_count?",
+            e.ready AS "ready_episode_count?"
         FROM request_subscribers s
         JOIN content_requests r ON r.content_id = s.content_id
         JOIN contents c ON c.id = s.content_id
@@ -389,19 +390,22 @@ pub async fn list_for_user(
     let furthest_downloads = source_requests::furthest_downloads(db, &incomplete_ids).await?;
     let mut my_requests = MyRequests::default();
     for row in rows {
-        let content = RequestedContent {
-            id: row.content_id,
-            external_content_id: ExternalContentId::from_saved(
-                row.content_type,
-                &row.main_external_id,
-            )?,
-            title: row.title,
-            poster: row.poster.map(|poster| poster.0),
-        };
+        let external_content_id =
+            ExternalContentId::from_saved(row.content_type, &row.main_external_id)?;
+        let poster = row.poster.map(|poster| poster.0);
+        let release_date = row.release_date.map(jiff_sqlx::Date::to_jiff);
 
         if row.completed_at.is_some() {
             my_requests.ready.push(ReadyRequest {
-                content,
+                content: PosterContent {
+                    id: row.content_id,
+                    external_content_id,
+                    title: row.title,
+                    poster,
+                    release_date,
+                    rating: row.rating,
+                    original_language: row.original_language,
+                },
                 is_unseen: row.is_unseen,
             });
         } else {
@@ -412,7 +416,7 @@ pub async fn list_for_user(
             let status = ContentRequestStatus::at(
                 now,
                 followed_request,
-                row.release_date.map(jiff_sqlx::Date::to_jiff),
+                release_date,
                 furthest_downloads.get(&row.content_id).copied(),
             );
 
@@ -425,7 +429,12 @@ pub async fn list_for_user(
                 None
             };
             my_requests.on_the_way.push(RequestOnTheWay {
-                content,
+                content: RequestedContent {
+                    id: row.content_id,
+                    external_content_id,
+                    title: row.title,
+                    poster,
+                },
                 status,
                 is_unseen: row.is_unseen,
                 episodes,

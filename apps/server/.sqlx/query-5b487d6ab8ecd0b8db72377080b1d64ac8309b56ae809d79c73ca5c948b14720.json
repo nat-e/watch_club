@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE contents SET rating = 7.9, original_language = 'fr' WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5b487d6ab8ecd0b8db72377080b1d64ac8309b56ae809d79c73ca5c948b14720"
+}

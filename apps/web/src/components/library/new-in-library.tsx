@@ -4,7 +4,7 @@ import {type NewInLibraryRow, useNewInLibrary} from '@watchclub/core/library/new
 import {ClapperboardIcon, LibraryIcon} from 'lucide-react';
 import {useId} from 'react';
 import {useTranslation} from 'react-i18next';
-import {LibraryPoster} from '@/components/library/library-poster';
+import {PosterCard} from '@/components/contents/poster-card';
 import {ScrollRow} from '@/components/scroll-row';
 import {SectionFailed} from '@/components/something-went-wrong';
 import {buttonVariants} from '@/components/ui/button';
@@ -42,7 +42,7 @@ function PosterRow({row}: {row: NewInLibraryRow}) {
       <ScrollRow list>
         {row.contents.map(content => (
           <li key={content.id} className="w-28 @3xl:w-36">
-            <LibraryPoster content={content} width={144} />
+            <PosterCard content={content} width={144} />
           </li>
         ))}
       </ScrollRow>

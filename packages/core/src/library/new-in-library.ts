@@ -2,7 +2,7 @@
  * The latest Content to join the Library, in rows, as Home shows it in both apps.
  */
 import {type QueryClient, queryOptions, useQuery} from '@tanstack/react-query';
-import {type LibraryContent, listNewContentsOptions, type NewContents} from '@watchclub/api';
+import {listNewContentsOptions, type NewContents, type PosterContent} from '@watchclub/api';
 import type {TFunction} from 'i18next';
 import {useTranslation} from 'react-i18next';
 import {useInstanceName} from '../instance';
@@ -24,7 +24,7 @@ export interface NewInLibraryRow {
   /** Its heading, such as "New sports events" */
   title: string;
   /** The last added first, never empty */
-  contents: LibraryContent[];
+  contents: PosterContent[];
 }
 
 /** The rows of what's new in the Library on Home, and how loading them goes. */

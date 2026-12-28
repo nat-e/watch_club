@@ -16,7 +16,7 @@ import {useTranslation} from 'react-i18next';
 import {ActivityIndicator, FlatList, useWindowDimensions, View} from 'react-native';
 import {Chip} from '@/components/chip';
 import {ChoiceChips} from '@/components/choice-chips';
-import {LibraryPoster} from '@/components/library/library-poster';
+import {PosterCard} from '@/components/contents/poster-card';
 import {Message} from '@/components/message';
 import {useAnnouncement} from '@/components/text';
 
@@ -52,7 +52,7 @@ export function LibraryPosters({
       data={library.contents}
       numColumns={columns}
       keyExtractor={content => content.id}
-      renderItem={({item}) => <LibraryPoster content={item} width={posterWidth} />}
+      renderItem={({item}) => <PosterCard content={item} width={posterWidth} />}
       onScroll={hideRevealedPoster}
       onEndReached={library.loadMore}
       // A screen ahead, so the next page is there before the User reaches the end

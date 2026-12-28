@@ -14,11 +14,14 @@ use crate::{
     db::Pool,
     domain::{
         accounts::users::CurrentUser,
-        contents::ContentId,
-        requests::{self, MyRequests, RequestContentError},
+        contents::{ContentId, PosterContent},
+        requests::{self, RequestContentError, RequestOnTheWay},
     },
     error::{self, ApiError, ErrorBody},
-    routes::{Json, Path},
+    routes::{
+        Json, Path,
+        posters::{self, PosterContentResponse},
+    },
 };
 
 pub(super) fn routes() -> OpenApiRouter<AppContext> {
@@ -29,21 +32,57 @@ pub(super) fn routes() -> OpenApiRouter<AppContext> {
         .routes(routes!(count_unseen_requests))
 }
 
-/// Returns My Requests: the Content Requests the signed-in User follows, with their Content's title
-/// and poster in the User's Locale.
+/// The Content Requests the signed-in User follows, in My Requests.
+#[derive(Serialize, ToSchema)]
+#[schema(as = MyRequests)]
+struct MyRequestsResponse {
+    /// The Completed ones: the Unseen first, then the last completed first
+    ready: Vec<ReadyRequestResponse>,
+    /// The others: the Unseen first, then the last followed first
+    on_the_way: Vec<RequestOnTheWay>,
+}
+
+/// A Completed Content Request that the signed-in User follows.
+#[derive(Serialize, ToSchema)]
+#[schema(as = ReadyRequest)]
+struct ReadyRequestResponse {
+    content: PosterContentResponse,
+    /// Whether the User hasn't seen it in My Requests since they followed it, or since it completed
+    is_unseen: bool,
+}
+
+/// Returns My Requests: the Content Requests the signed-in User follows, with their Content's texts
+/// in the User's Locale, and who recommended the ready ones' to them.
 #[utoipa::path(
     get,
     path = "/me/requests",
-    responses((status = OK, body = MyRequests)),
+    responses((status = OK, body = MyRequestsResponse)),
     security(("session_cookie" = []), ("session_token" = [])),
 )]
 async fn list_my_requests(
     State(db): State<Pool>,
     current_user: CurrentUser,
-) -> Result<Json<MyRequests>, ApiError> {
+) -> Result<Json<MyRequestsResponse>, ApiError> {
     let locale = current_user.preferences.locale;
     let my_requests = requests::list_for_user(&db, current_user.id, locale).await?;
-    Ok(Json(my_requests))
+
+    let (ready_contents, are_unseen): (Vec<PosterContent>, Vec<bool>) = my_requests
+        .ready
+        .into_iter()
+        .map(|request| (request.content, request.is_unseen))
+        .unzip();
+    let [ready_contents] =
+        posters::add_recommenders(&db, current_user.id, [ready_contents]).await?;
+
+    let ready = ready_contents
+        .into_iter()
+        .zip(are_unseen)
+        .map(|(content, is_unseen)| ReadyRequestResponse { content, is_unseen })
+        .collect();
+    Ok(Json(MyRequestsResponse {
+        ready,
+        on_the_way: my_requests.on_the_way,
+    }))
 }
 
 /// Requests the Content for the signed-in User: Request Content, or Get Notified when somebody else

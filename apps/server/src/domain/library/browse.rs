@@ -11,12 +11,12 @@ use serde::{Deserialize, Serialize};
 use sqlx_otel::QueryAnnotateExt;
 use utoipa::ToSchema;
 
-use super::{LibraryContent, LibraryContentRow};
+use super::PosterContentRow;
 use crate::{
     db::Pool,
     domain::{
         accounts::{preferences::Locale, users::UserId},
-        contents::{ContentId, ContentType, Genre},
+        contents::{ContentId, ContentType, Genre, PosterContent},
     },
 };
 
@@ -76,7 +76,7 @@ pub struct BrowseQuery {
 /// A page of Browse: 40 Contents at most.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LibraryPage {
-    pub contents: Vec<LibraryContent>,
+    pub contents: Vec<PosterContent>,
     /// The `after` of the next page, which is this page's last Content, or None on the last page
     pub next_after: Option<ContentId>,
 }
@@ -113,7 +113,7 @@ pub async fn browse(
     // Contents past `after`. Titles compare in Unicode's root collation, the same for every Locale:
     // it suits English and French, and sorts the Polish "Ł" with "L" rather than after it
     let rows = sqlx::query_as!(
-        LibraryContentRow,
+        PosterContentRow,
         r#"
         WITH library AS (
             SELECT c.id, c.content_type, c.main_external_id, l.title COLLATE "und-x-icu" AS title,
@@ -198,7 +198,7 @@ pub async fn browse(
     let contents = rows
         .into_iter()
         .take(PAGE_SIZE)
-        .map(LibraryContent::try_from)
+        .map(PosterContent::try_from)
         .collect::<anyhow::Result<Vec<_>>>()?;
 
     let next_after = if has_next_page {
