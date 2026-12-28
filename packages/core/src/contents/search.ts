@@ -120,9 +120,9 @@ export function useSearchHint({contentType, inLibrary}: SearchFilters): string {
     case 'tv_show':
       return t($ => $.core.search.hint, {context: 'tvShow', name: instanceName});
     case 'sports_event':
-      return t($ => $.core.search.hint, {context: 'sportsEvent'});
+      return t($ => $.core.search.hint, {context: 'sportsEvent', name: instanceName});
     case 'book':
-      return t($ => $.core.search.hint, {context: 'book'});
+      return t($ => $.core.search.hint, {context: 'book', name: instanceName});
   }
 }
 

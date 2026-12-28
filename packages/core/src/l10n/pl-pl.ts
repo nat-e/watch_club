@@ -525,10 +525,11 @@ export default {
   },
   search: {
     failed: 'Wyszukiwanie nie powiodło się.',
-    hint_book: 'Znajdź dowolną książkę.',
+    hint_book: 'Znajdź dowolną książkę, nawet taką, której jeszcze nie ma w klubie {{name}}.',
     hint_inLibrary: 'Znajdź coś, co już jest w klubie {{name}}.',
     hint_movie: 'Znajdź dowolny film, nawet taki, którego jeszcze nie ma w klubie {{name}}.',
-    hint_sportsEvent: 'Znajdź dowolne wydarzenie sportowe.',
+    hint_sportsEvent:
+      'Znajdź dowolne wydarzenie sportowe, nawet takie, którego jeszcze nie ma w klubie {{name}}.',
     hint_tvShow: 'Znajdź dowolny serial, nawet taki, którego jeszcze nie ma w klubie {{name}}.',
     inLibrary: 'W klubie {{name}}',
     noResults: 'Brak wyników',

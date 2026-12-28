@@ -509,10 +509,11 @@ export default {
   },
   search: {
     failed: "La recherche n'a pas fonctionné.",
-    hint_book: 'Cherche parmi tous les livres.',
+    hint_book: 'Cherche parmi tous les livres, même ceux qui ne sont pas encore sur {{name}}.',
     hint_inLibrary: 'Cherche parmi ce qui est déjà sur {{name}}.',
     hint_movie: 'Cherche parmi tous les films, même ceux qui ne sont pas encore sur {{name}}.',
-    hint_sportsEvent: 'Cherche parmi tous les événements sportifs.',
+    hint_sportsEvent:
+      'Cherche parmi tous les événements sportifs, même ceux qui ne sont pas encore sur {{name}}.',
     hint_tvShow:
       'Cherche parmi toutes les séries, même celles qui ne sont pas encore sur {{name}}.',
     inLibrary: 'Sur {{name}}',

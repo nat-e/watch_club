@@ -10,13 +10,12 @@ import {
 } from '@tanstack/react-router';
 import {client, getInstanceQueryKey} from '@watchclub/api';
 import type {SearchFilters} from '@watchclub/core/contents/search';
-import {createI18n} from '@watchclub/core/l10n';
 import {createQueryClient} from '@watchclub/core/query-client';
 import {act} from 'react';
 import {createRoot, type Root} from 'react-dom/client';
-import {I18nextProvider} from 'react-i18next';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {SearchField} from '@/components/contents/search-field';
+import {Localization} from '@/l10n';
 
 client.setConfig({baseUrl: 'https://watchclub.example.com'});
 
@@ -38,12 +37,7 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   // The API never answers: the tests only look at the field
   vi.stubGlobal('fetch', () => new Promise(() => undefined));
-  // jsdom doesn't have it. The window is as wide as a computer's
-  vi.stubGlobal('matchMedia', () => ({
-    matches: false,
-    addEventListener: () => undefined,
-    removeEventListener: () => undefined,
-  }));
+  stubWindowWidth('computer');
   queryClient = createQueryClient();
   queryClient.setQueryData(getInstanceQueryKey(), {name: 'WatchClub'});
   router = createTestRouter();
@@ -61,17 +55,29 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-/** Shows the field in a page with no query and these filters, or changes the filters of the page. */
-async function showInPage(filters: SearchFilters): Promise<void> {
+/** Makes the window as wide as a computer's or a phone's, for `matchMedia`, which jsdom doesn't have. */
+function stubWindowWidth(width: 'computer' | 'phone'): void {
+  vi.stubGlobal('matchMedia', () => ({
+    matches: width === 'phone',
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }));
+}
+
+/**
+ * Shows the field in a page with these filters and this query, which only the search page has, or
+ * changes those of the page.
+ */
+async function showInPage(filters: SearchFilters, query = ''): Promise<void> {
   await act(() => {
     root.render(
-      <I18nextProvider i18n={createI18n('en-US')}>
-        <QueryClientProvider client={queryClient}>
+      <QueryClientProvider client={queryClient}>
+        <Localization>
           <RouterContextProvider router={router}>
-            <SearchField query="" filters={filters} />
+            <SearchField query={query} filters={filters} />
           </RouterContextProvider>
-        </QueryClientProvider>
-      </I18nextProvider>,
+        </Localization>
+      </QueryClientProvider>,
     );
   });
 }
@@ -97,6 +103,13 @@ async function type(text: string): Promise<void> {
 /** Returns the name of the Content Type picked in the drop-down, such as "Movies". */
 function pickedType(): string | null | undefined {
   return document.querySelector('[role="radio"][aria-checked="true"]')?.textContent;
+}
+
+/** Presses the back arrow, which closes the full-screen search. */
+async function pressBackArrow(): Promise<void> {
+  await act(() => {
+    document.querySelector<HTMLElement>('[aria-label="Close search"]')?.click();
+  });
 }
 
 /** Presses the chip of the drop-down with this name. */
@@ -135,6 +148,25 @@ describe('SearchField', () => {
 
     expect(pickedType()).toBe('Books');
     expect(router.history.location.href).toBe('/browse');
+  });
+
+  it.each([
+    {page: 'Browse', query: ''},
+    {page: 'the search page', query: 'harbor'},
+  ])("goes back to $page's query and filters with the back arrow", async ({query}) => {
+    stubWindowWidth('phone');
+    await showInPage({contentType: 'book', inLibrary: true}, query);
+    await type('lighthouse');
+    await pressChip('Movies');
+    await pressChip('On WatchClub');
+    await pressBackArrow();
+
+    expect(field().getAttribute('aria-expanded')).toBe('false');
+    expect(field().value).toBe(query);
+
+    await type('lighthouse');
+    expect(pickedType()).toBe('Books');
+    expect(document.querySelector('[aria-pressed="true"]')?.textContent).toBe('On WatchClub');
   });
 
   it("opens the search page with the field's filters on Enter", async () => {

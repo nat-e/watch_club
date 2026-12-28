@@ -43,7 +43,7 @@ type Option = SearchResult | typeof SEE_ALL;
  * Down move through the results.
  *
  * On phones, the drop-down fills the screen below the bar, and the field's search icon becomes a
- * back arrow, which closes it.
+ * back arrow, which closes it and goes back to the page's query and filters.
  */
 export function SearchField({
   query: pageQuery,
@@ -130,12 +130,15 @@ export function SearchField({
                 <InputGroupButton
                   size="icon-xs"
                   aria-label={t($ => $.web.search.closeSearch)}
+                  // Keyboards close with Escape: moving the focus here would close the drop-down,
+                  // and remove the arrow with the focus
+                  tabIndex={-1}
                   onMouseDown={event => {
                     // Keeps the focus in the field, which would close before the click
                     event.preventDefault();
                   }}
                   onClick={() => {
-                    setText('');
+                    setText(pageQuery);
                     setFilters(pageFilters);
                     setOpen(false);
                     // Hides the keyboard
