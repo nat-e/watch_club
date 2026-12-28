@@ -241,7 +241,7 @@ export default {
     title: 'Strona główna',
     upNext: 'Następne',
     userWatched: 'Obejrzane przez <name>{{name}}</name>: <contents>{{contents}}</contents>',
-    watchingNow: 'Teraz oglądają',
+    watchingNow: 'Teraz oglądane',
     youWatched: 'Obejrzane przez ciebie: <contents>{{contents}}</contents>',
   },
   inbox: {

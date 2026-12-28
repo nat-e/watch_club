@@ -7,8 +7,8 @@ import {contentLink} from '@/components/contents/content-page';
 import {Poster} from '@/components/contents/poster';
 
 /**
- * The other Users Watching Now on Home: a row each, which opens what they watch. Nothing when there
- * are none.
+ * The Users Watching Now on Home: a row each, which opens what they watch. Nothing when there are
+ * none.
  */
 export function WatchingNowSection({rows}: {rows: readonly WatchingNowRow[]}) {
   const {t} = useTranslation('core');
@@ -33,7 +33,7 @@ export function WatchingNowSection({rows}: {rows: readonly WatchingNowRow[]}) {
   );
 }
 
-/** A User Watching Now: their avatar with a dot, what they watch, their name, and its poster. */
+/** A User Watching Now: their avatar with a dot, what they watch, their name or "You", and its poster. */
 function WatcherRow({user, content, details}: WatchingNowRow) {
   return (
     <Link

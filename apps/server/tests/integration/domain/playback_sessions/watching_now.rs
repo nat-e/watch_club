@@ -1,4 +1,6 @@
-//! Watching Now: who the others see, and when.
+//! Watching Now: who every User sees, and when.
+
+use std::iter;
 
 use futures_util::{FutureExt as _, StreamExt as _};
 use sqlx::PgPool;
@@ -42,7 +44,7 @@ async fn create_episodes(db: &Pool) -> Vec<MediaFileId> {
 }
 
 #[database_test]
-async fn shows_a_user_to_the_others_as_they_play(db: PgPool) {
+async fn shows_a_user_as_they_play(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let context = support::app_context(&db).await;
     let ada = support::create_user(&db, "ada").await;
@@ -55,7 +57,7 @@ async fn shows_a_user_to_the_others_as_they_play(db: PgPool) {
     let screen = support::watch(&context, &ada, episodes[0]).await;
     assert_eq!(told_grace(), watching_now);
     assert_eq!(names_seen_by(&context, &grace).await, ["ada"]);
-    assert_eq!(names_seen_by(&context, &ada).await, Vec::<String>::new());
+    assert_eq!(names_seen_by(&context, &ada).await, ["ada"]);
 
     // They seek, then pause, then play on
     let mut shown = support::shown(episodes[0], 600);
@@ -70,11 +72,13 @@ async fn shows_a_user_to_the_others_as_they_play(db: PgPool) {
         screen.handle_report(report).await.unwrap();
         assert_eq!(told_grace(), tells);
         assert_eq!(names_seen_by(&context, &grace).await, seen);
+        assert_eq!(names_seen_by(&context, &ada).await, seen);
     }
 
     drop(screen);
     assert_eq!(told_grace(), watching_now);
     assert_eq!(names_seen_by(&context, &grace).await, Vec::<String>::new());
+    assert_eq!(names_seen_by(&context, &ada).await, Vec::<String>::new());
 }
 
 #[database_test]
@@ -89,6 +93,25 @@ async fn removes_a_user_as_they_stop_their_screen(db: PgPool) {
     playback_sessions::control_screen(&context, &ada, ScreenCommand::Stop).unwrap();
 
     assert_eq!(seen_by(&context, &grace).await, []);
+    assert_eq!(seen_by(&context, &ada).await, []);
+}
+
+#[database_test]
+async fn tells_a_user_that_they_start_and_leave(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let context = support::app_context(&db).await;
+    let ada = support::create_user(&db, "ada").await;
+    let episodes = create_episodes(&db).await;
+    let mut changes = Box::pin(context.changes.subscribe(&ada));
+    // Her apps also hear of her Playback Session
+    let mut told_ada =
+        || -> Vec<Change> { iter::from_fn(|| changes.next().now_or_never().flatten()).collect() };
+
+    let screen = support::watch(&context, &ada, episodes[0]).await;
+    assert!(told_ada().contains(&Change::WatchingNow));
+
+    drop(screen);
+    assert!(told_ada().contains(&Change::WatchingNow));
 }
 
 #[database_test]
@@ -112,6 +135,25 @@ async fn puts_the_last_to_start_a_media_file_first(db: PgPool) {
     assert_eq!(once_moved_on[0].media[0].number_in_group, Some(2));
     assert_eq!(once_moved_on[1].user.username, "grace");
     assert_eq!(once_moved_on[1].media[0].number_in_group, Some(1));
+}
+
+#[database_test]
+async fn puts_the_user_who_asks_before_the_others(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let context = support::app_context(&db).await;
+    let ada = support::create_user(&db, "ada").await;
+    let grace = support::create_user(&db, "grace").await;
+    let remy = support::create_user(&db, "remy").await;
+    let episodes = create_episodes(&db).await;
+
+    let _adas_screen = support::watch(&context, &ada, episodes[0]).await;
+    let _graces_screen = support::watch(&context, &grace, episodes[0]).await;
+    let _remys_screen = support::watch(&context, &remy, episodes[0]).await;
+
+    let seen_by_ada = names_seen_by(&context, &ada).await;
+    let seen_by_grace = names_seen_by(&context, &grace).await;
+    assert_eq!(seen_by_ada, ["ada", "remy", "grace"]);
+    assert_eq!(seen_by_grace, ["grace", "remy", "ada"]);
 }
 
 #[database_test]

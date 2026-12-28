@@ -18,7 +18,7 @@ import {ContinueWatchingSections} from '@/components/watch-progress/continue-wat
 
 /**
  * Home, where signed-in Users land: what's up next for them, then what was addressed to them,
- * what's new in the Library, and what the others are up to. Each loads and fails on its own.
+ * what's new in the Library, and what everyone is up to. Each loads and fails on its own.
  */
 export default function Home() {
   const continueWatching = useContinueWatching();

@@ -6,7 +6,7 @@ import {openContentScreen} from '@/components/contents/content-screen';
 import {Poster} from '@/components/contents/poster';
 
 /**
- * The other Users Watching Now on Home, as on the web app: a row each, which opens what they watch.
+ * The Users Watching Now on Home, as on the web app: a row each, which opens what they watch.
  * Nothing when there are none.
  */
 export function WatchingNowSection({rows}: {rows: readonly WatchingNowRow[]}) {
@@ -27,7 +27,7 @@ export function WatchingNowSection({rows}: {rows: readonly WatchingNowRow[]}) {
   );
 }
 
-/** A User Watching Now: their avatar with a dot, what they watch, their name, and its poster. */
+/** A User Watching Now: their avatar with a dot, what they watch, their name or "You", and its poster. */
 function WatcherRow({user, content, details}: WatchingNowRow) {
   return (
     <Pressable

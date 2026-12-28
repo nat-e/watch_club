@@ -108,7 +108,7 @@ sequenceDiagram
 
 ## Watching Now
 
-Home shows each User what the others are playing: those whose Screen is connected and isn't paused. The server knows it from what the Screens show, so a User appears as they play, and leaves as they pause, close the Player or lock their phone. A User whose socket is blocked doesn't show. The apps only read the list again when it changes.
+Home shows each User what everyone is playing, themselves first: those whose Screen is connected and isn't paused. The server knows it from what the Screens show, so a User appears as they play, and leaves as they pause, close the Player or lock their phone. A User whose socket is blocked doesn't show. The apps only read the list again when it changes.
 
 ```mermaid
 sequenceDiagram

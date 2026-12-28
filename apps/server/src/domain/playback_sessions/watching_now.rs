@@ -1,4 +1,4 @@
-//! The Users Watching Now, as the others see them: `Screens` knows whose Screen is connected and isn't
+//! The Users Watching Now, as every User sees them: `Screens` knows whose Screen is connected and isn't
 //! paused.
 
 use anyhow::Context;
@@ -19,7 +19,7 @@ use crate::{
     },
 };
 
-/// A User Watching Now, as the others see them.
+/// A User Watching Now, as every User sees them.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
 pub struct UserWatchingNow {
     pub user: UserSummary,
@@ -39,8 +39,8 @@ pub struct WatchingNowContent {
     pub poster: Option<Image>,
 }
 
-/// Returns the other Users Watching Now, the last to start first, with their texts in the User's
-/// Locale. It leaves out those deleted since, or whose Media File is gone.
+/// Returns the Users Watching Now, with their texts in the User's Locale: the User first, then the
+/// others, the last to start first. It leaves out those deleted since, or whose Media File is gone.
 #[tracing::instrument(skip_all)]
 pub async fn list_watching_now(
     context: &AppContext,
@@ -48,7 +48,7 @@ pub async fn list_watching_now(
 ) -> anyhow::Result<Vec<UserWatchingNow>> {
     let (user_ids, media_file_ids): (Vec<UserId>, Vec<MediaFileId>) = context
         .screens
-        .list_others_watching(user.id)
+        .list_watching_for(user.id)
         .into_iter()
         .unzip();
     if user_ids.is_empty() {
