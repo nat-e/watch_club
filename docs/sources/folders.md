@@ -65,4 +65,4 @@ Books/                                              ← the Source's folder
 └── Herman Melville - Moby Dick.pdf                 ← a file right in the Source's folder needs its author in its name
 ```
 
-An EPUB and a PDF of one Book are two copies of it: Download asks the User which one.
+An EPUB and a PDF of one Book are two copies of it: Read shows the User both.

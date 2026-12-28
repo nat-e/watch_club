@@ -1,0 +1,20 @@
+// Mail Server: the host's own, which WatchClub sends its emails through.
+model {
+  extend watchclub.server.domains {
+    mailServer = component 'Mail Server' {
+      description 'The Mail Server that the Instance Administrator sets up, with its encrypted password, and sending an email through it'
+      link ../../apps/server/src/domain/mail_server.rs 'Server code'
+      link ../../packages/core/src/mail-server.ts 'Apps code'
+    }
+  }
+
+  mailServer = externalSystem 'Mail server' {
+    technology 'SMTP'
+    description 'The host\'s own, such as Gmail\'s. Delivers Books to Kindles'
+  }
+
+  watchclub.server.domains.mailServer -> mailServer 'sends emails through' {
+    technology 'SMTP, lettre'
+    description 'Signs in with the Instance Administrator\'s settings'
+  }
+}

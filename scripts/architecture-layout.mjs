@@ -35,6 +35,8 @@ const DOMAINS = [
   'playback',
   'playbackSessions',
   'problemReports',
+  'kindles',
+  'mailServer',
   'sources',
 ];
 
@@ -123,6 +125,7 @@ function systemContext() {
   );
   // Below the apps, as the files they download land there
   const filesystem = box(apps.bounds.x + PADDING, bottom + 120);
+  const mailServer = box(providers.bounds.x + PADDING, filesystem.y);
   const middle = watchclub.y + HEIGHT / 2;
   const filesystemMiddle = filesystem.y + HEIGHT / 2;
   const betweenGroups = right(watchclub) + GROUP_GAP / 2;
@@ -134,6 +137,7 @@ function systemContext() {
       watchclub,
       observability,
       filesystem,
+      mailServer,
       metadataProviders: providers.bounds,
       ...providers.children,
       automationApps: apps.bounds,
@@ -171,6 +175,16 @@ function systemContext() {
           [betweenGroups, watchclub.y + HEIGHT - 40],
           [betweenGroups, filesystemMiddle],
           [filesystem.x, filesystemMiddle],
+        ],
+        'above',
+        {segment: 2},
+      ),
+      'watchclub->mailServer': route(
+        [
+          [watchclub.x, watchclub.y + HEIGHT - 40],
+          [watchclub.x - GROUP_GAP / 2, watchclub.y + HEIGHT - 40],
+          [watchclub.x - GROUP_GAP / 2, filesystemMiddle],
+          [right(mailServer), filesystemMiddle],
         ],
         'above',
         {segment: 2},
@@ -214,6 +228,7 @@ function containers() {
   );
   // Below the apps, as the files they download land there
   const filesystem = box(apps.bounds.x + PADDING, apps.bounds.y + apps.bounds.height + 120);
+  const mailServer = box(providers.bounds.x + PADDING, filesystem.y);
   const middle = server.y + HEIGHT / 2;
   const center = b => b.x + WIDTH / 2;
   const filesystemMiddle = filesystem.y + HEIGHT / 2;
@@ -231,6 +246,7 @@ function containers() {
       'watchclub.server': server,
       'watchclub.database': database,
       filesystem,
+      mailServer,
       metadataProviders: providers.bounds,
       ...providers.children,
       automationApps: apps.bounds,
@@ -315,6 +331,16 @@ function containers() {
         'above',
         {segment: 2},
       ),
+      'watchclub.server->mailServer': route(
+        [
+          [server.x, server.y + HEIGHT - 40],
+          [frameX - GROUP_GAP / 2, server.y + HEIGHT - 40],
+          [frameX - GROUP_GAP / 2, filesystemMiddle],
+          [right(mailServer), filesystemMiddle],
+        ],
+        'above',
+        {segment: 2},
+      ),
     },
   };
 }
@@ -343,11 +369,13 @@ function serverComponents() {
     DOMAINS.map((name, i) => [`watchclub.server.domains.${name}`, box(column(i), domainsRow)]),
   );
   const domain = name => domainsById[`watchclub.server.domains.${name}`];
-  const [contents, accounts, library, playback, serverSources] = [
+  const [contents, accounts, library, playback, kindles, serverMailServer, serverSources] = [
     'contents',
     'accounts',
     'library',
     'playback',
+    'kindles',
+    'mailServer',
     'sources',
   ].map(domain);
   const domains = {
@@ -379,6 +407,8 @@ function serverComponents() {
   );
   // Below Sources, beside the database
   const filesystem = box(serverSources.x, database.y);
+  // Below Mail Server, and below the arrows that go to the Filesystem
+  const mailServer = box(serverMailServer.x, bottom(database) + 160);
   const domainsMiddle = domainsRow + HEIGHT / 2;
   const betweenColumns = right(contents) + columnsGap / 2;
   const filesystemMiddle = filesystem.y + HEIGHT / 2;
@@ -395,6 +425,7 @@ function serverComponents() {
       ...domainsById,
       'watchclub.database': database,
       filesystem,
+      mailServer,
       metadataProviders: providers.bounds,
       ...providers.children,
       automationApps: apps.bounds,
@@ -476,6 +507,21 @@ function serverComponents() {
           [filesystem.x, filesystemMiddle + 40],
         ],
         'right',
+      ),
+      // Into the Filesystem's left side, over the Library's arrow
+      'watchclub.server.domains.kindles->filesystem': route(
+        [
+          [center(kindles), bottom(kindles)],
+          [center(kindles), filesystemMiddle - 40],
+          [filesystem.x, filesystemMiddle - 40],
+        ],
+        'right',
+      ),
+      'watchclub.server.domains.mailServer->mailServer': arrow(
+        [center(serverMailServer), bottom(serverMailServer)],
+        [center(mailServer), mailServer.y],
+        'right',
+        {at: 0.2},
       ),
       // Down past the database's left side, then below it, into the Filesystem from below
       'watchclub.server.domains.accounts->filesystem': route(

@@ -446,6 +446,33 @@ model {
       archived_at = column 'archived_at' { metadata { type 'timestamptz' doc 'null while it is open' } }
     }
 
+    // Mail Server
+    mail_server = table 'mail_server' {
+      metadata { domain 'mail_server' doc 'One row, once the Instance Administrator sets it up' }
+      is_singleton = column 'is_singleton' {
+        metadata { type 'boolean, primary key' doc 'always true, so there is one row at most' }
+      }
+      sender_address = column 'sender_address' { metadata { type 'text' doc 'Sender Address' } }
+      host = column 'host' { metadata { type 'text' } }
+      port = column 'port' { metadata { type 'integer' } }
+      security = column 'security' {
+        metadata { type 'mail_security' doc 'tls, starttls or none' }
+      }
+      username = column 'username' { metadata { type 'text' doc 'null without signing in' } }
+      password_encrypted = column 'password_encrypted' {
+        metadata { type 'bytea' doc 'null without signing in' }
+      }
+    }
+
+    // Kindles
+    kindles = table 'kindles' {
+      metadata { domain 'kindles' doc 'A User has one Kindle per address' }
+      id = column 'id' { metadata { type 'uuid, primary key' doc 'UUIDv7, in connection order' } }
+      user_id = column 'user_id' { metadata { type 'uuid, foreign key' } }
+      name = column 'name' { metadata { type 'text' } }
+      address = column 'address' { metadata { type 'text' doc 'its email address, in lowercase' } }
+    }
+
     // Sources
     sources = table 'sources' {
       metadata { domain 'sources' doc 'Each Source Type fills its own columns, which the table checks' }
@@ -645,6 +672,7 @@ model {
   watchclub.database.markers.media_file_id -> watchclub.database.marker_searches.media_file_id
   watchclub.database.problem_reports.reporter_id -> watchclub.database.users.id
   watchclub.database.problem_reports.media_file_id -> watchclub.database.media_files.id
+  watchclub.database.kindles.user_id -> watchclub.database.users.id
   watchclub.database.conversations.content_id -> watchclub.database.contents.id
   watchclub.database.participants.conversation_id -> watchclub.database.conversations.id
   watchclub.database.participants.user_id -> watchclub.database.users.id

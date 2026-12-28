@@ -52,7 +52,7 @@ sequenceDiagram
 
 ## Play what comes next
 
-One call gives the buttons and the posters of a screen all they show: the play state of each Content. It puts two answers side by side, from domains that don't know each other. [Requests](requests.md) says whether the Content is in the Library, can be requested or can't, and Watch Progress how far the User got, and which Media they watch next. When that Media isn't in the Library, Play stays disabled and names it. A Book's is its Ebook, which it offers to [download](library.md#download-a-file).
+One call gives the buttons and the posters of a screen all they show: the play state of each Content. It puts two answers side by side, from domains that don't know each other. [Requests](requests.md) says whether the Content is in the Library, can be requested or can't, and Watch Progress how far the User got, and which Media they watch next. When that Media isn't in the Library, Play stays disabled and names it. A Book's is its Ebook, which it offers to [read](kindles.md#send-a-book).
 
 ```mermaid
 sequenceDiagram

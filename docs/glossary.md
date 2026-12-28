@@ -136,7 +136,7 @@ A **Content** whose **Content Type** is Sports Event, such as a UFC event or a F
 A **Content** whose **Content Type** is Book.
 
 **Ebook**:
-A **Book**'s **Media**, which **Users** download to read in another app, and which ebook files, such as EPUBs or PDFs, bring.
+A **Book**'s **Media**, which **Users** **Read** on a Kindle or in another app, and which ebook files, such as EPUBs or PDFs, bring.
 
 **TV Show Episode**:
 A numbered part of a **TV Show**, in one of its seasons.
@@ -160,7 +160,7 @@ A kind of story a **Movie** or **TV Show** tells, such as Drama or Comedy.
 How good people found a **Movie** or **TV Show**: the average of their votes out of 10 on its **Metadata Provider**.
 
 **Media**:
-What **Users** play or download inside a **Content**: a **Movie**'s one Media, each **TV Show Episode**, a **Sports Event**, a **Book**'s **Ebook**.
+What **Users** play or **Read** inside a **Content**: a **Movie**'s one Media, each **TV Show Episode**, a **Sports Event**, a **Book**'s **Ebook**.
 
 **Media Type**:
 The kind of **Media**: Movie, TV Show Episode, Sports Event or Ebook. It decides the **Content Type** that the **Media** belongs to.
@@ -242,7 +242,7 @@ The WatchClub interface where the **Instance Administrator** looks through every
 - A **Media** is in the **Library** when a **Media File** holds one of its **Parts**
 - A **Media** can exist without a **Media File**, such as a **TV Show Episode** that isn't out yet
 - A **Media File** can hold **Parts** of several **Media**, such as a video of two **TV Show Episodes**
-- Any **User** can **Download** any **Media File** in the **Library** that isn't **Unmatched**, except in the app on a TV. **Download** offers every **Media File** that holds a **Part** of the **Media**, and asks which when there are several. It takes the place of **Play** on a **Book**
+- Any **User** can **Download** any **Media File** in the **Library** that isn't **Unmatched**, except in the app on a TV. **Download** offers every **Media File** that holds a **Part** of the **Media**, and asks which when there are several. On a **Book**, it's in the pop-up of **Read**
 - Only the **Instance Administrator** uses the **Media Browser**, which shows the **Media Files** of every **Source**, and finds them by their path or their **Content**'s title. **Play** there plays that **Media File**, unless it's **Unmatched** or an ebook
 - The **Instance Administrator** can match a **Media File** by hand to one or more **Media** of one **Content** of its **Source**'s **Media Type**, such as two **TV Show Episodes**: it then holds the first **Part** of each, in place of its **Parts**
 - A **Media Import** only matches new files: a **Media File** keeps its **Parts**, those matched by hand included, or stays **Unmatched**, until the **Instance Administrator** matches it by hand or removes it
@@ -568,7 +568,7 @@ The WatchClub interface where a **User** follows the **Content Requests** they'r
 - Every 30 seconds, WatchClub saves the **Download State** that each **Source** shows of its **Source Requests** that aren't Downloaded or Deleted, of incomplete **Content Requests**. A **Source** that shows nothing, such as when it briefly loses its download client, changes nothing. Once a **Source Request** is Deleted, WatchClub never asks that **Source** for the **Content** again, even if somebody adds it back there. Each check brings in the files the **Source** has of the **Content**: a **Movie**'s or a **Book**'s once Downloaded, a **TV Show**'s episodes and a **Sports Event**'s **Parts** at each check until it's Downloaded. The next **Media Import** tries again when that fails
 - A **Content Request** is Completed once a **Source** shows it Downloaded and its **Content** has **Media Files**, and stays Completed. **Content** that comes in another way doesn't complete it
 - A **Content Request** is **Unseen** for a **Request Subscriber** from when they follow it until they open **My Requests**, and again once it's completed, until they open it again. The link to **My Requests** counts the **Unseen** ones. Its other changes of **Content Request Status** don't make it **Unseen**
-- **My Requests** offers **Play**, or **Download** for a **Book**, on the ready ones, and on those on the way once the **Media** the **User** watches next, or the **Ebook**, is in the **Library**
+- **My Requests** offers **Play**, or **Read** for a **Book**, on the ready ones, and on those on the way once the **Media** the **User** watches next, or the **Ebook**, is in the **Library**
 - A **Completed Content Request**'s **Content Request Status** is Completed. Another's comes from its **Source Request** that got furthest: Importing when it's Downloaded, Downloading, or Failed when it Needs Attention. Without one, or when each is Deleted, it's Not Released before the **Content**'s release date, else Searching for the first 5 minutes of the request, and Not Found after
 - Deleting a **User** keeps their **Content Requests**, and ends their place among the **Request Subscribers**
 - Deleting a **Source** deletes its **Source Requests**, but keeps the **Content Requests**, which stay in **My Requests**. Without another **Source** that can download the **Content**, nobody else can **Get Notified**
@@ -594,6 +594,47 @@ The **Instance Administrator** sets a handled **Problem Report** aside, without 
 - Only the **Instance Administrator** reads and **Archives Problem Reports**. An archived **Problem Report** stays archived
 - A **Problem Report** shows the titles of what its **Media File** holds now, or the file's name once it's **Unmatched**
 - Deleting a **Media File** or a **User** deletes their **Problem Reports**
+
+## Kindles
+
+### Terms
+
+**Read**:
+The main action of a **Book**, in the place of **Play**. It shows the **Media Files** of its **Ebook**, each to **Send to Kindle** or to **Download**.
+
+**Kindle**:
+An Amazon e-reader or app that a **User** connected, with a name and the email address that Amazon gave it.
+
+**Connect Kindle**:
+A **User** gives WatchClub the address of their **Kindle**, once they approved the **Sender Address** on Amazon.
+
+**Send to Kindle**:
+A **User** has WatchClub email a **Media File** of a **Book** to one of their **Kindles**, as it is on the server.
+
+### Rules
+
+- Any **User** can **Read** a **Book** in the **Library**, except in the app on a TV
+- A **User** can have several **Kindles**, each with another address. Only they see them, and send to them
+- A **Kindle**'s address ends in `@kindle.com` or `@free.kindle.com`. Its name has up to 30 characters, and is Kindle unless the **User** gives another
+- A **Kindle** only takes EPUB and PDF files, of 50 MB at most. The **Mail Server** can have a lower limit
+- **Send to Kindle** needs a **Mail Server**. Without one, **Read** only offers **Download**, and Settings doesn't show the **Kindles**
+- Sent means that the **Mail Server** accepted the email. Amazon never tells whether the **Book** arrived, and drops it when its **User** didn't approve the **Sender Address**
+
+## Mail Server
+
+### Terms
+
+**Mail Server**:
+The host's own server that WatchClub sends its emails through, such as Gmail's.
+
+**Sender Address**:
+The email address that WatchClub's emails come from.
+
+### Rules
+
+- Only the **Instance Administrator** sees the **Mail Server**, sets it up and turns it off
+- WatchClub saves the **Mail Server**'s settings only once it could sign in with them, and never shows its password again
+- Turning the **Mail Server** off keeps the **Kindles**, which can receive **Books** once it's on again
 
 ## Home
 
