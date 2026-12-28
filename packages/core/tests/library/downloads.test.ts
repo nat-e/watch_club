@@ -32,6 +32,7 @@ const EPUB: Download = {
   parts: [],
   file_name: 'Example Book.epub',
   format: 'epub',
+  kindle_refusal: null,
   size: 1_300_000,
   download_url: '/api/media-files/epub/download?token=abc',
 };

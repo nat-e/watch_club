@@ -3080,6 +3080,416 @@
         }
       }
     },
+    "/api/instance/mail-server": {
+      "get": {
+        "summary": "Returns the mail server's settings, without its password, or null until it's set up.",
+        "operationId": "get_mail_server",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/MailServer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request was not authorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unauthorized"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Instance Administrator can do this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "forbidden"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "instance_administrator"
+            ]
+          },
+          {
+            "session_token": [
+              "instance_administrator"
+            ]
+          }
+        ]
+      },
+      "put": {
+        "summary": "Connects to the mail server and signs in, then saves its settings, in place of the last ones. It\nsends no email, so it can't tell whether the mail server takes the sender address.",
+        "operationId": "set_up_mail_server",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MailServerSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Saved"
+          },
+          "400": {
+            "description": "The request was malformed or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_request"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request was not authorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unauthorized"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Instance Administrator can do this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "forbidden"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The body is too large.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "payload_too_large"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The body isn't JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unsupported_media_type"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A setting is invalid, or the mail server didn't answer or refused to sign WatchClub in. Nothing was saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody_SetUpMailServerRequestError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "instance_administrator"
+            ]
+          },
+          {
+            "session_token": [
+              "instance_administrator"
+            ]
+          }
+        ]
+      },
+      "delete": {
+        "summary": "Forgets the mail server, so that nothing can be sent. The Users' Kindles stay.",
+        "operationId": "turn_off_mail_server",
+        "responses": {
+          "204": {
+            "description": "Turned off"
+          },
+          "401": {
+            "description": "The request was not authorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unauthorized"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Instance Administrator can do this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "forbidden"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "instance_administrator"
+            ]
+          },
+          {
+            "session_token": [
+              "instance_administrator"
+            ]
+          }
+        ]
+      }
+    },
     "/api/invitations": {
       "get": {
         "summary": "Returns the Invitations that can still be redeemed, the oldest first.",
@@ -4427,6 +4837,772 @@
                       "description": "The failure in English, for developers rather than users"
                     }
                   }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session_cookie": []
+          },
+          {
+            "session_token": []
+          }
+        ]
+      }
+    },
+    "/api/me/kindles": {
+      "get": {
+        "summary": "Returns the signed-in User's Kindles, and the address that Books come from.",
+        "operationId": "list_kindles",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kindles"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request was not authorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unauthorized"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session_cookie": []
+          },
+          {
+            "session_token": []
+          }
+        ]
+      },
+      "post": {
+        "summary": "Connects a Kindle to the signed-in User's account.",
+        "operationId": "connect_kindle",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewKindle"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kindle"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request was malformed or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_request"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request was not authorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unauthorized"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The body is too large.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "payload_too_large"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The body isn't JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unsupported_media_type"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The address isn't a Kindle's, the User already connected it, or the name breaks the rules",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody_SaveKindleRequestError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session_cookie": []
+          },
+          {
+            "session_token": []
+          }
+        ]
+      }
+    },
+    "/api/me/kindles/{id}": {
+      "put": {
+        "summary": "Changes the name and the address of the signed-in User's Kindle.",
+        "operationId": "update_kindle",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The Kindle's ID",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/KindleId"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KindleUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Changed"
+          },
+          "400": {
+            "description": "The request was malformed or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_request"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request was not authorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unauthorized"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The User has no such Kindle",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody_SaveKindleRequestError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The body is too large.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "payload_too_large"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The body isn't JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unsupported_media_type"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The address isn't a Kindle's, another Kindle of the User has it, or the name breaks the rules",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody_SaveKindleRequestError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session_cookie": []
+          },
+          {
+            "session_token": []
+          }
+        ]
+      },
+      "delete": {
+        "summary": "Removes the signed-in User's Kindle. It keeps the Books it got.",
+        "operationId": "remove_kindle",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The Kindle's ID",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/KindleId"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed"
+          },
+          "400": {
+            "description": "The request was malformed or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_request"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request was not authorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unauthorized"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The User has no such Kindle",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody_RemoveKindleRequestError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session_cookie": []
+          },
+          {
+            "session_token": []
+          }
+        ]
+      }
+    },
+    "/api/me/kindles/{id}/books": {
+      "post": {
+        "summary": "Emails an ebook to the signed-in User's Kindle, as it is on disk. Answers once the mail server\naccepts the email, which can take minutes: Amazon never tells whether the Book then arrives.",
+        "operationId": "send_book_to_kindle",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The Kindle's ID",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/KindleId"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BookToSend"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Sent"
+          },
+          "400": {
+            "description": "The request was malformed or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_request"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request was not authorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unauthorized"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The User has no such Kindle, or the file isn't in the Library or on disk any more",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody_SendBookRequestError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The Instance has no mail server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody_SendBookRequestError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The body is too large.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "payload_too_large"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The body isn't JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unsupported_media_type"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Kindles don't take this format, or the file is too large for them or for the mail server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody_SendBookRequestError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The mail server didn't take the email",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody_SendBookRequestError"
                 }
               }
             }
@@ -13040,6 +14216,19 @@
         ],
         "description": "What a Content's Play or Request button offers a User, on its page or on its poster: Play once\nit's in the Library, Request while they can request it, or the Content Request Status of the\none they follow. It offers nothing when no Source can download the Content."
       },
+      "BookToSend": {
+        "type": "object",
+        "description": "The Book to send to a Kindle.",
+        "required": [
+          "media_file_id"
+        ],
+        "properties": {
+          "media_file_id": {
+            "$ref": "#/components/schemas/MediaFileId",
+            "description": "The ebook, one of the Book's downloads"
+          }
+        }
+      },
       "Change": {
         "oneOf": [
           {
@@ -14308,6 +15497,7 @@
             "type": "object",
             "required": [
               "format",
+              "kindle_refusal",
               "kind"
             ],
             "properties": {
@@ -14320,11 +15510,22 @@
                 "enum": [
                   "ebook"
                 ]
+              },
+              "kindle_refusal": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/KindleRefusal",
+                    "description": "The reason it can't be sent to a Kindle, or null when it can, once the Instance has a mail\nserver"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             }
           }
         ],
-        "description": "What tells a downloadable file from the others that hold the same Media, by what it is."
+        "description": "What tells a file from the others that hold the same Media, by what it is."
       },
       "DownloadPart": {
         "type": "object",
@@ -15772,6 +16973,43 @@
         ],
         "description": "The body of every error response: the error's `code` and details, and a message."
       },
+      "ErrorBody_RemoveKindleRequestError": {
+        "allOf": [
+          {
+            "oneOf": [
+              {
+                "type": "object",
+                "description": "There's no such Kindle, or it's another User's",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "not_found"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "The failures of a request to remove a Kindle."
+          },
+          {
+            "type": "object",
+            "required": [
+              "message"
+            ],
+            "properties": {
+              "message": {
+                "type": "string",
+                "description": "The failure in English, for developers rather than users"
+              }
+            }
+          }
+        ],
+        "description": "The body of every error response: the error's `code` and details, and a message."
+      },
       "ErrorBody_RemoveMediaFileRequestError": {
         "allOf": [
           {
@@ -16112,6 +17350,106 @@
         ],
         "description": "The body of every error response: the error's `code` and details, and a message."
       },
+      "ErrorBody_SaveKindleRequestError": {
+        "allOf": [
+          {
+            "oneOf": [
+              {
+                "type": "object",
+                "description": "It isn't an email address, or not a Kindle's",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "address_invalid"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "description": "Nothing but spaces",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "name_empty"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "max",
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "name_too_long"
+                    ]
+                  },
+                  "max": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "already_connected"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "description": "Only for a change: there's no such Kindle, or it's another User's",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "not_found"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "The failures of a request to connect a Kindle, or to change one."
+          },
+          {
+            "type": "object",
+            "required": [
+              "message"
+            ],
+            "properties": {
+              "message": {
+                "type": "string",
+                "description": "The failure in English, for developers rather than users"
+              }
+            }
+          }
+        ],
+        "description": "The body of every error response: the error's `code` and details, and a message."
+      },
       "ErrorBody_ScreenRequestError": {
         "allOf": [
           {
@@ -16162,6 +17500,116 @@
         ],
         "description": "The body of every error response: the error's `code` and details, and a message."
       },
+      "ErrorBody_SendBookRequestError": {
+        "allOf": [
+          {
+            "oneOf": [
+              {
+                "type": "object",
+                "description": "There's no such Kindle, or it's another User's",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "kindle_not_found"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "description": "There's no such Media File, it holds nothing, or its file is gone from disk",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "not_in_library"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "unsupported_format"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "description": "Larger than Amazon takes, or than the mail server does",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "too_large"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "mail_server_not_set_up"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "description": "It's down, or refuses WatchClub or the email. Trying again can work",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "mail_server_failed"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "The failures of a request to send a Book to a Kindle."
+          },
+          {
+            "type": "object",
+            "required": [
+              "message"
+            ],
+            "properties": {
+              "message": {
+                "type": "string",
+                "description": "The failure in English, for developers rather than users"
+              }
+            }
+          }
+        ],
+        "description": "The body of every error response: the error's `code` and details, and a message."
+      },
       "ErrorBody_SetProfilePictureRequestError": {
         "allOf": [
           {
@@ -16183,6 +17631,102 @@
               }
             ],
             "description": "The failures of a request to save the signed-in User's Profile Picture."
+          },
+          {
+            "type": "object",
+            "required": [
+              "message"
+            ],
+            "properties": {
+              "message": {
+                "type": "string",
+                "description": "The failure in English, for developers rather than users"
+              }
+            }
+          }
+        ],
+        "description": "The body of every error response: the error's `code` and details, and a message."
+      },
+      "ErrorBody_SetUpMailServerRequestError": {
+        "allOf": [
+          {
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "sender_address_invalid"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "description": "Nothing but spaces",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "host_empty"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "description": "There's a username without a password, and none is saved",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "password_required"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "description": "Nothing answers at the host and port, or not as a mail server with this security does",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "connection_failed"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "description": "The mail server refuses the username and password, or WatchClub can't decrypt the saved\npassword",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "credentials_refused"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "The failures of a request to set up the mail server."
           },
           {
             "type": "object",
@@ -17105,6 +18649,83 @@
           }
         }
       },
+      "Kindle": {
+        "type": "object",
+        "description": "A Kindle that the signed-in User connected.",
+        "required": [
+          "id",
+          "name",
+          "address"
+        ],
+        "properties": {
+          "address": {
+            "type": "string",
+            "description": "The email address that Amazon gave it"
+          },
+          "id": {
+            "$ref": "#/components/schemas/KindleId"
+          },
+          "name": {
+            "type": "string",
+            "description": "What tells it from the User's others"
+          }
+        }
+      },
+      "KindleId": {
+        "type": "string",
+        "format": "uuid",
+        "description": "The unique ID of a Kindle. A `UUIDv7`, so IDs sort by when they were connected."
+      },
+      "KindleRefusal": {
+        "type": "string",
+        "description": "The reason Amazon wouldn't take a file for a Kindle.",
+        "enum": [
+          "unsupported_format",
+          "too_large"
+        ]
+      },
+      "KindleUpdate": {
+        "type": "object",
+        "description": "The new name and address of a Kindle.",
+        "required": [
+          "address",
+          "name"
+        ],
+        "properties": {
+          "address": {
+            "type": "string",
+            "description": "The email address that Amazon gave it, which ends in `@kindle.com` or `@free.kindle.com`"
+          },
+          "name": {
+            "type": "string",
+            "description": "1 to 30 characters, without the spaces around it"
+          }
+        }
+      },
+      "Kindles": {
+        "type": "object",
+        "description": "What sending Books to Kindles needs.",
+        "required": [
+          "sender_address",
+          "kindles"
+        ],
+        "properties": {
+          "kindles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Kindle"
+            },
+            "description": "The User's Kindles, oldest first"
+          },
+          "sender_address": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The address that Books come from, which Users approve on Amazon. Null while the Instance has no\nmail server, so that nothing can be sent"
+          }
+        }
+      },
       "LastPlaying": {
         "type": "object",
         "description": "The Media File that played before another one, with its tracks.",
@@ -17187,6 +18808,109 @@
           }
         ],
         "description": "The failures of a request to sign in."
+      },
+      "MailSecurity": {
+        "type": "string",
+        "description": "How the connection to the mail server is encrypted.",
+        "enum": [
+          "tls",
+          "starttls",
+          "none"
+        ]
+      },
+      "MailServer": {
+        "type": "object",
+        "description": "The settings of the mail server, without its password.",
+        "required": [
+          "sender_address",
+          "host",
+          "port",
+          "security",
+          "username"
+        ],
+        "properties": {
+          "host": {
+            "type": "string"
+          },
+          "port": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
+          },
+          "security": {
+            "$ref": "#/components/schemas/MailSecurity"
+          },
+          "sender_address": {
+            "type": "string",
+            "description": "The address the emails come from"
+          },
+          "username": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The username WatchClub signs in with, or null when it doesn't sign in"
+          }
+        }
+      },
+      "MailServerCredentials": {
+        "type": "object",
+        "description": "The username and password that WatchClub signs in to the mail server with.",
+        "required": [
+          "username"
+        ],
+        "properties": {
+          "password": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The first ones need it. Leaving it out keeps the saved one"
+          },
+          "username": {
+            "type": "string"
+          }
+        }
+      },
+      "MailServerSettings": {
+        "type": "object",
+        "description": "The settings that the Instance Administrator enters for the mail server.",
+        "required": [
+          "sender_address",
+          "host",
+          "port",
+          "security",
+          "credentials"
+        ],
+        "properties": {
+          "credentials": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MailServerCredentials",
+                "description": "Null when the mail server takes emails without signing in"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "host": {
+            "type": "string",
+            "description": "Such as `smtp.example.com`"
+          },
+          "port": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
+          },
+          "security": {
+            "$ref": "#/components/schemas/MailSecurity"
+          },
+          "sender_address": {
+            "type": "string",
+            "description": "The address the emails come from"
+          }
+        }
       },
       "MarkWatchedRequestError": {
         "oneOf": [
@@ -18014,6 +19738,27 @@
           "name": {
             "type": "string",
             "description": "1 to 30 characters, without the spaces around it"
+          }
+        }
+      },
+      "NewKindle": {
+        "type": "object",
+        "description": "The Kindle to connect.",
+        "required": [
+          "address",
+          "name"
+        ],
+        "properties": {
+          "address": {
+            "type": "string",
+            "description": "The email address that Amazon gave it, which ends in `@kindle.com` or `@free.kindle.com`"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "1 to 30 characters, without the spaces around it, or null for `Kindle`"
           }
         }
       },
@@ -19523,6 +21268,26 @@
         ],
         "description": "The failures of a request to redeem an Invitation."
       },
+      "RemoveKindleRequestError": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "There's no such Kindle, or it's another User's",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "not_found"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "The failures of a request to remove a Kindle."
+      },
       "RemoveMediaFileRequestError": {
         "oneOf": [
           {
@@ -19827,6 +21592,89 @@
           }
         ],
         "description": "The failures of a request to reset a password."
+      },
+      "SaveKindleRequestError": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "It isn't an email address, or not a Kindle's",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "address_invalid"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Nothing but spaces",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "name_empty"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "max",
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "name_too_long"
+                ]
+              },
+              "max": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "already_connected"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Only for a change: there's no such Kindle, or it's another User's",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "not_found"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "The failures of a request to connect a Kindle, or to change one."
       },
       "Screen": {
         "type": "object",
@@ -20439,6 +22287,99 @@
           "books"
         ]
       },
+      "SendBookRequestError": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "There's no such Kindle, or it's another User's",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "kindle_not_found"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "There's no such Media File, it holds nothing, or its file is gone from disk",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "not_in_library"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "unsupported_format"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Larger than Amazon takes, or than the mail server does",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "too_large"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "mail_server_not_set_up"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "It's down, or refuses WatchClub or the email. Trying again can work",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "mail_server_failed"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "The failures of a request to send a Book to a Kindle."
+      },
       "ServarrAppKind": {
         "type": "string",
         "description": "One of the Automation Apps that a Source can be.",
@@ -20682,6 +22623,85 @@
           }
         ],
         "description": "The failures of a request to save the signed-in User's Profile Picture."
+      },
+      "SetUpMailServerRequestError": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "sender_address_invalid"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Nothing but spaces",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "host_empty"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "There's a username without a password, and none is saved",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "password_required"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Nothing answers at the host and port, or not as a mail server with this security does",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "connection_failed"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The mail server refuses the username and password, or WatchClub can't decrypt the saved\npassword",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "credentials_refused"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "The failures of a request to set up the mail server."
       },
       "Share": {
         "type": "object",

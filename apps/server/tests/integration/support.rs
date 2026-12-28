@@ -3,6 +3,7 @@
 mod client;
 mod database;
 pub mod fake_hardcover;
+pub mod fake_mail_server;
 mod fake_screens;
 pub mod fake_servarr;
 pub mod fake_sportarr;
@@ -42,6 +43,7 @@ use watch_club::{
         },
         conversations::{self, ConversationId, MessageText},
         library::media_files::MediaFileId,
+        mail_server,
         playback::{MarkerKind, MarkerSearch, PlayingTracks, Streams, Thumbnails},
         playback_sessions::{
             self, PlayOutcome, PlayerSnapshot, Screen, ScreenConnection, ScreenKind, ScreenReport,
@@ -60,6 +62,7 @@ pub use self::{
     client::{Client, Response},
     database::TestDatabase,
     fake_hardcover::FakeHardcover,
+    fake_mail_server::FakeMailServer,
     fake_screens::{FakeScreen, ScreenServer},
     fake_servarr::FakeServarr,
     fake_sportarr::FakeSportarr,
@@ -196,6 +199,29 @@ pub async fn admin_browser(db: &Pool) -> Client {
     let mut browser = Client::new(db).await;
     browser.sign_in(&admin).await;
     browser
+}
+
+/// Creates a User, and returns a client signed in as them.
+pub async fn user_browser(db: &Pool, username: &str) -> Client {
+    let user = create_user(db, username).await;
+    let mut browser = Client::new(db).await;
+    browser.sign_in(&user).await;
+    browser
+}
+
+/// Has the Instance send its emails through the fake mail server.
+pub async fn set_up_mail_server(db: &Pool, server: &FakeMailServer) {
+    mail_server::set_up(&app_context(db).await, server.domain_settings())
+        .await
+        .unwrap();
+}
+
+/// Connects a Kindle for the signed-in User of `browser`, and returns its ID.
+pub async fn connect_kindle(browser: &mut Client, address: &str) -> String {
+    let kindle = json!({ "address": address, "name": null });
+    let connected = browser.post("/api/me/kindles", kindle).await;
+    assert_eq!(connected.status, StatusCode::CREATED, "{connected:?}");
+    connected.body["id"].as_str().unwrap().to_owned()
 }
 
 async fn insert_user(db: &Pool, username: &str, is_instance_administrator: bool) -> CurrentUser {

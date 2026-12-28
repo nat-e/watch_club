@@ -32,8 +32,7 @@ pub struct DownloadableFile {
 }
 
 /// What tells a downloadable file from the others that hold the same Media, by what it is.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
-#[serde(tag = "kind", rename_all = "snake_case")]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DownloadDetails {
     Video {
         definition: Definition,

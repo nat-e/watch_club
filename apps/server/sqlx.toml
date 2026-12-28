@@ -20,6 +20,7 @@
 'playlist_access' = "::watch_club::domain::playlists::PlaylistAccess"
 'marker_kind' = "::watch_club::domain::playback::MarkerKind"
 'problem_category' = "::watch_club::domain::problem_reports::ProblemCategory"
+'mail_security' = "::watch_club::domain::mail_server::MailSecurity"
 
 [macros.table-overrides.'users']
 'id' = "::watch_club::domain::accounts::users::UserId"
@@ -154,3 +155,13 @@
 'id' = "::watch_club::domain::problem_reports::ProblemReportId"
 'reporter_id' = "::watch_club::domain::accounts::users::UserId"
 'media_file_id' = "::watch_club::domain::library::media_files::MediaFileId"
+
+[macros.table-overrides.'mail_server']
+'sender_address' = "::watch_club::domain::mail_server::EmailAddress"
+'password_encrypted' = "::watch_club::utils::encryption::EncryptedSecret"
+
+[macros.table-overrides.'kindles']
+'id' = "::watch_club::domain::kindles::KindleId"
+'user_id' = "::watch_club::domain::accounts::users::UserId"
+'name' = "::watch_club::domain::kindles::KindleName"
+'address' = "::watch_club::domain::kindles::KindleAddress"

@@ -57,6 +57,18 @@ mod routes {
         mod redeem;
         mod update;
     }
+    mod kindles {
+        mod connect;
+        mod list;
+        mod remove;
+        mod send_book;
+        mod update;
+    }
+    mod mail_server {
+        mod get;
+        mod set_up;
+        mod turn_off;
+    }
     mod changes {
         mod stream;
     }

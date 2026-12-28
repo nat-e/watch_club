@@ -31,8 +31,10 @@ use crate::{
     auth::{self, CurrentSession, StreamRequest},
     domain::{
         contents::MediaId,
-        library::media_files::{
-            self, DownloadDetails, DownloadPart, DownloadableFile, MediaFileId,
+        kindles::{self, KindleRefusal},
+        library::{
+            media_files::{self, DownloadDetails, DownloadPart, DownloadableFile, MediaFileId},
+            tracks::Definition,
         },
     },
     error::{self, ApiError, ErrorBody},
@@ -99,9 +101,32 @@ struct DownloadResponse {
     /// In bytes
     size: i64,
     #[serde(flatten)]
-    details: DownloadDetails,
+    details: DownloadDetailsResponse,
     /// The path to download it from, with a stream token that works while the session lasts
     download_url: String,
+}
+
+/// What tells a file from the others that hold the same Media, by what it is.
+#[derive(Serialize, ToSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+#[schema(as = DownloadDetails)]
+enum DownloadDetailsResponse {
+    Video {
+        definition: Definition,
+        /// In any HDR format, such as HDR10 or Dolby Vision
+        is_hdr: bool,
+        /// Each once, in the file's order, as BCP 47 tags such as `fr-CA`, without commentaries and
+        /// audio descriptions
+        audio_languages: Vec<String>,
+    },
+    Ebook {
+        /// Its extension, such as `epub`
+        format: String,
+        /// The reason it can't be sent to a Kindle, or null when it can, once the Instance has a mail
+        /// server
+        #[schema(required = true)]
+        kindle_refusal: Option<KindleRefusal>,
+    },
 }
 
 impl DownloadResponse {
@@ -113,6 +138,24 @@ impl DownloadResponse {
             size,
             details,
         } = file;
+        let details = match details {
+            DownloadDetails::Video {
+                definition,
+                is_hdr,
+                audio_languages,
+            } => DownloadDetailsResponse::Video {
+                definition,
+                is_hdr,
+                audio_languages,
+            },
+            DownloadDetails::Ebook { format } => {
+                let kindle_refusal = kindles::check_file(&format, size.unsigned_abs()).err();
+                DownloadDetailsResponse::Ebook {
+                    format,
+                    kindle_refusal,
+                }
+            }
+        };
         Self {
             media_file_id,
             parts,

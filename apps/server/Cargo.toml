@@ -64,6 +64,11 @@ image-webp = "0.2.5"
 isolang = { version = "2.4.0", features = ["list_languages", "local_names"] }
 jiff = { version = "0.2.43", features = ["serde"] }
 jiff-sqlx = { version = "0.2.2", features = ["postgres"] }
+# Sends emails through the host's mail server, checking its certificate as reqwest does. `hostname`
+# gives the server's name, which mail servers ask for, and `mime03` takes the types of `mime_guess`
+lettre = { version = "0.11.27", default-features = false, features = ["aws-lc-rs", "builder", "hostname", "mime03", "rustls-platform-verifier", "smtp-transport", "tokio1-rustls"] }
+# The type of a file that an email carries, from its extension
+mime_guess = "2.0.5"
 # Reads the index of a Matroska file: `utils` gives the view that reads its elements without its
 # Clusters, which hold its frames
 mkv-element = { version = "0.4.0", features = ["utils"] }
