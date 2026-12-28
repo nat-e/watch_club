@@ -34,6 +34,7 @@ use watch_club_test_macros::database_test;
 use crate::support::{
     self, FakeTmdb,
     videos::{self, Score},
+    wait_until,
 };
 
 /// The melodies of the season's Intro and Credits
@@ -269,18 +270,6 @@ impl Instance {
             .await
             .expect("the run ends");
     }
-}
-
-/// Waits until the condition is true, for up to 30 seconds.
-async fn wait_until(is_true: impl AsyncFn() -> bool) {
-    let wait = async {
-        while !is_true().await {
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
-    };
-    tokio::time::timeout(Duration::from_secs(30), wait)
-        .await
-        .expect("it comes true within 30 seconds");
 }
 
 /// Returns the melodies of an Episode whose Intro plays from 5 to 20 seconds, and whose Credits play

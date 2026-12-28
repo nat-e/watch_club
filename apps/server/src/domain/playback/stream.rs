@@ -13,12 +13,15 @@ use super::{
     observability::StreamKind,
     playlists,
     qualities::{VideoOutput, qualities},
-    runs::{Fmp4Output, RunOutput, RunTarget, StreamRuns},
+    runs::{Fmp4Output, FollowedRuns, RunOutput, RunTarget, StreamRuns},
     segments::Segments,
     stream_path::{self, StreamFileKind, StreamId},
     tracks,
 };
-use crate::domain::library::media_files::{MediaFileId, SavedVideo};
+use crate::domain::{
+    accounts::users::UserId,
+    library::media_files::{MediaFileId, SavedVideo},
+};
 
 /// A stream the server is playing: where it's cut, and the runs making its files.
 #[derive(Debug)]
@@ -36,6 +39,7 @@ impl PlayingStream {
         media_file_id: MediaFileId,
         id: StreamId,
         streams_folder: &Path,
+        followed_runs: FollowedRuns,
         shutdown: CancellationToken,
     ) -> Option<Self> {
         // Where the video is cut, which its audio shares and its subtitles are cut over
@@ -85,7 +89,7 @@ impl PlayingStream {
             }
         };
 
-        let runs = StreamRuns::new(RunTarget {
+        let target = RunTarget {
             media_file_id,
             file,
             stream_index,
@@ -94,7 +98,8 @@ impl PlayingStream {
             runs_folder: stream_path::runs_folder(streams_folder),
             stream_folder: stream_path::stream_folder(streams_folder, media_file_id, id),
             shutdown,
-        });
+        };
+        let runs = StreamRuns::new(target, followed_runs);
 
         Some(Self { id, segments, runs })
     }
@@ -111,11 +116,12 @@ impl PlayingStream {
     }
 
     /// Returns one of the stream's files, made first when no run has yet: its media playlist, the
-    /// header its segments need, or a segment.
+    /// header its segments need, or a segment, which says where the viewer is in the stream.
     pub(super) async fn get_or_make(
         &self,
         file: StreamFileKind,
         stream_token: &str,
+        viewer: UserId,
     ) -> Result<StreamFile, StreamError> {
         match file {
             StreamFileKind::Playlist => Ok(StreamFile::playlist(playlists::media_playlist(
@@ -124,7 +130,7 @@ impl PlayingStream {
                 stream_token,
             ))),
             StreamFileKind::Header => self.get_or_make_header().await,
-            StreamFileKind::Segment(number) => self.get_or_make_segment(number).await,
+            StreamFileKind::Segment(number) => self.get_or_make_segment(number, viewer).await,
         }
     }
 
@@ -140,12 +146,16 @@ impl PlayingStream {
     }
 
     /// Returns the segment, from the cache folder or from the run that makes it.
-    async fn get_or_make_segment(&self, number: usize) -> Result<StreamFile, StreamError> {
+    async fn get_or_make_segment(
+        &self,
+        number: usize,
+        viewer: UserId,
+    ) -> Result<StreamFile, StreamError> {
         if number >= self.segments.count() {
             return Err(StreamError::NotFound);
         }
 
-        let segment = self.runs.get_or_make_segment(number).await?;
+        let segment = self.runs.get_or_make_segment(number, viewer).await?;
         Ok(StreamFile::segment(segment, self.id.format()))
     }
 }

@@ -28,12 +28,16 @@ use tracing::Level;
 
 use super::{
     StreamError, StreamFile,
+    runs::FollowedRuns,
     stream::PlayingStream,
     stream_path::{self, StreamId, StreamPath},
 };
 use crate::{
     db::Pool,
-    domain::library::media_files::{self, MediaFileId},
+    domain::{
+        accounts::users::UserId,
+        library::media_files::{self, MediaFileId},
+    },
 };
 
 /// How long a segment stays in the cache folder after it's made
@@ -56,6 +60,8 @@ struct StreamsState {
     /// Each stream being played, while its Media File plays: what it's made from and the runs
     /// making its segments
     playing: Mutex<HashMap<(MediaFileId, StreamId), Arc<PlayingStream>>>,
+    /// The runs that the viewers of all these streams need now
+    followed_runs: FollowedRuns,
     /// Stops the runs and the cleanup when the server stops or these `Streams` are dropped
     shutdown: DropGuard,
 }
@@ -99,12 +105,16 @@ impl Streams {
             db,
             folder: cache_folder.join("streams"),
             playing: Mutex::default(),
+            followed_runs: FollowedRuns::default(),
             shutdown: shutdown.drop_guard(),
         }))
     }
 
     /// Returns a file that every viewer of the Media File shares: a media playlist, a header or a
     /// segment, made first when no run has made it.
+    ///
+    /// The segments that the `viewer` asks for say where they are: the runs that made what they
+    /// left stop, unless somebody else needs them.
     ///
     /// Every URL the playlists write carries the stream token, which the player sends back.
     #[tracing::instrument(
@@ -119,12 +129,13 @@ impl Streams {
         media_file_id: MediaFileId,
         path: &str,
         stream_token: &str,
+        viewer: UserId,
     ) -> Result<StreamFile, StreamError> {
         let path = StreamPath::parse(path).ok_or(StreamError::NotFound)?;
         let stream = self.playing_stream(media_file_id, path.stream).await?;
         tracing::Span::current().record("playback.stream.kind", stream.kind().name());
 
-        stream.get_or_make(path.file, stream_token).await
+        stream.get_or_make(path.file, stream_token, viewer).await
     }
 
     /// Returns what the server knows of the stream, reading its Media File's video the first time:
@@ -150,6 +161,7 @@ impl Streams {
             media_file_id,
             id,
             &self.0.folder,
+            self.0.followed_runs.clone(),
             self.0.shutdown.token().clone(),
         )
         .ok_or(StreamError::NotFound)?;
@@ -182,9 +194,15 @@ impl StreamsState {
         Ok(())
     }
 
-    /// Forgets the streams whose runs all ended, so that the server only remembers what's playing.
-    fn forget_streams_without_runs(&self) {
-        self.playing().retain(|_, playing| playing.is_running());
+    /// Forgets the runs that ended, and the streams that no run or request uses, so that the server
+    /// only remembers what's playing.
+    fn forget_ended_runs(&self) {
+        self.followed_runs.forget_ended();
+        // A request that holds a stream may be about to start a run, which the next ones have to
+        // find. That's checked first: otherwise, a request could start a run and end between both
+        // checks, and the server would forget the stream while its run goes on
+        self.playing()
+            .retain(|_, playing| Arc::get_mut(playing).is_none_or(|playing| playing.is_running()));
     }
 }
 
@@ -214,7 +232,7 @@ fn delete_old_segments_every_minute(state: &Arc<StreamsState>) {
                     "failed to delete the segments made over 30 minutes ago",
                 );
             }
-            state.forget_streams_without_runs();
+            state.forget_ended_runs();
         }
     });
 }

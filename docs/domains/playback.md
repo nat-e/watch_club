@@ -68,7 +68,9 @@ sequenceDiagram
 
 ## Make the segments a player asks for
 
-A segment exists once a player asks for it. The request serves it from the cache folder, or starts an ffmpeg run that makes about 2 minutes of that stream and keeps going while the player watches. A run starts one segment earlier than the one asked for and throws that segment away, so that the frames it keeps are the ones a run from anywhere else would make. A subtitle run makes its one 2-minute segment instead: text keeps no state from one to the next. The server deletes the segments it made over 30 minutes ago.
+A segment exists once a player asks for it. The request serves it from the cache folder, or starts an ffmpeg run that makes about 2 minutes of that stream ahead of the player. A run starts one segment earlier than the one asked for and throws that segment away, so that the frames it keeps are the ones a run from anywhere else would make. A subtitle run makes its one 2-minute segment instead: text keeps no state from one to the next. The server deletes the segments it made over 30 minutes ago.
+
+A run goes on while a viewer follows it: each User follows one run of video and one of audio, those that make what they last asked for. So a jump, another Quality or another video stops their last run, unless somebody else follows it or a request still waits for it. A request that a player drops stops nothing, as players give up on a slow segment, then ask for it again. A request waits for a run up to 4 segments behind, about 24 seconds of video: further behind, the server starts another where the viewer is.
 
 ```mermaid
 sequenceDiagram
@@ -87,7 +89,7 @@ sequenceDiagram
   App->>Server: GET …/13.m4s, then 14.m4s…
   Server-->>App: from the cache, which the run filled ahead
   App->>Server: GET …/300.m4s, after a seek
-  Server->>ffmpeg: starts a run at 299
+  Server->>ffmpeg: starts a run at 299, and stops the one the User left
 ```
 
 ## Make the Thumbnails of every video

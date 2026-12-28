@@ -234,7 +234,12 @@ async fn get_stream_file(
     Path(path): Path<StreamFilePath>,
 ) -> Result<StreamResponse, StreamFileError> {
     let file = streams
-        .get_shared_file(stream.media_file_id, &path.file, &stream.token)
+        .get_shared_file(
+            stream.media_file_id,
+            &path.file,
+            &stream.token,
+            stream.user.id,
+        )
         .await?;
     Ok(StreamResponse(file))
 }
