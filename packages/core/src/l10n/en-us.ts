@@ -56,6 +56,13 @@ export default {
     cast: 'Cast',
     contentMissing_movie: "This movie isn't available anymore.",
     contentMissing_sportsEvent: "This sports event isn't available anymore.",
+    contentType: 'Type',
+    contentTypeChips: {
+      book: 'Books',
+      movie: 'Movies',
+      sportsEvent: 'Sports',
+      tvShow: 'TV shows',
+    },
     creditKinds: {
       artist: 'Artist',
       author: 'Author',
@@ -106,13 +113,6 @@ export default {
   },
   contentTypes: {
     book: 'Book',
-    chips: {
-      book: 'Books',
-      movie: 'Movies',
-      sportsEvent: 'Sports',
-      tvShow: 'TV shows',
-    },
-    label: 'Type',
     movie: 'Movie',
     sportsEvent: 'Sports event',
     tvShow: 'TV show',

@@ -159,8 +159,8 @@ pub async fn search_in_library(
         ORDER BY found.title_length, c.id
         "#,
         query,
-        content_type as ContentType,
-        locale as Locale,
+        content_type,
+        locale,
         limit,
         offset,
     )

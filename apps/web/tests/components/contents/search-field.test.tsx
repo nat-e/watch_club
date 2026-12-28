@@ -8,7 +8,7 @@ import {
   createRouter,
   RouterContextProvider,
 } from '@tanstack/react-router';
-import {client, getInstanceQueryKey} from '@watchclub/api';
+import {client, getInstanceOptions, type Instance} from '@watchclub/api';
 import type {SearchFilters} from '@watchclub/core/contents/search';
 import {createQueryClient} from '@watchclub/core/query-client';
 import {act} from 'react';
@@ -18,6 +18,17 @@ import {SearchField} from '@/components/contents/search-field';
 import {Localization} from '@/l10n';
 
 client.setConfig({baseUrl: 'https://watchclub.example.com'});
+
+const INSTANCE: Instance = {
+  name: 'WatchClub',
+  version: '0.1.0',
+  // biome-ignore-start lint/style/useNamingConvention: the API uses snake_case field names
+  needs_setup: false,
+  web_sentry_dsn: null,
+  mobile_sentry_dsn: null,
+  sentry_environment: 'production',
+  // biome-ignore-end lint/style/useNamingConvention: the API uses snake_case field names
+};
 
 /** Creates a router with the search page, which Enter opens. */
 function createTestRouter() {
@@ -39,7 +50,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', () => new Promise(() => undefined));
   stubWindowWidth('computer');
   queryClient = createQueryClient();
-  queryClient.setQueryData(getInstanceQueryKey(), {name: 'WatchClub'});
+  queryClient.setQueryData(getInstanceOptions().queryKey, INSTANCE);
   router = createTestRouter();
   const page = document.createElement('div');
   document.body.append(page);

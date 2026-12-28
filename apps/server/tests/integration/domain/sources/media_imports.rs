@@ -897,9 +897,7 @@ async fn leaves_a_file_that_changes_before_it_is_read_whole_to_the_next_import(d
             let two_hours_ago = SystemTime::now() - Duration::from_hours(2);
             let file = File::options().write(true).open(&changed_file).unwrap();
             file.set_modified(two_hours_ago).unwrap();
-            ResponseTemplate::new(200).set_body_json(
-                json!({"page": 1, "results": [], "total_pages": 1, "total_results": 0}),
-            )
+            ResponseTemplate::new(200).set_body_json(json!({"results": []}))
         })
         .up_to_n_times(1)
         .mount(&tmdb.server)

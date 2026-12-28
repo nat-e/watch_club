@@ -58,6 +58,13 @@ export default {
     cast: 'Obsada',
     contentMissing_movie: 'Ten film nie jest już dostępny.',
     contentMissing_sportsEvent: 'To wydarzenie sportowe nie jest już dostępne.',
+    contentType: 'Typ',
+    contentTypeChips: {
+      book: 'Książki',
+      movie: 'Filmy',
+      sportsEvent: 'Sport',
+      tvShow: 'Seriale',
+    },
     creditKinds: {
       artist: 'Rysunki',
       author: 'Tekst',
@@ -111,13 +118,6 @@ export default {
   },
   contentTypes: {
     book: 'Książka',
-    chips: {
-      book: 'Książki',
-      movie: 'Filmy',
-      sportsEvent: 'Sport',
-      tvShow: 'Seriale',
-    },
-    label: 'Typ',
     movie: 'Film',
     sportsEvent: 'Wydarzenie sportowe',
     tvShow: 'Serial',

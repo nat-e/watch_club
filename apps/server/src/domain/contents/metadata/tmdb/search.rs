@@ -35,14 +35,8 @@ impl Tmdb {
     ) -> anyhow::Result<SearchResults> {
         let mut pages_read = 1;
         loop {
-            let page_number = page.to_string();
-            let params = [
-                ("query", query),
-                ("page", &page_number),
-                ("language", locale.language_tag()),
-            ];
             let found: SearchPage<MovieResult> = self
-                .fetch_search_page("/search/movie", &params)
+                .fetch_search_page("/search/movie", query, page, locale)
                 .await
                 .context("failed to search TMDB for Movies")?;
 
@@ -72,14 +66,8 @@ impl Tmdb {
         page: NonZeroU32,
         locale: Locale,
     ) -> anyhow::Result<SearchResults> {
-        let page_number = page.to_string();
-        let params = [
-            ("query", query),
-            ("page", &page_number),
-            ("language", locale.language_tag()),
-        ];
         let found: SearchPage<TvShowResult> = self
-            .fetch_search_page("/search/tv", &params)
+            .fetch_search_page("/search/tv", query, page, locale)
             .await
             .context("failed to search TMDB for TV Shows")?;
 
@@ -87,6 +75,24 @@ impl Tmdb {
             next_page: found.next_page(),
             results: found.results.into_iter().map(SearchResult::from).collect(),
         })
+    }
+
+    /// Returns a page of the search at `path`, for Movies or TV Shows, of the titles that match
+    /// the query, with their texts in the Locale's language. It leaves out adult content.
+    async fn fetch_search_page<T: DeserializeOwned>(
+        &self,
+        path: &'static str,
+        query: &str,
+        page: NonZeroU32,
+        locale: Locale,
+    ) -> Result<SearchPage<T>, reqwest::Error> {
+        let params = [
+            ("query", query),
+            ("page", &page.to_string()),
+            ("include_adult", "false"),
+            ("language", locale.language_tag()),
+        ];
+        self.api.get_required(path, &[], &params).await
     }
 
     /// Returns the TMDB ID of the Movie with this IMDb ID, or None when TMDB has none.
@@ -166,24 +172,13 @@ impl Tmdb {
         year: Option<i16>,
     ) -> Result<Option<TmdbId>, reqwest::Error> {
         let year = year.map(|year| year.to_string());
-        let mut params = vec![("query", title)];
+        let mut params = vec![("query", title), ("include_adult", "false")];
         if let Some(year) = &year {
             params.push((year_param, year));
         }
 
-        let found: SearchPage<Found> = self.fetch_search_page(path, &params).await?;
+        let found: TitleSearchPage = self.api.get_required(path, &[], &params).await?;
         Ok(found.results.first().map(|result| TmdbId(result.id)))
-    }
-
-    /// Returns a page of the search at `path`, for Movies or TV Shows, with these parameters. It
-    /// leaves out adult content.
-    async fn fetch_search_page<T: DeserializeOwned>(
-        &self,
-        path: &'static str,
-        params: &[(&str, &str)],
-    ) -> Result<SearchPage<T>, reqwest::Error> {
-        let params = [params, &[("include_adult", "false")]].concat();
-        self.api.get_required(path, &[], &params).await
     }
 }
 
@@ -195,6 +190,12 @@ struct FoundByExternalId {
     movie_results: Vec<Found>,
     #[serde(default)]
     tv_results: Vec<Found>,
+}
+
+/// A page of the results of a search for Movies or for TV Shows, of which only their IDs matter.
+#[derive(Debug, Deserialize)]
+struct TitleSearchPage {
+    results: Vec<Found>,
 }
 
 /// A Movie or a TV Show that TMDB found, of which only its ID matters.

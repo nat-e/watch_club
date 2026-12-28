@@ -11,11 +11,19 @@ import {WORKTREE} from './worktree.ts';
 /** The time the development build takes at most to load the app from the Expo dev server */
 const APP_LOAD_TIMEOUT = 30_000;
 
+/** The name of the chip that picks each Content Type in search, by the Content Type's name */
+const CONTENT_TYPE_CHIPS = {
+  // biome-ignore-start lint/style/useNamingConvention: the names the app shows
+  Movie: 'Movies',
+  'TV show': 'TV shows',
+  // biome-ignore-end lint/style/useNamingConvention: the names the app shows
+};
+
 /** A Content to search for, as its search result names it. */
 export interface SearchedContent {
   title: string;
   /** Its Content Type's name */
-  contentType: 'Movie' | 'TV show';
+  contentType: keyof typeof CONTENT_TYPE_CHIPS;
   /** The year it came out */
   year: number;
 }
@@ -164,8 +172,7 @@ export const test = base.extend<AppFixtures, object, typeof config>({
         await screen.getByLabel('Search').tap();
         await screen.getByRole('textbox', 'Search').fill(title);
       }
-      // The chip that picks a Content Type has its plural name
-      await screen.getByRole('radio', `${contentType}s`).tap();
+      await screen.getByRole('radio', CONTENT_TYPE_CHIPS[contentType]).tap();
       const result = new RegExp(`^${title},? ${contentType}\\W+${year}`);
       await screen.getByRole(platform === 'web' ? 'link' : 'button', result).tap();
       await contentTitle(title).waitFor();

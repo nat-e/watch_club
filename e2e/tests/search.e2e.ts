@@ -8,6 +8,7 @@ test('searching finds a Movie, in the Library or not, and opens its page', async
   openSection,
   platform,
   screen,
+  screenTitle,
 }) => {
   await openSection('Browse');
   // The web app searches from Browse's field, whose results Enter opens on a page, and the mobile
@@ -37,7 +38,7 @@ test('searching finds a Movie, in the Library or not, and opens its page', async
     } else {
       await app.back();
     }
-    await screen.getByRole('tab', /^Browse\b/).waitFor();
+    await screenTitle('Browse').waitFor();
     await expect(books).toBeVisible();
 
     await screen.getByRole('radio', 'Movies').tap();

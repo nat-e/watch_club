@@ -2,6 +2,7 @@ import {Autocomplete} from '@base-ui/react/autocomplete';
 import {Link, useNavigate} from '@tanstack/react-router';
 import type {SearchResult} from '@watchclub/api';
 import {
+  areSameSearchFilters,
   type SearchFilters,
   useSearch,
   useSearchHint,
@@ -68,10 +69,7 @@ export function SearchField({
     setText(pageQuery);
   }
   const [shownPageFilters, setShownPageFilters] = useState(pageFilters);
-  if (
-    pageFilters.contentType !== shownPageFilters.contentType ||
-    pageFilters.inLibrary !== shownPageFilters.inLibrary
-  ) {
+  if (!areSameSearchFilters(pageFilters, shownPageFilters)) {
     setShownPageFilters(pageFilters);
     setFilters(pageFilters);
   }

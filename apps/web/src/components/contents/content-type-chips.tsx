@@ -22,9 +22,11 @@ export function ContentTypeChips({
   const names = useContentTypeChipNames();
   return (
     <RadioGroup
-      aria-label={t($ => $.core.contentTypes.label)}
+      aria-label={t($ => $.core.contents.contentType)}
       value={contentType}
-      onValueChange={onContentTypeChange}
+      onValueChange={option => {
+        onContentTypeChange(option);
+      }}
       className="contents"
     >
       {CONTENT_TYPES.map(option => {
@@ -34,8 +36,7 @@ export function ContentTypeChips({
           <Radio.Root
             key={option}
             value={option}
-            // In a `ScrollRow`, which only styles its own children, they keep their width and snap
-            className={cn(toggleVariants({variant: 'chip', size: 'sm'}), 'shrink-0 snap-start')}
+            className={cn(toggleVariants({variant: 'chip', size: 'sm'}))}
           >
             <Icon />
             {names[option]}

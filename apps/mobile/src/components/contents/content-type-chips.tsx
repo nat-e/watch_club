@@ -18,7 +18,7 @@ export function ContentTypeChips({
   const names = useContentTypeChipNames();
   return (
     <ChoiceChips
-      label={t($ => $.core.contentTypes.label)}
+      label={t($ => $.core.contents.contentType)}
       options={CONTENT_TYPES.map(option => ({value: option, label: names[option]}))}
       value={contentType}
       onChange={onContentTypeChange}

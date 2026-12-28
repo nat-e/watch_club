@@ -56,6 +56,13 @@ export default {
     cast: 'Casting',
     contentMissing_movie: "Ce film n'est plus disponible.",
     contentMissing_sportsEvent: "Ce contenu n'est plus disponible.",
+    contentType: 'Type',
+    contentTypeChips: {
+      book: 'Livres',
+      movie: 'Films',
+      sportsEvent: 'Sport',
+      tvShow: 'Séries',
+    },
     creditKinds: {
       artist: 'Dessin',
       author: 'Écriture',
@@ -107,13 +114,6 @@ export default {
   },
   contentTypes: {
     book: 'Livre',
-    chips: {
-      book: 'Livres',
-      movie: 'Films',
-      sportsEvent: 'Sport',
-      tvShow: 'Séries',
-    },
-    label: 'Type',
     movie: 'Film',
     sportsEvent: 'Événement sportif',
     tvShow: 'Série',

@@ -25,6 +25,11 @@ export const DEFAULT_SEARCH_FILTERS: SearchFilters = {
   inLibrary: false,
 };
 
+/** Returns whether two searches have the same filters. */
+export function areSameSearchFilters(one: SearchFilters, other: SearchFilters): boolean {
+  return one.contentType === other.contentType && one.inLibrary === other.inLibrary;
+}
+
 /**
  * Returns the filters that loosely typed values describe, such as a URL's text. What they leave out
  * is as in `DEFAULT_SEARCH_FILTERS`.

@@ -46,12 +46,12 @@ export function useContentTypeNames(): Record<ContentType, string> {
 export function useContentTypeChipNames(): Record<ContentType, string> {
   const {t} = useTranslation('core');
   return {
-    movie: t($ => $.core.contentTypes.chips.movie),
+    movie: t($ => $.core.contents.contentTypeChips.movie),
     // biome-ignore-start lint/style/useNamingConvention: the API's Content Types are snake_case
-    tv_show: t($ => $.core.contentTypes.chips.tvShow),
-    sports_event: t($ => $.core.contentTypes.chips.sportsEvent),
+    tv_show: t($ => $.core.contents.contentTypeChips.tvShow),
+    sports_event: t($ => $.core.contents.contentTypeChips.sportsEvent),
     // biome-ignore-end lint/style/useNamingConvention: the API's Content Types are snake_case
-    book: t($ => $.core.contentTypes.chips.book),
+    book: t($ => $.core.contents.contentTypeChips.book),
   };
 }
 

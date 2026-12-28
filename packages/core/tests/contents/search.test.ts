@@ -2,6 +2,7 @@ import {InfiniteQueryObserver} from '@tanstack/react-query';
 import {client, type SearchResult, type SearchResults} from '@watchclub/api';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {
+  areSameSearchFilters,
   DEFAULT_SEARCH_FILTERS,
   parseSearchFilters,
   type SearchFilters,
@@ -92,6 +93,14 @@ describe('searchQuery', () => {
     expect(urls.map(url => url.searchParams.get('in_library'))).toEqual(['false', 'true']);
     expect(queryClient.getQueryData(everywhere.queryKey)?.pages[0]?.results).toEqual([]);
     expect(queryClient.getQueryData(inLibrary.queryKey)?.pages[0]?.results).toEqual([movie(1)]);
+  });
+});
+
+describe('areSameSearchFilters', () => {
+  it('compares every filter', () => {
+    expect(areSameSearchFilters(BOOKS, {...BOOKS})).toBe(true);
+    expect(areSameSearchFilters(BOOKS, {...BOOKS, contentType: 'movie'})).toBe(false);
+    expect(areSameSearchFilters(BOOKS, {...BOOKS, inLibrary: true})).toBe(false);
   });
 });
 
