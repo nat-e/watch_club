@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {expect} from 'e2e';
-import {createPlaylist} from '../api.ts';
+import {ADMIN, createPlaylist} from '../api.ts';
 import {test} from '../fixtures.ts';
 
 test("creating a Playlist from a Movie's page adds the Movie to it", async ({
@@ -91,12 +91,14 @@ test("renaming a Playlist can't be saved until its name changes", async ({
 // Only on Android could a row take the touch from its list
 test('scrolling a Playlist goes on when the finger drifts sideways', {
   platforms: ['android'],
-}, async ({signedIn: _, openSection, screen}) => {
+}, async ({signedOut: _, openSection, screen, signIn}) => {
   // The retries share the test database: each creates its own Playlist
   const playlistName = `Long list ${randomUUID().slice(0, 8)}`;
   // More Movies than a phone shows at once
   await createPlaylist(playlistName, /* movieCount= */ 20);
 
+  // Only now: every tab loads as the User signs in, and opening Playlists doesn't load it again
+  await signIn(ADMIN);
   await openSection('Playlists');
   const playlist = screen.getByRole('button', new RegExp(`^${playlistName}\\b`));
   await screen.scrollUntilVisible(playlist);
