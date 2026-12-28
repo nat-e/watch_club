@@ -58,7 +58,7 @@ test('Play plays on the Screen that already plays, and opens the Remote', async 
   await playOnScreen(ON_IPHONE);
   await openContent({title: 'BBS: The Documentary', contentType: 'TV show', year: 2005});
 
-  const play = button(/S01E\d+ on iPhone 17$/);
+  const play = button(/^(Play|Resume) S01E\d+$/);
   await play.tap();
   await playVersion();
   await expect(screen.getByRole('button', 'Stop on iPhone 17')).toBeVisible();

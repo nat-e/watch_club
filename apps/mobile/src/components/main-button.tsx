@@ -55,7 +55,9 @@ export function MainButton({
           modifiers={[frame({maxWidth: Number.POSITIVE_INFINITY})]}
         >
           <Icon name={symbol} size={SYMBOL_SIZE} color={color} />
-          <Text textStyle={{color, fontSize: 16, fontWeight: '600'}}>{label}</Text>
+          <Text numberOfLines={1} textStyle={{color, fontSize: 16, fontWeight: '600'}}>
+            {label}
+          </Text>
         </Row>
       </Button>
     </Host>

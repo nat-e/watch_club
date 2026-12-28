@@ -21,7 +21,7 @@ import {
 import {cn} from 'cn';
 import Hls from 'hls.js';
 import * as icons from 'lucide-react';
-import {type ReactNode, useEffect, useId, useMemo, useRef, useState} from 'react';
+import {type ReactNode, type RefObject, useEffect, useId, useMemo, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {toast} from 'sonner';
 import {followEngine} from '@/components/playback/hls-engine';
@@ -67,6 +67,7 @@ export function Player({
   /** Leaves the Player, such as when nothing follows the video */
   onClose: () => void;
 }) {
+  const pageRef = useRef<HTMLElement>(null);
   const screen = useThisScreen();
   const playback = usePlayerPlayback(mediaFileId, {
     screen,
@@ -85,11 +86,17 @@ export function Player({
   }, [playsElsewhere]);
 
   return (
-    <main className="relative h-dvh w-full overflow-hidden bg-black text-white">
+    <main
+      ref={pageRef}
+      // Video.js's container takes the focus, such as once a menu closes
+      tabIndex={-1}
+      className="relative h-dvh w-full overflow-hidden bg-black text-white outline-none"
+    >
       {playback.status === 'ready' ? (
         // A new player for each stream, which starts it on its own tracks
         <Stream
           key={playback.stream.url}
+          pageRef={pageRef}
           stream={playback.stream}
           title={playback.title}
           subtitle={playback.subtitle}
@@ -126,6 +133,7 @@ interface OpenReport {
  * retry-once-on-error, casting, reporting a problem, and saving how far the User is.
  */
 function Stream({
+  pageRef,
   stream,
   title,
   subtitle,
@@ -134,6 +142,8 @@ function Stream({
   onClose,
   onEnded,
 }: {
+  /** The Player's page, which stays from one stream to the next */
+  pageRef: RefObject<HTMLElement | null>;
   stream: ReadyStream;
   title: string;
   subtitle: string | null;
@@ -202,9 +212,7 @@ function Stream({
       initialCategory,
     });
     // The dialog would open behind it
-    if (document.fullscreenElement !== null) {
-      void document.exitFullscreen();
-    }
+    exitFullscreen();
   };
 
   // The last moment a browser tells the page about, whether its tab closes or another one shows
@@ -237,11 +245,7 @@ function Stream({
         <I18nProvider locale={i18n.language}>
           {/* A reload plays the same stream again from where it stopped, with a new player */}
           <VideoPlayer key={reloadCount}>
-            {/* The browser draws captions raised by the footer's height while the controls show */}
-            <videojs.Container
-              data-player-container=""
-              className="@container/player group/player relative block size-full overflow-hidden bg-black focus-visible:-outline-offset-2 not-data-controls-visible:cursor-none [--media-caption-track-duration:150ms] data-controls-visible:[--media-caption-track-y:calc(--spacing(24)*-1)]"
-            >
+            <PlayerContainer pageRef={pageRef}>
               <HlsJsVideo
                 mediaRef={setAdapter}
                 source={{src: stream.url, engine: {hlsJs: {startPosition: startAt}}}}
@@ -326,7 +330,7 @@ function Stream({
                 automaticNext={automaticNext}
                 isHidden={isUsingSeekBar || casting.connecting !== null || report !== null}
               />
-            </videojs.Container>
+            </PlayerContainer>
 
             <PlaybackErrors onError={handleError} />
           </VideoPlayer>
@@ -344,6 +348,43 @@ function Stream({
       )}
     </div>
   );
+}
+
+/**
+ * The box of the video, its controls and its prompts. Video.js takes the Player's page as its container
+ * instead, which is what it shows in fullscreen: this box leaves with each stream, and the browser
+ * would then leave fullscreen between two Episodes.
+ */
+function PlayerContainer({
+  pageRef,
+  children,
+}: {
+  pageRef: RefObject<HTMLElement | null>;
+  children: ReactNode;
+}) {
+  const setContainer = videojs.useContainerAttach();
+
+  // Runs after the effect of `videojs.Container`, its child, which sets itself as the container
+  useEffect(() => {
+    setContainer?.(pageRef.current);
+  }, [setContainer, pageRef]);
+
+  return (
+    // The browser draws captions raised by the footer's height while the controls show
+    <videojs.Container
+      data-player-container=""
+      className="@container/player group/player relative block size-full overflow-hidden bg-black focus-visible:-outline-offset-2 not-data-controls-visible:cursor-none [--media-caption-track-duration:150ms] data-controls-visible:[--media-caption-track-y:calc(--spacing(24)*-1)]"
+    >
+      {children}
+    </videojs.Container>
+  );
+}
+
+/** Leaves fullscreen, for what the Player can't show in it, or shows without its fullscreen button. */
+function exitFullscreen(): void {
+  if (document.fullscreenElement !== null) {
+    void document.exitFullscreen();
+  }
 }
 
 /**
@@ -610,6 +651,10 @@ function PlayerError({
   onReportProblem?: () => void;
 }) {
   const {t} = useTranslation('core');
+  useEffect(() => {
+    exitFullscreen();
+  }, []);
+
   return (
     <div className="relative grid size-full place-items-center">
       <PlayerHeader
@@ -636,6 +681,9 @@ function PlayerError({
 /** The screen in place of the video once the User plays on another Screen, with a way back home. */
 function PlayingElsewhere() {
   const {t} = useTranslation('core');
+  useEffect(() => {
+    exitFullscreen();
+  }, []);
 
   return (
     <div role="alert" className="grid size-full place-items-center px-page">
