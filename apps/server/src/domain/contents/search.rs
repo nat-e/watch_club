@@ -4,7 +4,7 @@ use std::num::NonZeroU32;
 
 use anyhow::Context;
 use jiff::civil::Date;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use sqlx::types::Json;
 use sqlx_otel::QueryAnnotateExt;
 use utoipa::ToSchema;
@@ -14,29 +14,6 @@ use crate::{db::Pool, domain::accounts::preferences::Locale};
 
 /// The most results a page of a search in the Library holds
 const PAGE_SIZE: usize = 20;
-
-/// The Content Types a search looks for, each at the Metadata Provider of its types.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum SearchScope {
-    /// Movies and TV Shows, at TMDB
-    MoviesAndTvShows,
-    /// Sports Events, at sportarr.net
-    SportsEvents,
-    /// Books, at Hardcover
-    Books,
-}
-
-impl SearchScope {
-    /// Returns the types of the Content it finds.
-    const fn content_types(self) -> &'static [ContentType] {
-        match self {
-            Self::MoviesAndTvShows => &[ContentType::Movie, ContentType::TvShow],
-            Self::SportsEvents => &[ContentType::SportsEvent],
-            Self::Books => &[ContentType::Book],
-        }
-    }
-}
 
 /// A Content that matches a search, with its texts in the User's language when its Metadata
 /// Provider has them.
@@ -68,13 +45,13 @@ pub struct SearchResults {
     pub next_page: Option<NonZeroU32>,
 }
 
-/// Returns a page of the Content of the scope that matches the query, in their Metadata Provider's
+/// Returns a page of the Content of the type that matches the query, in its Metadata Provider's
 /// order, with their texts in the Locale's language when it has them. A blank query matches nothing.
-#[tracing::instrument(skip_all, fields(search.scope = ?scope, search.page = page))]
+#[tracing::instrument(skip_all, fields(content.type = ?content_type, search.page = page))]
 pub async fn search(
     metadata_providers: &MetadataProviders,
     query: &str,
-    scope: SearchScope,
+    content_type: ContentType,
     page: NonZeroU32,
     locale: Locale,
 ) -> anyhow::Result<SearchResults> {
@@ -83,23 +60,34 @@ pub async fn search(
         return Ok(SearchResults::default());
     }
 
-    match scope {
-        SearchScope::MoviesAndTvShows => metadata_providers.tmdb.search(query, page, locale).await,
-        SearchScope::SportsEvents => metadata_providers.sportarr.search(query, page).await,
-        SearchScope::Books => metadata_providers.hardcover.search(query, page).await,
+    match content_type {
+        ContentType::Movie => {
+            metadata_providers
+                .tmdb
+                .search_movies(query, page, locale)
+                .await
+        }
+        ContentType::TvShow => {
+            metadata_providers
+                .tmdb
+                .search_tv_shows(query, page, locale)
+                .await
+        }
+        ContentType::SportsEvent => metadata_providers.sportarr.search(query, page).await,
+        ContentType::Book => metadata_providers.hardcover.search(query, page).await,
     }
 }
 
-/// Returns a page of the Library's Content of the scope whose titles match the query, the closest
+/// Returns a page of the Library's Content of the type whose titles match the query, the closest
 /// first, with their texts in the Locale. A query without words matches nothing.
 ///
 /// Each word of the query must start a word of one same title, in any order, whatever the case and
 /// accents: the original title, or the one in any Locale. The closest title is the shortest.
-#[tracing::instrument(skip_all, fields(search.scope = ?scope, search.page = page))]
+#[tracing::instrument(skip_all, fields(content.type = ?content_type, search.page = page))]
 pub async fn search_in_library(
     db: &Pool,
     query: &str,
-    scope: SearchScope,
+    content_type: ContentType,
     page: NonZeroU32,
     locale: Locale,
 ) -> anyhow::Result<SearchResults> {
@@ -137,7 +125,7 @@ pub async fn search_in_library(
                 UNION
                 SELECT l.title FROM content_localizations l WHERE l.content_id = c.id
             ) t
-            WHERE c.content_type = ANY($2)
+            WHERE c.content_type = $2
                 AND EXISTS (
                     SELECT FROM media_in_library i WHERE i.content_id = c.id
                 )
@@ -171,7 +159,7 @@ pub async fn search_in_library(
         ORDER BY found.title_length, c.id
         "#,
         query,
-        scope.content_types() as &[ContentType],
+        content_type as ContentType,
         locale as Locale,
         limit,
         offset,

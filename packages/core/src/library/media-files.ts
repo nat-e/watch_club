@@ -311,17 +311,14 @@ function channelsName(channels: number): string {
   }
 }
 
-/** The search scope that finds the Content of each Media Type, and that Content's type */
-const MATCH_SEARCHES: Record<
-  api.MediaType,
-  {scope: api.SearchScope; contentType: api.ContentType}
-> = {
-  movie: {scope: 'movies_and_tv_shows', contentType: 'movie'},
+/** The Content Type that each Media Type belongs to */
+const CONTENT_TYPE_OF_MEDIA: Record<api.MediaType, api.ContentType> = {
+  movie: 'movie',
   // biome-ignore-start lint/style/useNamingConvention: the API's Media Types are snake_case
-  tv_show_episode: {scope: 'movies_and_tv_shows', contentType: 'tv_show'},
-  sports_event: {scope: 'sports_events', contentType: 'sports_event'},
+  tv_show_episode: 'tv_show',
+  sports_event: 'sports_event',
   // biome-ignore-end lint/style/useNamingConvention: the API's Media Types are snake_case
-  ebook: {scope: 'books', contentType: 'book'},
+  ebook: 'book',
 };
 
 /** The search of a match by hand, for the Content of a Media File's Media Type. */
@@ -339,19 +336,12 @@ export interface MatchSearch {
 export function useMatchSearch(mediaFile: api.MediaFile): MatchSearch {
   const [text, setText] = useState(() => mediaFile.content?.title ?? fileTitle(mediaFile.path));
   const query = useTypedQuery(text);
-  const {scope, contentType} = MATCH_SEARCHES[mediaFile.media_type];
-  // Not only in the Library, which the file's Content may not be in yet
-  const search = useSearch(query, {scope, inLibrary: false});
-  return {
-    text,
-    setText,
-    query,
-    // A search for Movies also finds TV Shows
-    search: {
-      ...search,
-      results: search.results.filter(result => result.content_type === contentType),
-    },
-  };
+  const search = useSearch(query, {
+    contentType: CONTENT_TYPE_OF_MEDIA[mediaFile.media_type],
+    // The file's Content may not be in the Library yet
+    inLibrary: false,
+  });
+  return {text, setText, query, search};
 }
 
 /**

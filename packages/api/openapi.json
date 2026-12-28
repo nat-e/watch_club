@@ -10794,7 +10794,7 @@
     },
     "/api/search": {
       "get": {
-        "summary": "Returns a page of the Content of the scope that matches the query, the closest first, with their\ntexts in the signed-in User's language when they have them. Looks for them at their Metadata\nProvider, or only in the Library with `in_library`.",
+        "summary": "Returns a page of the Content of the type that matches the query, the closest first, with their\ntexts in the signed-in User's language when they have them. Looks for them at their Metadata\nProvider, or only in the Library with `in_library`.",
         "operationId": "search",
         "parameters": [
           {
@@ -10807,12 +10807,12 @@
             }
           },
           {
-            "name": "scope",
+            "name": "content_type",
             "in": "query",
-            "description": "The Content Types to look for",
+            "description": "The Content Type to look for",
             "required": true,
             "schema": {
-              "$ref": "#/components/schemas/SearchScope"
+              "$ref": "#/components/schemas/ContentType"
             }
           },
           {
@@ -20429,15 +20429,6 @@
             "description": "The results, the closest first: in their Metadata Provider's order, or by the length of their\ntitle in the Library. Pages before the last can have none"
           }
         }
-      },
-      "SearchScope": {
-        "type": "string",
-        "description": "The Content Types a search looks for, each at the Metadata Provider of its types.",
-        "enum": [
-          "movies_and_tv_shows",
-          "sports_events",
-          "books"
-        ]
       },
       "ServarrAppKind": {
         "type": "string",

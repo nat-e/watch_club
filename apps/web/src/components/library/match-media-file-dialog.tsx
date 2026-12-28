@@ -154,8 +154,7 @@ function ContentSearch({
             ))}
           </ul>
         )}
-        {/* Also when the first pages have none of the file's Content Type, as a search for Movies
-            also finds TV Shows */}
+        {/* Also when the first pages have no results, as TMDB's can hold only videos */}
         {search.hasMore && <LoadMore loadMore={search.loadMore} loadedPages={search.loadedPages} />}
       </div>
       <DialogFooter>

@@ -51,8 +51,8 @@ export function SearchField() {
   const isMobile = useMediaQuery(PHONE_WINDOW);
   const searchPage = useMatch({from: '/_shell/search', shouldThrow: false});
   const pageQuery = searchPage?.search.query ?? '';
-  const {scope, inLibrary} = searchPage?.search ?? DEFAULT_SEARCH_FILTERS;
-  const pageFilters: SearchFilters = {scope, inLibrary};
+  const {contentType, inLibrary} = searchPage?.search ?? DEFAULT_SEARCH_FILTERS;
+  const pageFilters: SearchFilters = {contentType, inLibrary};
   const [text, setText] = useState(pageQuery);
   const [filters, setFilters] = useState(pageFilters);
   // The field follows the search page's query and filters when its URL changes, and keeps what the
@@ -60,7 +60,7 @@ export function SearchField() {
   const [shownPageSearch, setShownPageSearch] = useState({query: pageQuery, ...pageFilters});
   if (
     pageQuery !== shownPageSearch.query ||
-    scope !== shownPageSearch.scope ||
+    contentType !== shownPageSearch.contentType ||
     inLibrary !== shownPageSearch.inLibrary
   ) {
     setShownPageSearch({query: pageQuery, ...pageFilters});

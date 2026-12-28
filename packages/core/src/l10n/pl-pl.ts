@@ -525,11 +525,11 @@ export default {
   },
   search: {
     failed: 'Wyszukiwanie nie powiodło się.',
-    hint_books: 'Znajdź dowolną książkę.',
+    hint_book: 'Znajdź dowolną książkę.',
     hint_inLibrary: 'Znajdź coś, co już jest w klubie {{name}}.',
-    hint_moviesAndTvShows:
-      'Znajdź dowolny film lub serial, nawet taki, którego jeszcze nie ma w klubie {{name}}.',
-    hint_sportsEvents: 'Znajdź dowolne wydarzenie sportowe.',
+    hint_movie: 'Znajdź dowolny film, nawet taki, którego jeszcze nie ma w klubie {{name}}.',
+    hint_sportsEvent: 'Znajdź dowolne wydarzenie sportowe.',
+    hint_tvShow: 'Znajdź dowolny serial, nawet taki, którego jeszcze nie ma w klubie {{name}}.',
     inLibrary: 'W klubie {{name}}',
     noResults: 'Brak wyników',
     nothingFound: 'Nic nie znaleźliśmy dla zapytania „{{query}}”.',
@@ -538,12 +538,6 @@ export default {
     resultCount_many: '{{count}} wyników',
     resultCount_other: '{{count}} wyników',
     results: 'Wyniki wyszukiwania',
-    scope: 'Szukaj w',
-    scopes: {
-      books: 'Książki',
-      moviesAndTvShows: 'Filmy i seriale',
-      sportsEvents: 'Sport',
-    },
     search: 'Szukaj',
     searching: 'Wyszukiwanie…',
   },

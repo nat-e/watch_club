@@ -509,11 +509,12 @@ export default {
   },
   search: {
     failed: "La recherche n'a pas fonctionné.",
-    hint_books: 'Cherche parmi tous les livres.',
+    hint_book: 'Cherche parmi tous les livres.',
     hint_inLibrary: 'Cherche parmi ce qui est déjà sur {{name}}.',
-    hint_moviesAndTvShows:
-      'Cherche parmi tous les films et séries, même ceux qui ne sont pas encore sur {{name}}.',
-    hint_sportsEvents: 'Cherche parmi tous les événements sportifs.',
+    hint_movie: 'Cherche parmi tous les films, même ceux qui ne sont pas encore sur {{name}}.',
+    hint_sportsEvent: 'Cherche parmi tous les événements sportifs.',
+    hint_tvShow:
+      'Cherche parmi toutes les séries, même celles qui ne sont pas encore sur {{name}}.',
     inLibrary: 'Sur {{name}}',
     noResults: 'Aucun résultat',
     nothingFound: "On n'a rien trouvé pour « {{query}} ».",
@@ -521,12 +522,6 @@ export default {
     resultCount_many: '{{count}} résultats',
     resultCount_other: '{{count}} résultats',
     results: 'Résultats de recherche',
-    scope: 'Rechercher dans',
-    scopes: {
-      books: 'Livres',
-      moviesAndTvShows: 'Films et séries',
-      sportsEvents: 'Sport',
-    },
     search: 'Rechercher',
     searching: 'Recherche…',
   },

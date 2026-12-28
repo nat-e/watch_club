@@ -16,8 +16,7 @@
       "softcore": false,
       "video": false,
       "vote_average": 6.831,
-      "vote_count": 1203,
-      "media_type": "movie"
+      "vote_count": 1203
     },
     {
       "adult": false,
@@ -34,8 +33,7 @@
       "softcore": false,
       "video": false,
       "vote_average": 6.1,
-      "vote_count": 48,
-      "media_type": "movie"
+      "vote_count": 48
     },
     {
       "adult": false,
@@ -52,8 +50,7 @@
       "softcore": false,
       "video": false,
       "vote_average": 4.0,
-      "vote_count": 3,
-      "media_type": "movie"
+      "vote_count": 3
     },
     {
       "adult": false,
@@ -70,57 +67,7 @@
       "softcore": false,
       "video": false,
       "vote_average": 7.2,
-      "vote_count": 210,
-      "media_type": "movie"
-    },
-    {
-      "adult": false,
-      "id": 9200021,
-      "name": "Adélie Hofmann",
-      "original_name": "Adélie Hofmann",
-      "popularity": 2.2425,
-      "media_type": "person",
-      "gender": 1,
-      "known_for_department": "Acting",
-      "profile_path": "/person-9200021.jpg",
-      "known_for": [
-        {
-          "adult": false,
-          "backdrop_path": "/cellar-backdrop.jpg",
-          "id": 9000024,
-          "title": "The Dry Cellar",
-          "original_title": "The Dry Cellar",
-          "overview": "A clock repairer counts the steps to his cellar, and finds one more every morning.",
-          "poster_path": "/cellar-poster.jpg",
-          "media_type": "movie",
-          "original_language": "en",
-          "genre_ids": [27],
-          "popularity": 3.6828,
-          "release_date": "2023-02-02",
-          "softcore": false,
-          "video": false,
-          "vote_average": 5.2,
-          "vote_count": 700
-        }
-      ]
-    },
-    {
-      "adult": false,
-      "backdrop_path": "/otters-backdrop.jpg",
-      "genre_ids": [10751],
-      "id": 9000025,
-      "name": "Adélie and the Otters",
-      "original_language": "fr",
-      "original_name": "Adélie et les Loutres",
-      "overview": "Adélie lives on a canal boat with her aunt, and counts the otters for the town museum. Each episode follows one of them for a day.",
-      "popularity": 0.7426,
-      "poster_path": "/otters-poster.jpg",
-      "first_air_date": "2018-10-01",
-      "softcore": false,
-      "vote_average": 0.0,
-      "vote_count": 0,
-      "media_type": "tv",
-      "origin_country": ["CA"]
+      "vote_count": 210
     }
   ],
   "total_pages": 43,
