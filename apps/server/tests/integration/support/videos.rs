@@ -47,28 +47,31 @@ static STARTS_LATE_MKV: LazyLock<PathBuf> = LazyLock::new(|| {
     )
 });
 
-/// The videos of 30 seconds that index none of their Keyframes, each for its own reason
-static WITHOUT_INDEX: LazyLock<Vec<PathBuf>> = LazyLock::new(|| {
-    vec![
-        // Its places are in its fragments
-        make_with(
-            "fragmented.mp4",
-            30,
-            &[],
-            &["-movflags", "+frag_keyframe+empty_moov"],
-        ),
-        // Written as it's recorded, where nothing written can change
-        make_with("recorded.mkv", 30, &[], &["-live", "1"]),
-        change("unfinished.mkv", long_mkv(), leave_unfinished),
-        change(
-            "without-idx1.avi",
-            &make("long-video.avi", 30, &[]),
-            |bytes| {
-                let index = find_last(bytes, b"idx1");
-                bytes[index..][..4].copy_from_slice(b"JUNK");
-            },
-        ),
-    ]
+/// The same video, 30 seconds long, in an MP4 in fragments
+static FRAGMENTED_MP4: LazyLock<PathBuf> = LazyLock::new(|| {
+    make_with(
+        "fragmented.mp4",
+        30,
+        &[],
+        &["-movflags", "+frag_keyframe+empty_moov"],
+    )
+});
+
+/// The same video in a Matroska file written as it's recorded, where nothing written can change
+static RECORDED_MKV: LazyLock<PathBuf> =
+    LazyLock::new(|| make_with("recorded.mkv", 30, &[], &["-live", "1"]));
+
+/// `long_mkv` as its writer leaves it when it's stopped before the end
+static UNFINISHED_MKV: LazyLock<PathBuf> =
+    LazyLock::new(|| change("unfinished.mkv", long_mkv(), leave_unfinished));
+
+/// The same video in an AVI whose index is made another chunk, which readers skip
+static AVI_WITHOUT_IDX1: LazyLock<PathBuf> = LazyLock::new(|| {
+    let with_idx1 = make("long-video.avi", 30, &[]);
+    change("without-idx1.avi", &with_idx1, |bytes| {
+        let index = find_last(bytes, b"idx1");
+        bytes[index..][..4].copy_from_slice(b"JUNK");
+    })
 });
 
 /// `two_sheets_mkv` with zeros in place of its last tenth, its index included
@@ -157,11 +160,36 @@ pub fn long_mp4() -> &'static Path {
     &LONG_MP4
 }
 
-/// Returns the paths of the same video, 30 seconds long, in files without an index: an MP4 in
-/// fragments, a recorded MKV, an MKV never finished, which states no duration either, and an AVI
-/// without its `idx1`.
-pub fn without_index() -> &'static [PathBuf] {
-    &WITHOUT_INDEX
+/// Returns the path of the same video, 30 seconds long, in an MP4 in fragments, which keeps its
+/// frames' places there, and so has no index.
+pub fn fragmented_mp4() -> &'static Path {
+    &FRAGMENTED_MP4
+}
+
+/// Returns the path of the same video, 30 seconds long, in a recorded MKV, which has no index.
+pub fn recorded_mkv() -> &'static Path {
+    &RECORDED_MKV
+}
+
+/// Returns the path of the same video, 30 seconds long, in an MKV never finished: nothing points to
+/// its index, and it states no duration either.
+pub fn unfinished_mkv() -> &'static Path {
+    &UNFINISHED_MKV
+}
+
+/// Returns the path of the same video, 30 seconds long, in an AVI without its `idx1`, its index.
+pub fn avi_without_idx1() -> &'static Path {
+    &AVI_WITHOUT_IDX1
+}
+
+/// Returns the paths of the videos above, of 30 seconds, whose index can't be read.
+pub fn without_index() -> [&'static Path; 4] {
+    [
+        fragmented_mp4(),
+        recorded_mkv(),
+        unfinished_mkv(),
+        avi_without_idx1(),
+    ]
 }
 
 /// Returns the path of `two_sheets_mkv` as a damaged disk leaves it: its last tenth is zeros. It

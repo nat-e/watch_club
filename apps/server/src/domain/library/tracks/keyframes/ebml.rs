@@ -19,16 +19,13 @@ const NUMBER_MAX_LENGTH: usize = 8;
 pub(super) type ElementId = u32;
 
 /// An element of a file: what it is, and where it sits.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Element {
     pub id: ElementId,
-    /// Where its header starts in the file
-    pub position: u64,
     /// Where its content starts in the file
     pub content_position: u64,
     /// How long its content is, or None when it says it doesn't know, as one written while it was
     /// recorded does
-    pub content_length: Option<u64>,
+    content_length: Option<u64>,
 }
 
 impl Element {
@@ -45,7 +42,6 @@ impl Element {
             let header_length = bytes.len() - content.len();
             Self {
                 id: header.id,
-                position,
                 content_position: position + header_length as u64,
                 content_length: header.content_length,
             }

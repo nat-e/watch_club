@@ -291,9 +291,10 @@ struct Import<'a> {
     counts: ImportCounts,
 }
 
-/// What reading a candidate's file gives.
-enum CandidateReading<'a> {
+/// What an import does with the file of a candidate, once it's checked and read.
+enum PreparedCandidate<'a> {
     ToSave(MediaFileToSave),
+    /// To read whole, once every other file is saved
     Unindexed(UnindexedFile<'a>),
 }
 
@@ -332,9 +333,9 @@ impl<'a> Import<'a> {
         for batch in candidates.chunks(BATCH_SIZE) {
             let mut files = Vec::with_capacity(batch.len());
             for candidate in batch {
-                match self.read_candidate(candidate).await {
-                    Some(CandidateReading::ToSave(file)) => files.push(file),
-                    Some(CandidateReading::Unindexed(file)) => unindexed_files.push(file),
+                match self.prepare_candidate(candidate).await {
+                    Some(PreparedCandidate::ToSave(file)) => files.push(file),
+                    Some(PreparedCandidate::Unindexed(file)) => unindexed_files.push(file),
                     None => {}
                 }
             }
@@ -397,7 +398,7 @@ impl<'a> Import<'a> {
             );
 
             let contents = FileContents::Video(contents);
-            if let Some(file) = self.match_contents(candidate, checked, contents).await {
+            if let Some(file) = self.prepare_contents(candidate, checked, contents).await {
                 self.save(&[file]).await?;
             }
         }
@@ -428,10 +429,10 @@ impl<'a> Import<'a> {
     /// nothing changed, or when the file is skipped.
     ///
     /// The file is read when it's new, changed or the scope is All.
-    async fn read_candidate<'c>(
+    async fn prepare_candidate<'c>(
         &mut self,
         candidate: &'c ImportCandidate,
-    ) -> Option<CandidateReading<'c>> {
+    ) -> Option<PreparedCandidate<'c>> {
         let checked = match self.check_on_disk(candidate).await {
             Ok(checked) => checked,
             Err(error) => {
@@ -451,7 +452,7 @@ impl<'a> Import<'a> {
             let file = self
                 .add_subtitle_files(candidate, checked, FileUpdate::Unchanged, video_duration)
                 .await;
-            return Some(CandidateReading::ToSave(file));
+            return Some(PreparedCandidate::ToSave(file));
         }
 
         let full_path = self.folder.join(&candidate.path);
@@ -460,7 +461,7 @@ impl<'a> Import<'a> {
                 match tracks::read_video(&full_path).await {
                     Ok(VideoReading::Read(contents)) => FileContents::Video(contents),
                     Ok(VideoReading::NeedsWholeRead(video)) => {
-                        return Some(CandidateReading::Unindexed(UnindexedFile {
+                        return Some(PreparedCandidate::Unindexed(UnindexedFile {
                             candidate,
                             stamp: checked.stamp,
                             video,
@@ -474,9 +475,9 @@ impl<'a> Import<'a> {
             }
             MediaType::Ebook => ebook_contents(&full_path),
         };
-        self.match_contents(candidate, checked, contents)
+        self.prepare_contents(candidate, checked, contents)
             .await
-            .map(CandidateReading::ToSave)
+            .map(PreparedCandidate::ToSave)
     }
 
     /// Returns what to save of the candidate's file, which holds these contents: the Parts it holds
@@ -484,7 +485,7 @@ impl<'a> Import<'a> {
     ///
     /// A changed file keeps its Parts: its path, which says its Media, didn't change, and a manual
     /// match must survive it. A video that can't be read never gets here, which saves the TMDB calls.
-    async fn match_contents(
+    async fn prepare_contents(
         &mut self,
         candidate: &ImportCandidate,
         checked: CheckedFile,

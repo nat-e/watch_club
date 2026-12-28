@@ -4,7 +4,7 @@
 //! Every format WatchClub imports indexes its Keyframes: a Matroska file in its Cues, an MP4 in its
 //! sample tables and an AVI in its index. `read_index` reads it in a few reads. The rare video whose
 //! index is missing or can't be read, such as a Matroska file written as it was recorded or an MP4
-//! in fragments, only says the same through its frames: `packets` reads them all, which reads the
+//! in fragments, only says the same through its frames: `read_whole` reads them all, which reads the
 //! whole file.
 //!
 //! Each reader gives a Keyframe's time in its file's own times, the ones ffprobe reads, and
@@ -16,7 +16,7 @@ mod ebml;
 mod file;
 mod matroska;
 mod mp4;
-pub(super) mod packets;
+mod packets;
 
 use std::{path::Path, time::Duration};
 
@@ -42,6 +42,7 @@ pub(super) struct Timeline {
 
 /// One frame of a video track, as its file's index or ffprobe lists it: whether it's a Keyframe,
 /// when it shows, and how many bytes it takes.
+#[derive(Debug, PartialEq, Eq)]
 pub(super) struct Frame {
     pub is_keyframe: bool,
     pub time: Duration,
@@ -58,14 +59,20 @@ pub(super) enum Container {
     Avi,
 }
 
-/// Returns the Keyframes of the video's Default Video Track, in order, from the file's index.
+/// Returns what the file says of the video's Keyframes, in its index, and of how long it lasts.
 ///
-/// It fails when the file indexes none of them, such as a Matroska file without Cues, and when its
-/// index can't be read.
+/// It fails when the file states no duration, when it indexes no Keyframe, such as a Matroska file
+/// without Cues, and when its index can't be read.
 pub(super) async fn read_index(
     full_path: &Path,
     video: &PlayableVideo,
-) -> anyhow::Result<Vec<Keyframe>> {
+) -> anyhow::Result<Timeline> {
+    let duration = video
+        .probe
+        .format
+        .duration()
+        .context("ffprobe found no duration in the file")?;
+
     let container = video.container;
     let track = video.default_video_track();
     let video_track = VideoTrackPlace::of(&video.probe, track);
@@ -88,7 +95,35 @@ pub(super) async fn read_index(
     .context("the file's index was left unread")?
     .context("failed to read the Keyframes the file indexes")?;
 
-    checked(keyframes, video)
+    Ok(Timeline {
+        duration,
+        keyframes: checked(keyframes, video)?,
+    })
+}
+
+/// Reads every frame of the video's Default Video Track, and returns when its Keyframes show and how
+/// long it lasts: until its last frame ends.
+///
+/// It fails when ffprobe can't read the file, within 30 minutes, and when the frames make no video.
+/// Dropping the future stops ffprobe.
+pub(super) async fn read_whole(
+    full_path: &Path,
+    video: &PlayableVideo,
+) -> anyhow::Result<Timeline> {
+    let stream_index = video.default_video_track().stream_index;
+    let packets = packets::read_packets(full_path, stream_index).await?;
+
+    let ends_at = packets.iter().map(|packet| packet.ends_at).max();
+    let duration = ends_at
+        .unwrap_or_default()
+        .saturating_sub(video.starts_at());
+    anyhow::ensure!(!duration.is_zero(), "the frames of the file last no time");
+
+    let keyframes = keyframes_of(packets.into_iter().map(|packet| packet.frame));
+    Ok(Timeline {
+        duration,
+        keyframes: checked(keyframes, video)?,
+    })
 }
 
 /// Returns the Keyframes counted from the file's start and in order, or fails when there are none or
@@ -248,7 +283,7 @@ fn in_time_order(keyframes: &mut Vec<Keyframe>) {
 /// Videos that ffmpeg makes, and what ffprobe reads of their frames, which the readers of the
 /// indexes are checked against: an index must say what the frames themselves do.
 #[cfg(test)]
-pub(in crate::domain::library) mod test_videos {
+pub(super) mod test_videos {
     use std::{
         path::{Path, PathBuf},
         process::Command,
@@ -270,11 +305,7 @@ pub(in crate::domain::library) mod test_videos {
     /// Writes the same video to a pipe, as a recording is written, and returns its path: a file
     /// written that way says how long neither its Segment nor its Clusters are, and indexes
     /// nothing.
-    pub(in crate::domain::library) fn write_to_a_pipe(
-        folder: &Path,
-        name: &str,
-        seconds: u32,
-    ) -> PathBuf {
+    pub(super) fn write_to_a_pipe(folder: &Path, name: &str, seconds: u32) -> PathBuf {
         let path = folder.join(name);
         let format = match path.extension().and_then(|extension| extension.to_str()) {
             Some("mkv") => "matroska",
@@ -434,9 +465,19 @@ pub(in crate::domain::library) mod test_videos {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use tempfile::TempDir;
 
-    use super::{test_videos, *};
+    use super::{super::ffprobe, test_videos, *};
+
+    /// How far apart the times of the index and of the frames may be: ffprobe writes microseconds
+    const TIME_PRECISION: Duration = Duration::from_micros(2);
+
+    /// Returns what the file holds, from ffprobe.
+    async fn probe(path: &Path) -> PlayableVideo {
+        PlayableVideo::of(ffprobe::probe(path).await.unwrap()).unwrap()
+    }
 
     /// Returns a Keyframe at this second, holding these bytes.
     fn keyframe(seconds: f64, bytes: u64) -> Keyframe {
@@ -531,10 +572,9 @@ mod tests {
                 "0",
             ],
         );
-        let probe = super::super::ffprobe::probe(&path).await.unwrap();
-        let video = PlayableVideo::of(probe).unwrap();
+        let video = probe(&path).await;
 
-        let keyframes = read_index(&path, &video).await.unwrap();
+        let keyframes = read_index(&path, &video).await.unwrap().keyframes;
 
         // The file's own times start a minute in, where its Keyframes start at nothing
         let starts_at = Duration::from_secs_f64(test_videos::start_time(&path));
@@ -558,16 +598,65 @@ mod tests {
         let whole = test_videos::write(folder.path(), "whole.mp4", 4, &[]);
         let path = folder.path().join("trimmed.mp4");
         test_videos::copy_from(&whole, &path, "1.35");
-        let probe = super::super::ffprobe::probe(&path).await.unwrap();
-        let video = PlayableVideo::of(probe).unwrap();
+        let video = probe(&path).await;
 
-        let keyframes = read_index(&path, &video).await.unwrap();
+        let keyframes = read_index(&path, &video).await.unwrap().keyframes;
 
         let (keyframe_times, _) = test_videos::packets(&path);
         let times: Vec<Duration> = keyframes.iter().map(|keyframe| keyframe.time).collect();
         assert_eq!(times, keyframe_times);
         // The frames the edit list cut out show at the start, where the Player plays from
         assert_eq!(keyframes[0].time, Duration::ZERO);
+    }
+
+    #[tokio::test]
+    async fn reads_in_the_frames_what_the_index_says_of_the_same_video() {
+        let folder = TempDir::new().unwrap();
+        let starts_late = ["-output_ts_offset", "60"];
+        for (name, extra_args) in [
+            ("video.mp4", &[][..]),
+            ("video.mkv", &[]),
+            ("video.avi", &[]),
+            ("late.mkv", &starts_late),
+        ] {
+            let path = test_videos::write(folder.path(), name, 4, extra_args);
+            let video = probe(&path).await;
+
+            let timeline = read_whole(&path, &video).await.unwrap();
+
+            let from_the_index = read_index(&path, &video).await.unwrap().keyframes;
+            assert_eq!(timeline.keyframes.len(), from_the_index.len(), "{name}");
+            for (keyframe, indexed) in timeline.keyframes.iter().zip(&from_the_index) {
+                let difference = keyframe.time.abs_diff(indexed.time);
+                assert!(difference <= TIME_PRECISION, "{name}: {difference:?}");
+            }
+            // It counts the video's own bytes, where an MKV's index counts every track's
+            let (_, video_bytes) = test_videos::packets(&path);
+            let bytes: u64 = timeline
+                .keyframes
+                .iter()
+                .map(|keyframe| keyframe.bytes)
+                .sum();
+            assert_eq!(bytes, video_bytes, "{name}");
+            assert_eq!(timeline.duration.as_secs_f64().round(), 4.0, "{name}");
+        }
+    }
+
+    #[tokio::test]
+    async fn fails_for_a_file_without_a_frame() {
+        let folder = TempDir::new().unwrap();
+        let path = test_videos::write_to_a_pipe(folder.path(), "recorded.mkv", 2);
+        let video = probe(&path).await;
+        // Its first Cluster, and everything after, never got written
+        let mut bytes = fs::read(&path).unwrap();
+        let cluster = bytes
+            .windows(4)
+            .position(|id| id == [0x1F, 0x43, 0xB6, 0x75])
+            .unwrap();
+        bytes.truncate(cluster);
+        fs::write(&path, bytes).unwrap();
+
+        assert!(read_whole(&path, &video).await.is_err());
     }
 
     #[test]

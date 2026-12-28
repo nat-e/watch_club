@@ -826,7 +826,7 @@ async fn saves_every_other_file_before_it_reads_one_whole(db: PgPool) {
     let folder = SourceFolder::new();
     // The first by path
     let unindexed = "a.mp4";
-    folder.write_old_video(unindexed, &videos::without_index()[0]);
+    folder.write_old_video(unindexed, videos::fragmented_mp4());
     // More than a batch
     for number in 0..21 {
         folder.write_video(&format!("b{number}.mkv"), videos::short());
@@ -858,7 +858,7 @@ async fn waits_for_a_file_to_settle_before_it_reads_it_whole(db: PgPool) {
     let tmdb = FakeTmdb::start().await;
     answer_empty_search(&tmdb).await;
     let folder = SourceFolder::new();
-    let video = &videos::without_index()[0];
+    let video = videos::fragmented_mp4();
     let hour = Duration::from_hours(1);
     folder.write_video_dated("copying.mp4", video, SystemTime::now());
     folder.write_video_dated("future.mp4", video, SystemTime::now() + hour);
@@ -888,7 +888,7 @@ async fn leaves_a_file_that_changes_before_it_is_read_whole_to_the_next_import(d
     let db = watch_club::db::instrument(db);
     let tmdb = FakeTmdb::start().await;
     let folder = SourceFolder::new();
-    folder.write_old_video("a.mp4", &videos::without_index()[0]);
+    folder.write_old_video("a.mp4", videos::fragmented_mp4());
     folder.write_video("b.mkv", videos::short());
     // The import looks for b's Movie once it has checked a, and before it reads any file whole
     let changed_file = folder.0.path().join("a.mp4");
@@ -929,7 +929,7 @@ async fn finishes_without_whole_reads_when_the_server_stops(db: PgPool) {
     let tmdb = FakeTmdb::start().await;
     answer_empty_search(&tmdb).await;
     let folder = SourceFolder::new();
-    folder.write_old_video("a.mp4", &videos::without_index()[0]);
+    folder.write_old_video("a.mp4", videos::fragmented_mp4());
     let source_id = create_folder_source(&db, &folder).await;
     let shutdown = CancellationToken::new();
     let context = AppContext {
@@ -3077,7 +3077,7 @@ async fn import_downloaded_files_leaves_a_video_without_an_index_to_the_media_im
     let radarr = FakeServarr::radarr().await;
     let folder = SourceFolder::new();
     let adelie = "Adélie (2003)/Adélie (2003).mp4";
-    folder.write_old_video(adelie, &videos::without_index()[0]);
+    folder.write_old_video(adelie, videos::fragmented_mp4());
     let movie = fake_servarr::movie(7, fake_tmdb::MOVIE_ID, "Adélie", 2003, adelie);
     radarr.answer_movie(movie.clone()).await;
     radarr.answer_movies(vec![movie]).await;

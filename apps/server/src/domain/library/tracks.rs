@@ -24,12 +24,10 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-#[cfg(test)]
-pub(in crate::domain::library) use self::keyframes::test_videos;
 pub(in crate::domain::library) use self::languages::canonical_tag;
 use self::{
     ffprobe::Probe,
-    keyframes::{Container, Timeline, as_f64, packets},
+    keyframes::{Container, Timeline, as_f64},
 };
 pub(crate) use self::{
     languages::{
@@ -287,7 +285,7 @@ impl UnindexedVideo {
     /// Reads every frame of its Default Video Track, within 30 minutes, and returns what the video
     /// holds. Dropping the future stops ffprobe.
     pub async fn read_whole(&self) -> anyhow::Result<VideoContents> {
-        let timeline = packets::read(&self.full_path, &self.video).await?;
+        let timeline = keyframes::read_whole(&self.full_path, &self.video).await?;
         Ok(self.video.contents(timeline))
     }
 }
@@ -303,7 +301,7 @@ pub(in crate::domain::library) async fn read_video(
     let probe = ffprobe::probe(full_path).await?;
     let video = PlayableVideo::of(probe)?;
 
-    let reading = match read_timeline(full_path, &video).await {
+    let reading = match keyframes::read_index(full_path, &video).await {
         Ok(timeline) => VideoReading::Read(video.contents(timeline)),
         Err(reason) => VideoReading::NeedsWholeRead(UnindexedVideo {
             full_path: full_path.to_owned(),
@@ -312,20 +310,6 @@ pub(in crate::domain::library) async fn read_video(
         }),
     };
     Ok(reading)
-}
-
-/// Returns what the file says of its Keyframes, in its index, and of how long it lasts.
-async fn read_timeline(full_path: &Path, video: &PlayableVideo) -> anyhow::Result<Timeline> {
-    let duration = video
-        .probe
-        .format
-        .duration()
-        .context("ffprobe found no duration in the file")?;
-    let keyframes = keyframes::read_index(full_path, video).await?;
-    Ok(Timeline {
-        duration,
-        keyframes,
-    })
 }
 
 /// Returns whether the file is a video an import brings in, from its name: the three formats whose

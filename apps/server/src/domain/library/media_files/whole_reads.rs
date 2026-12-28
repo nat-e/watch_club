@@ -3,6 +3,7 @@
 
 use std::{
     collections::HashMap,
+    future::Future,
     path::{Path, PathBuf},
     sync::{Arc, Mutex, MutexGuard, PoisonError},
     time::Duration,
@@ -56,22 +57,32 @@ impl WholeReads {
         video: &UnindexedVideo,
         stamp: &FileStamp,
     ) -> anyhow::Result<VideoContents> {
+        self.run(video.full_path(), stamp, video.read_whole()).await
+    }
+
+    /// Runs this read of the file at the path, unless it's left for a later import, as `read` says.
+    async fn run<T>(
+        &self,
+        full_path: &Path,
+        stamp: &FileStamp,
+        read: impl Future<Output = anyhow::Result<T>>,
+    ) -> anyhow::Result<T> {
         anyhow::ensure!(
             is_settled(stamp),
             "the file changed less than 5 minutes ago, so it may still be copying"
         );
         anyhow::ensure!(
-            !self.failed_recently(video.full_path(), stamp),
+            !self.failed_recently(full_path, stamp),
             "reading the whole file failed less than 24 hours ago"
         );
 
-        let Some(result) = self.shutdown.run_until_cancelled(video.read_whole()).await else {
+        let Some(result) = self.shutdown.run_until_cancelled(read).await else {
             anyhow::bail!("the server is stopping");
         };
 
         // The disk can go offline while ffprobe reads, which says nothing of the file
-        if result.is_err() && tokio::fs::File::open(video.full_path()).await.is_ok() {
-            self.remember_failure(video.full_path(), *stamp);
+        if result.is_err() && tokio::fs::File::open(full_path).await.is_ok() {
+            self.remember_failure(full_path, *stamp);
         }
         result
     }
@@ -116,49 +127,13 @@ fn is_settled(stamp: &FileStamp) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use std::{fs, fs::File, process::Command};
+    use std::future::{self, Ready};
 
     use jiff::SignedDuration;
-    use tempfile::TempDir;
+    use tempfile::NamedTempFile;
     use tokio::time;
 
     use super::*;
-    use crate::domain::library::tracks::{self, VideoReading, test_videos};
-
-    /// A video without an index, in a folder of its own.
-    struct TestVideo {
-        _folder: TempDir,
-        path: PathBuf,
-        bytes: Vec<u8>,
-        unindexed: UnindexedVideo,
-    }
-
-    impl TestVideo {
-        async fn write() -> Self {
-            let folder = TempDir::new().unwrap();
-            let path = test_videos::write_to_a_pipe(folder.path(), "recorded.mkv", 2);
-            let bytes = fs::read(&path).unwrap();
-            let reading = tracks::read_video(&path).await.unwrap();
-            let VideoReading::NeedsWholeRead(unindexed) = reading else {
-                panic!("a recorded file has no index");
-            };
-            Self {
-                _folder: folder,
-                path,
-                bytes,
-                unindexed,
-            }
-        }
-
-        /// Makes reads of the file fail.
-        fn damage(&self) {
-            fs::write(&self.path, "not a video").unwrap();
-        }
-
-        fn repair(&self) {
-            fs::write(&self.path, &self.bytes).unwrap();
-        }
-    }
 
     /// Returns the stamp of a file that changed this long ago.
     fn stamp_of_age(age: SignedDuration) -> FileStamp {
@@ -174,103 +149,85 @@ mod tests {
         WholeReads::new(CancellationToken::new())
     }
 
-    #[test]
-    fn counts_a_file_as_settled_5_minutes_after_its_last_change_or_when_its_date_is_wrong() {
-        assert!(!is_settled(&stamp_of_age(SignedDuration::from_mins(4))));
-        assert!(is_settled(&stamp_of_age(SignedDuration::from_mins(5))));
-        assert!(is_settled(&stamp_of_age(SignedDuration::from_hours(-1))));
+    /// A read that works.
+    fn working_read() -> Ready<anyhow::Result<()>> {
+        future::ready(Ok(()))
+    }
+
+    /// A read that fails, as one of a damaged file does.
+    fn failing_read() -> Ready<anyhow::Result<()>> {
+        future::ready(Err(anyhow::anyhow!("the file is damaged")))
     }
 
     #[tokio::test]
+    async fn reads_a_file_only_once_it_settled() {
+        let file = NamedTempFile::new().unwrap();
+        let whole_reads = whole_reads();
+        let read = async |age| {
+            let stamp = stamp_of_age(age);
+            whole_reads.run(file.path(), &stamp, working_read()).await
+        };
+
+        let error = read(SignedDuration::from_mins(4)).await.unwrap_err();
+        assert!(error.to_string().contains("copying"), "{error:#}");
+        read(SignedDuration::from_mins(5)).await.unwrap();
+        // Dated in the future, which says nothing
+        read(SignedDuration::from_hours(-1)).await.unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn reads_a_file_that_failed_again_once_it_changes_or_a_day_passes() {
-        let video = TestVideo::write().await;
+        let file = NamedTempFile::new().unwrap();
         let whole_reads = whole_reads();
         let stamp = stamp_of_age(SignedDuration::from_hours(1));
-        video.damage();
-        whole_reads
-            .read(&video.unindexed, &stamp)
-            .await
-            .unwrap_err();
-        // Reading it would now work, so only the memory of the failure stops it
-        video.repair();
-
-        let error = whole_reads
-            .read(&video.unindexed, &stamp)
-            .await
-            .unwrap_err();
-        assert!(error.to_string().contains("24 hours"), "{error:#}");
-
         let changed = stamp_of_age(SignedDuration::from_hours(2));
-        whole_reads.read(&video.unindexed, &changed).await.unwrap();
+        let read = async |stamp| whole_reads.run(file.path(), stamp, working_read()).await;
+        whole_reads
+            .run(file.path(), &stamp, failing_read())
+            .await
+            .unwrap_err();
 
-        // Paused only for the jump, as a paused clock would run out ffprobe's time
-        time::pause();
+        let error = read(&stamp).await.unwrap_err();
+        assert!(error.to_string().contains("24 hours"), "{error:#}");
+        read(&changed).await.unwrap();
+
         time::advance(RETRY_AFTER).await;
-        time::resume();
-        whole_reads.read(&video.unindexed, &stamp).await.unwrap();
+        read(&stamp).await.unwrap();
     }
 
     #[tokio::test]
     async fn tries_a_file_that_didnt_open_again_at_once() {
-        let video = TestVideo::write().await;
+        let file = NamedTempFile::new().unwrap();
+        let path = file.path().to_owned();
         let whole_reads = whole_reads();
         let stamp = stamp_of_age(SignedDuration::from_hours(1));
-        fs::remove_file(&video.path).unwrap();
+        file.close().unwrap();
         whole_reads
-            .read(&video.unindexed, &stamp)
+            .run(&path, &stamp, failing_read())
             .await
             .unwrap_err();
-        video.repair();
 
-        whole_reads.read(&video.unindexed, &stamp).await.unwrap();
-    }
-
-    /// Returns whether an ffprobe reads the file.
-    fn is_read(path: &Path) -> bool {
-        Command::new("pgrep")
-            .arg("-f")
-            .arg(path)
-            .output()
-            .unwrap()
-            .status
-            .success()
+        whole_reads
+            .run(&path, &stamp, working_read())
+            .await
+            .unwrap();
     }
 
     #[tokio::test]
-    async fn stops_ffprobe_and_remembers_no_failure_when_the_server_stops() {
-        let video = TestVideo::write().await;
+    async fn stops_the_read_and_remembers_no_failure_when_the_server_stops() {
+        let file = NamedTempFile::new().unwrap();
         let shutdown = CancellationToken::new();
         let whole_reads = WholeReads::new(shutdown.clone());
         let stamp = stamp_of_age(SignedDuration::from_hours(1));
-        // A pipe that says nothing, which ffprobe goes on reading while it's held open
-        fs::remove_file(&video.path).unwrap();
-        let made = Command::new("mkfifo").arg(&video.path).status().unwrap();
-        assert!(made.success());
-        let _pipe = File::options()
-            .read(true)
-            .write(true)
-            .open(&video.path)
-            .unwrap();
+        let endless_read = future::pending::<anyhow::Result<()>>();
 
-        let stop_once_it_reads = async {
-            while !is_read(&video.path) {
-                time::sleep(Duration::from_millis(10)).await;
-            }
-            shutdown.cancel();
-        };
-        let (result, ()) = tokio::join!(
-            whole_reads.read(&video.unindexed, &stamp),
-            stop_once_it_reads
-        );
+        // The read starts first, as `join` polls them in order
+        let (result, ()) =
+            tokio::join!(whole_reads.run(file.path(), &stamp, endless_read), async {
+                shutdown.cancel();
+            });
 
         assert!(result.unwrap_err().to_string().contains("stopping"));
         assert!(whole_reads.failed().is_empty());
-        time::timeout(Duration::from_secs(10), async {
-            while is_read(&video.path) {
-                time::sleep(Duration::from_millis(10)).await;
-            }
-        })
-        .await
-        .expect("ffprobe ends with the server");
     }
 }

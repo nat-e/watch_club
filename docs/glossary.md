@@ -205,7 +205,7 @@ The **Video Track** a **Media File** plays: the one its file marks default, else
 How sharp a **Media File**'s video is, from the size of the pictures of its **Default Video Track**: SD, 720p, 1080p or 4K. A wide film, whose pictures are less high as they leave out the black bars, keeps the **Definition** it would have with them.
 
 **Keyframe**:
-A frame of a **Media File**'s video that shows on its own, without the frames before it: where its video can be cut. WatchClub keeps when each one shows and the bytes of video it holds up to the next, exact in an MP4 and an AVI, and an estimate in an MKV, whose index counts every track together. A file without an index is read whole, which gives them exactly.
+A frame of a **Media File**'s video that shows on its own, without the frames before it: where its video can be cut. WatchClub keeps when each one shows and the bytes of video it holds up to the next, exact in an MP4 and an AVI, and an estimate in an MKV, whose index counts every track together. A file without an index or a duration is read whole, which gives them exactly.
 
 **Audio Track**:
 A sound stream in a **Media File**'s video, such as the dialogue in one language, a commentary or an audio description.

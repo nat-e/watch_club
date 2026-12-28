@@ -33,7 +33,7 @@ sequenceDiagram
     end
     Server->>Database: saves the batch as Media Files, with their tracks and Keyframes, the Parts they hold and their Subtitle Files
   end
-  loop each video without an index, in a Media Import
+  loop each video without an index or a duration, in a Media Import
     Server->>Filesystem: reads the whole video with ffprobe
     Server->>Database: finds its Media and saves it, as above
   end
