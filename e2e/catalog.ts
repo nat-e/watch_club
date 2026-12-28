@@ -3,8 +3,8 @@ import type {EpisodeRef} from './api.ts';
 import type {SearchedContent} from './fixtures.ts';
 
 /**
- * A TV Show, of which the catalog has only some Episodes. Its Episodes 1, 2 and 3–4, which are one file, are in
- * SD and in 720p, its Episode 8 in SD alone, and its Episode 7 is missing.
+ * A TV Show. Its Episodes 2 and 3–4, which are one file, are in SD and in 720p, its Episode 8 is in SD
+ * alone, and its Episode 7 is missing.
  */
 export const TV_SHOW: SearchedContent = {
   title: 'BBS: The Documentary',

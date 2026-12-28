@@ -37,10 +37,10 @@ test('A User makes a Playlist from a Movie, then renames it', async ({
       case 'ios':
         await screen.getByRole('button', playlist, {selected: true}).waitFor();
         break;
-      // Its checkboxes have no name, beside the texts of their rows
+      // Its checkboxes have no name, beside the texts of their rows. The new Playlist's comes last
       case 'android':
         await screen.getByText('Weekend').waitFor();
-        await expect(screen.getByRole('checkbox')).toBeChecked();
+        await expect(screen.getByRole('checkbox').last()).toBeChecked();
         break;
     }
     await (platform === 'android' ? closePopup() : button('Done').tap());

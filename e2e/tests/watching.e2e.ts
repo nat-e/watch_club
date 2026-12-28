@@ -1,5 +1,5 @@
 import type {Browser} from '@e2e-dev/web';
-import {expect} from 'e2e';
+import {expect, type Locator, type Screen} from 'e2e';
 import {finishEpisode, playOnNewScreen, stopInEpisode, suggestedFile} from '../api.ts';
 import {TV_SHOW, tvShowEpisode} from '../catalog.ts';
 import {test} from '../fixtures.ts';
@@ -87,17 +87,18 @@ test('A User watches Episodes one after the other', {timeout: 300_000}, async ({
     });
   }
 
-  // In the middle of its 4 minutes. It plays on a Screen that takes over from the Player, which closes first
-  await showPlayerControls();
-  await screen.getByRole('button', 'Back').tap();
-  const fifthEpisode = await stopInEpisode(user, tvShowEpisode(5), /* seconds= */ 120);
+  const resume = 'Resume plays another Episode from where the User stopped';
+  const fifthEpisode = await test.step(resume, async () => {
+    // Before the API plays on a Screen of its own, which would stop the Player
+    await showPlayerControls();
+    await screen.getByRole('button', 'Back').tap();
+    // In the middle of its 4 minutes
+    const episode = await stopInEpisode(user, tvShowEpisode(5), /* seconds= */ 120);
 
-  await test.step('Resume plays another Episode from where the User stopped', async () => {
     await button('Resume S01E05').tap();
     await playVersion();
-    await expect
-      .poll(fifthEpisode.watchedPercent, {timeout: POSITION_SAVE_TIMEOUT})
-      .toBeGreaterThan(51);
+    await expect.poll(episode.watchedPercent, {timeout: POSITION_SAVE_TIMEOUT}).toBeGreaterThan(51);
+    return episode;
   });
 
   await test.step('The Player counts down at the end of the Episode, then plays the next', async () => {
@@ -112,20 +113,9 @@ test('A User watches Episodes one after the other', {timeout: 300_000}, async ({
       await play.waitFor();
       const watchedPercent = (await fifthEpisode.watchedPercent()) ?? 0;
       // iOS gives the role of a slider no name to React Native's adjustable views
-      const seekBar = await (platform === 'ios'
-        ? screen.getByLabel('Seek')
-        : screen.getByRole('slider', /^Seek/)
-      )
-        .first()
-        .boundingBox();
-      if (seekBar === null) {
-        throw new Error('the seek bar is off the screen');
-      }
-      const pointAt = (percent: number) => ({
-        x: seekBar.x + (seekBar.width * percent) / 100,
-        y: seekBar.y + seekBar.height / 2,
-      });
-      await screen.swipe({from: pointAt(watchedPercent), to: pointAt(90), duration: 1000});
+      const seekBar =
+        platform === 'ios' ? screen.getByLabel('Seek') : screen.getByRole('slider', /^Seek/);
+      await dragSeekBar(screen, seekBar.first(), {fromPercent: watchedPercent, toPercent: 90});
       await play.tap();
     }
     await expect(button('Cancel')).toBeVisible({timeout: 45_000});
@@ -149,4 +139,21 @@ async function jumpTo(browser: Browser, seconds: number): Promise<void> {
     }
     return null;
   }, seconds);
+}
+
+/** Drags the seek bar of the phone's Player from where the video is to another part of it. */
+async function dragSeekBar(
+  screen: Screen,
+  seekBar: Locator,
+  {fromPercent, toPercent}: {fromPercent: number; toPercent: number},
+): Promise<void> {
+  const box = await seekBar.boundingBox();
+  if (box === null) {
+    throw new Error('the seek bar is off the screen');
+  }
+  const pointAt = (percent: number) => ({
+    x: box.x + (box.width * percent) / 100,
+    y: box.y + box.height / 2,
+  });
+  await screen.swipe({from: pointAt(fromPercent), to: pointAt(toPercent), duration: 1000});
 }

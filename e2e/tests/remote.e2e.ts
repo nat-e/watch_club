@@ -25,18 +25,18 @@ test('The Remote controls what plays on another Screen', {timeout: 300_000}, asy
   const pause = screen.getByRole('button', 'Pause');
   const play = screen.getByRole('button', /^Play$/);
 
-  await openSection('Browse');
-  // The app is already open: nothing reloads it
-  const tv = await playOnScreen({
-    ...tvShowEpisode(5),
-    kind: 'tv',
-    screenName: 'Living Room',
-    positionSeconds: 0,
-  });
-
-  await test.step('The Screen bar shows what the TV plays', async () => {
+  const tv = await test.step('The Screen bar shows what the TV plays', async () => {
+    await openSection('Browse');
+    // The app is already open: nothing reloads it
+    const livingRoom = await playOnScreen({
+      ...tvShowEpisode(5),
+      kind: 'tv',
+      screenName: 'Living Room',
+      positionSeconds: 0,
+    });
     // An Emulator is slow to show it just after signing in
     await expect(screenBar('Living Room')).toBeVisible({timeout: 30_000});
+    return livingRoom;
   });
 
   if (platform !== 'web') {

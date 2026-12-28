@@ -43,6 +43,8 @@ export default defineConfig({
       app: {bundleId: BUNDLE_ID, permissions: 'all'},
     },
   ],
+  // A screen can take over 5 seconds to open on an Emulator that just started
+  assertionTimeout: 15_000,
   // The tests of every target share the test stack, and a Mac is slow with two phones: one runs at a
   // time
   workers: 1,
