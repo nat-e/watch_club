@@ -2,13 +2,13 @@
 //! holds, up to the next.
 //!
 //! Every format WatchClub imports indexes its Keyframes: a Matroska file in its Cues, an MP4 in its
-//! sample tables and an AVI in its index. Reading an index takes a few reads, where the frames say
-//! the same at the cost of reading the whole file, so an import never reads one. A video whose
+//! sample tables and an AVI in its index. `read_index` reads it in a few reads. The rare video whose
 //! index is missing or can't be read, such as a Matroska file written as it was recorded or an MP4
-//! in fragments, is skipped like a file ffprobe can't read, and the next import tries it again.
+//! in fragments, only says the same through its frames: `packets` reads them all, which reads the
+//! whole file.
 //!
-//! Each reader gives a Keyframe's time in its file's own times, the ones ffprobe reads, and `read`
-//! counts them from the file's first frame, which is where ffmpeg's `-ss` counts from: a file
+//! Each reader gives a Keyframe's time in its file's own times, the ones ffprobe reads, and
+//! `checked` counts them from the file's first frame, which is where ffmpeg's `-ss` counts from: a file
 //! whose times start late, such as one cut out of a recording, still plays from nothing.
 
 mod avi;
@@ -16,12 +16,13 @@ mod ebml;
 mod file;
 mod matroska;
 mod mp4;
+pub(super) mod packets;
 
 use std::{path::Path, time::Duration};
 
 use anyhow::Context;
 
-use super::{Keyframe, VideoTrack, ffprobe::Probe};
+use super::{Keyframe, PlayableVideo, VideoTrack, ffprobe::Probe};
 
 /// Which of a file's video tracks to read the Keyframes of, as its index names it: its place among
 /// them, and how many ffprobe found, which says whether the places can be trusted.
@@ -31,8 +32,16 @@ pub(super) struct VideoTrackPlace {
     count: usize,
 }
 
-/// One frame of a video track, as its file's index lists it: whether it's a Keyframe, when it
-/// shows, and how many bytes it takes.
+/// When a video's Keyframes show, and how long it lasts.
+#[derive(Debug)]
+pub(super) struct Timeline {
+    pub duration: Duration,
+    /// Those of its Default Video Track, in order
+    pub keyframes: Vec<Keyframe>,
+}
+
+/// One frame of a video track, as its file's index or ffprobe lists it: whether it's a Keyframe,
+/// when it shows, and how many bytes it takes.
 pub(super) struct Frame {
     pub is_keyframe: bool,
     pub time: Duration,
@@ -49,36 +58,27 @@ pub(super) enum Container {
     Avi,
 }
 
-/// Returns the track's Keyframes, in order, from the file's index.
+/// Returns the Keyframes of the video's Default Video Track, in order, from the file's index.
 ///
 /// It fails when the file indexes none of them, such as a Matroska file without Cues, and when its
-/// index can't be read: no Player could cut the video, so the import skips the file.
-pub(super) async fn read(
-    path: &Path,
-    probe: &Probe,
-    track: &VideoTrack,
+/// index can't be read.
+pub(super) async fn read_index(
+    full_path: &Path,
+    video: &PlayableVideo,
 ) -> anyhow::Result<Vec<Keyframe>> {
-    let format = &probe.format.name;
-    let Some(container) = Container::of(format) else {
-        anyhow::bail!("WatchClub reads no index of a {format} file");
-    };
-    let video_track = VideoTrackPlace::of(probe, track);
+    let container = video.container;
+    let track = video.default_video_track();
+    let video_track = VideoTrackPlace::of(&video.probe, track);
     // Only a Matroska file's Keyframes need what it states of its bit rates: its Cues count every
     // track's bytes together, where an MP4 and an AVI count the video's own
     let bit_rates = match container {
-        Container::Matroska => matroska::StatedBitRates::of(probe, track),
+        Container::Matroska => matroska::StatedBitRates::of(&video.probe, track),
         Container::Mp4 | Container::Avi => None,
     };
-    let file_starts_at = probe.format.start_time().unwrap_or_default();
-    // Every Keyframe holds bytes of the file, so its size bounds them all
-    let file_bytes = probe
-        .format
-        .size()
-        .context("ffprobe found no size of the file")?;
 
     // Reading an index seeks through the file and walks its tables, which both belong off the
     // runtime
-    let file = path.to_owned();
+    let file = full_path.to_owned();
     let keyframes = tokio::task::spawn_blocking(move || match container {
         Container::Matroska => matroska::read_keyframes(&file, video_track, bit_rates),
         Container::Mp4 => mp4::read_keyframes(&file, video_track),
@@ -86,14 +86,21 @@ pub(super) async fn read(
     })
     .await
     .context("the file's index was left unread")?
-    .with_context(|| format!("failed to read the Keyframes a {format} file indexes"))?;
+    .context("failed to read the Keyframes the file indexes")?;
 
-    let mut keyframes = from_the_files_start(keyframes, file_starts_at);
+    checked(keyframes, video)
+}
+
+/// Returns the Keyframes counted from the file's start and in order, or fails when there are none or
+/// they don't fit in the file. Both reads end with it.
+fn checked(keyframes: Vec<Keyframe>, video: &PlayableVideo) -> anyhow::Result<Vec<Keyframe>> {
+    let mut keyframes = from_the_files_start(keyframes, video.starts_at());
     in_time_order(&mut keyframes);
-    anyhow::ensure!(!keyframes.is_empty(), "the file indexes no Keyframe");
+
+    anyhow::ensure!(!keyframes.is_empty(), "the file holds no Keyframe");
     anyhow::ensure!(
-        fit_in_the_file(&keyframes, file_bytes),
-        "the file indexes a Keyframe of more bytes than it holds"
+        fit_in_the_file(&keyframes, video.file_bytes),
+        "a Keyframe holds more bytes than the file"
     );
     Ok(keyframes)
 }
@@ -152,7 +159,7 @@ impl Container {
     ///
     /// ffprobe names every format of a container's family, of which an import brings in the one
     /// extension `of_extension` takes: a file named `.mkv` holding `WebM` is read all the same.
-    fn of(format: &str) -> Option<Self> {
+    pub(super) fn of(format: &str) -> Option<Self> {
         format.split(',').find_map(|name| match name {
             "matroska" | "webm" => Some(Self::Matroska),
             "mov" | "mp4" | "m4a" => Some(Self::Mp4),
@@ -216,7 +223,7 @@ fn from_the_files_start(keyframes: Vec<Keyframe>, file_starts_at: Duration) -> V
 /// than it does.
 ///
 /// Only a damaged index gives a Keyframe more bytes, by placing the next one further on than the
-/// file ends. The video is skipped then, rather than fail the import that saves it.
+/// file ends.
 fn fit_in_the_file(keyframes: &[Keyframe], file_bytes: u64) -> bool {
     keyframes
         .iter()
@@ -241,7 +248,7 @@ fn in_time_order(keyframes: &mut Vec<Keyframe>) {
 /// Videos that ffmpeg makes, and what ffprobe reads of their frames, which the readers of the
 /// indexes are checked against: an index must say what the frames themselves do.
 #[cfg(test)]
-pub(super) mod test_videos {
+pub(in crate::domain::library) mod test_videos {
     use std::{
         path::{Path, PathBuf},
         process::Command,
@@ -263,7 +270,11 @@ pub(super) mod test_videos {
     /// Writes the same video to a pipe, as a recording is written, and returns its path: a file
     /// written that way says how long neither its Segment nor its Clusters are, and indexes
     /// nothing.
-    pub(super) fn write_to_a_pipe(folder: &Path, name: &str, seconds: u32) -> PathBuf {
+    pub(in crate::domain::library) fn write_to_a_pipe(
+        folder: &Path,
+        name: &str,
+        seconds: u32,
+    ) -> PathBuf {
         let path = folder.join(name);
         let format = match path.extension().and_then(|extension| extension.to_str()) {
             Some("mkv") => "matroska",
@@ -521,10 +532,9 @@ mod tests {
             ],
         );
         let probe = super::super::ffprobe::probe(&path).await.unwrap();
-        let video_tracks = super::super::video_tracks(&probe);
-        let track = super::super::default_video_track(&video_tracks).unwrap();
+        let video = PlayableVideo::of(probe).unwrap();
 
-        let keyframes = read(&path, &probe, track).await.unwrap();
+        let keyframes = read_index(&path, &video).await.unwrap();
 
         // The file's own times start a minute in, where its Keyframes start at nothing
         let starts_at = Duration::from_secs_f64(test_videos::start_time(&path));
@@ -549,10 +559,9 @@ mod tests {
         let path = folder.path().join("trimmed.mp4");
         test_videos::copy_from(&whole, &path, "1.35");
         let probe = super::super::ffprobe::probe(&path).await.unwrap();
-        let video_tracks = super::super::video_tracks(&probe);
-        let track = super::super::default_video_track(&video_tracks).unwrap();
+        let video = PlayableVideo::of(probe).unwrap();
 
-        let keyframes = read(&path, &probe, track).await.unwrap();
+        let keyframes = read_index(&path, &video).await.unwrap();
 
         let (keyframe_times, _) = test_videos::packets(&path);
         let times: Vec<Duration> = keyframes.iter().map(|keyframe| keyframe.time).collect();

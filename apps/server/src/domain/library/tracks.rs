@@ -14,17 +14,23 @@ mod titles;
 use std::{
     fmt::{self, Display, Formatter},
     iter,
-    path::Path,
+    path::{Path, PathBuf},
     str::FromStr,
     time::Duration,
 };
 
+use anyhow::Context;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use self::ffprobe::Probe;
+#[cfg(test)]
+pub(in crate::domain::library) use self::keyframes::test_videos;
 pub(in crate::domain::library) use self::languages::canonical_tag;
+use self::{
+    ffprobe::Probe,
+    keyframes::{Container, Timeline, as_f64, packets},
+};
 pub(crate) use self::{
     languages::{
         filter_by_language, language_of, region_of, same_language, spoken_language_of, tag_in_title,
@@ -85,9 +91,10 @@ pub struct VideoContents {
 /// A Keyframe of a video: when it shows, and how many bytes of video it starts, up to the next
 /// one.
 ///
-/// An MP4 and an AVI say how many bytes their video's own frames take. A Matroska file says only
-/// how many bytes every track takes together, which the bit rates it states take the other tracks
-/// out of, so its Keyframes' bytes are an estimate.
+/// The indexes of an MP4 and an AVI say how many bytes their video's own frames take, and so do the
+/// frames of a video read whole. A Matroska file's index says only how many bytes every track takes
+/// together, which the bit rates it states take the other tracks out of, so its Keyframes' bytes are
+/// an estimate.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Keyframe {
     pub time: Duration,
@@ -248,30 +255,86 @@ impl Definition {
     }
 }
 
-/// Reads the video with ffprobe, and returns what it holds, with its tracks corrected and the
-/// Keyframes of its Default Video Track.
+/// What reading a video without going through its frames gives.
+pub(in crate::domain::library) enum VideoReading {
+    Read(VideoContents),
+    /// Its index or its duration is missing: only its frames say what they hold
+    NeedsWholeRead(UnindexedVideo),
+}
+
+/// A video a Player could play, whose file doesn't say when its Keyframes show or how long it lasts.
 ///
-/// It fails when ffprobe can't read the file, when the file has no video stream or no duration, and
-/// when it indexes no Keyframe: no Player could play it.
-pub(in crate::domain::library) async fn read_video(path: &Path) -> anyhow::Result<VideoContents> {
-    let probe = ffprobe::probe(path).await?;
-    // What a Player needs comes first: a file no Player could play is skipped whatever its index
-    // holds
+/// Its frames say it, at the cost of reading the whole file, so whoever holds it decides when it's
+/// worth it.
+#[derive(Debug)]
+pub(in crate::domain::library) struct UnindexedVideo {
+    full_path: PathBuf,
+    video: PlayableVideo,
+    reason: anyhow::Error,
+}
+
+impl UnindexedVideo {
+    /// Returns the file's path on the server.
+    pub fn full_path(&self) -> &Path {
+        &self.full_path
+    }
+
+    /// Returns why its index wasn't enough.
+    pub const fn reason(&self) -> &anyhow::Error {
+        &self.reason
+    }
+
+    /// Reads every frame of its Default Video Track, within 30 minutes, and returns what the video
+    /// holds. Dropping the future stops ffprobe.
+    pub async fn read_whole(&self) -> anyhow::Result<VideoContents> {
+        let timeline = packets::read(&self.full_path, &self.video).await?;
+        Ok(self.video.contents(timeline))
+    }
+}
+
+/// Reads the video with ffprobe, then its Keyframes from its index, and returns what it holds, with
+/// its tracks corrected.
+///
+/// It fails when ffprobe can't read the file, and when no Player could play it, such as a file
+/// without a video stream. A video whose index or duration can't be read still can be, whole.
+pub(in crate::domain::library) async fn read_video(
+    full_path: &Path,
+) -> anyhow::Result<VideoReading> {
+    let probe = ffprobe::probe(full_path).await?;
     let video = PlayableVideo::of(probe)?;
 
-    // The Player cuts the video where the track it plays has a Keyframe
-    let keyframes = keyframes::read(path, &video.probe, video.default_video_track()).await?;
+    let reading = match read_timeline(full_path, &video).await {
+        Ok(timeline) => VideoReading::Read(video.contents(timeline)),
+        Err(reason) => VideoReading::NeedsWholeRead(UnindexedVideo {
+            full_path: full_path.to_owned(),
+            video,
+            reason,
+        }),
+    };
+    Ok(reading)
+}
 
-    Ok(video.contents(keyframes))
+/// Returns what the file says of its Keyframes, in its index, and of how long it lasts.
+async fn read_timeline(full_path: &Path, video: &PlayableVideo) -> anyhow::Result<Timeline> {
+    let duration = video
+        .probe
+        .format
+        .duration()
+        .context("ffprobe found no duration in the file")?;
+    let keyframes = keyframes::read_index(full_path, video).await?;
+    Ok(Timeline {
+        duration,
+        keyframes,
+    })
 }
 
 /// Returns whether the file is a video an import brings in, from its name: the three formats whose
-/// index gives the Keyframes a Player cuts at, which `keyframes` reads.
+/// Keyframes, which a Player cuts at, `keyframes` reads.
 ///
 /// `media_files::imports_file` answers it for every Media Type, which is what the Sources ask.
 pub(crate) fn imports_video(file_name: &str) -> bool {
     extension(file_name)
-        .and_then(|extension| keyframes::Container::of_extension(&extension))
+        .and_then(|extension| Container::of_extension(&extension))
         .is_some()
 }
 
@@ -291,42 +354,46 @@ pub(in crate::domain::library) async fn read_subtitle_file(
     subtitle_file_tracks(&probe, label, video_duration)
 }
 
-/// A video a Player could play, from what ffprobe says of it: it lasts a while, has a bit rate and
-/// holds at least one Video Track, corrected.
+/// A video a Player could play, from what ffprobe says of it: a file of a format WatchClub imports,
+/// which has a size and holds at least one Video Track, corrected.
 ///
 /// It keeps what ffprobe said, which its Keyframes are read with, and `contents` then says what the
 /// video holds, with them.
 #[derive(Debug)]
 struct PlayableVideo {
     probe: Probe,
-    duration: Duration,
-    /// In bits per second
-    bit_rate: i64,
+    container: Container,
+    file_bytes: u64,
     video_tracks: Vec<VideoTrack>,
 }
 
 impl PlayableVideo {
-    /// Returns what ffprobe says of the video, or fails when no Player could play the file: one
-    /// without a duration, a bit rate or a video stream is no video.
+    /// Returns what ffprobe says of the video, or fails when no Player could play the file, whatever
+    /// its frames say.
     fn of(probe: Probe) -> anyhow::Result<Self> {
-        let Some(duration) = probe.format.duration() else {
-            anyhow::bail!("ffprobe found no duration in the file");
+        let format = &probe.format.name;
+        let Some(container) = Container::of(format) else {
+            anyhow::bail!("WatchClub doesn't import {format} files");
         };
-        let Some(bit_rate) = probe.format.bit_rate() else {
-            anyhow::bail!("ffprobe found no bit rate in the file");
-        };
+        let file_bytes = probe
+            .format
+            .size()
+            .context("ffprobe found no size of the file")?;
 
         let video_tracks = video_tracks(&probe);
-        if video_tracks.is_empty() {
-            anyhow::bail!("the file has no video stream");
-        }
+        anyhow::ensure!(!video_tracks.is_empty(), "the file has no video stream");
 
         Ok(Self {
             probe,
-            duration,
-            bit_rate,
+            container,
+            file_bytes,
             video_tracks,
         })
+    }
+
+    /// Returns when the file's times start, which its Keyframes and its duration count from.
+    fn starts_at(&self) -> Duration {
+        self.probe.format.start_time().unwrap_or_default()
     }
 
     /// Returns its Default Video Track, the one the Player plays and the Keyframes come from.
@@ -335,8 +402,8 @@ impl PlayableVideo {
             .expect("a playable video holds at least one Video Track")
     }
 
-    /// Returns what the video holds: its format and tracks, with its Keyframes.
-    fn contents(self, keyframes: Vec<Keyframe>) -> VideoContents {
+    /// Returns what the video holds: its format and tracks, with its duration and Keyframes.
+    fn contents(&self, timeline: Timeline) -> VideoContents {
         let audio_tracks: Vec<AudioTrack> = self
             .probe
             .streams
@@ -349,19 +416,30 @@ impl PlayableVideo {
             .streams
             .iter()
             .filter(|stream| stream.is_subtitle())
-            .filter_map(|stream| video_text_track(stream, self.duration, &audio_tracks))
+            .filter_map(|stream| video_text_track(stream, timeline.duration, &audio_tracks))
             .collect();
 
         VideoContents {
-            format: self.probe.format.name,
-            duration: self.duration,
-            bit_rate: self.bit_rate,
-            video_tracks: self.video_tracks,
+            format: self.probe.format.name.clone(),
+            duration: timeline.duration,
+            bit_rate: bit_rate(self.file_bytes, timeline.duration),
+            video_tracks: self.video_tracks.clone(),
             audio_tracks,
             text_tracks,
-            keyframes,
+            keyframes: timeline.keyframes,
         }
     }
+}
+
+/// Returns the bit rate of a file of this many bytes that lasts this long, in bits per second, and at
+/// least 1.
+fn bit_rate(file_bytes: u64, duration: Duration) -> i64 {
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a cast to an integer stops at its largest, and drops less than a bit per second"
+    )]
+    let bit_rate = (as_f64(file_bytes) * 8.0 / duration.as_secs_f64()) as i64;
+    bit_rate.max(1)
 }
 
 /// Returns the Video Tracks of the video's picture streams, in the order the file holds them.
@@ -525,7 +603,10 @@ mod tests {
     /// the Keyframes, which only reading the file itself gives.
     fn contents(streams: serde_json::Value) -> anyhow::Result<VideoContents> {
         let probe = probe_of(streams);
-        Ok(PlayableVideo::of(probe)?.contents(Vec::new()))
+        Ok(PlayableVideo::of(probe)?.contents(Timeline {
+            duration: Duration::from_mins(90),
+            keyframes: Vec::new(),
+        }))
     }
 
     /// Returns what ffprobe says of a video of 90 minutes with these streams.
@@ -606,7 +687,7 @@ mod tests {
 
         assert_eq!(contents.format, "matroska,webm");
         assert_eq!(contents.duration, Duration::from_mins(90));
-        // From the size and duration, as the format gives no bit rate
+        // From the size and duration
         assert_eq!(contents.bit_rate, 6_000_000);
     }
 
@@ -933,25 +1014,22 @@ mod tests {
     }
 
     #[test]
-    fn fails_a_file_without_video_or_duration() {
-        let without_video = contents(json!([audio(0, json!({}))]));
-        assert!(
-            without_video
-                .unwrap_err()
-                .to_string()
-                .contains("no video stream")
-        );
+    fn fails_a_file_no_player_could_play() {
+        let without_video = contents(json!([audio(0, json!({}))])).unwrap_err();
+        assert!(without_video.to_string().contains("no video stream"));
 
-        let probe: Probe = serde_json::from_value(json!({
-            "format": {"format_name": "matroska,webm"},
+        let in_another_format: Probe = serde_json::from_value(json!({
+            "format": {"format_name": "mpegts", "duration": "60.000000", "size": "1000"},
             "streams": [video(0, json!({}))],
         }))
         .unwrap();
-        assert!(
-            PlayableVideo::of(probe)
-                .unwrap_err()
-                .to_string()
-                .contains("no duration")
-        );
+        let in_another_format = PlayableVideo::of(in_another_format).unwrap_err();
+        assert!(in_another_format.to_string().contains("mpegts"));
+    }
+
+    #[test]
+    fn gives_a_bit_rate_of_at_least_1() {
+        assert_eq!(bit_rate(1_000, Duration::from_secs(2)), 4_000);
+        assert_eq!(bit_rate(1, Duration::from_hours(1)), 1);
     }
 }

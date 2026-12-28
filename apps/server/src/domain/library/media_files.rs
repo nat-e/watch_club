@@ -62,7 +62,7 @@ pub use self::{
     },
     summaries::{VideoSummary, list_video_summaries},
 };
-use super::tracks;
+use super::tracks::{self, VideoReading};
 use crate::{
     AppContext,
     domain::{
@@ -393,7 +393,12 @@ async fn identify_candidate(
 async fn read_file(path: &Path, media_type: MediaType) -> anyhow::Result<FileContents> {
     match media_type {
         MediaType::Movie | MediaType::TvShowEpisode | MediaType::SportsEvent => {
-            Ok(FileContents::Video(tracks::read_video(path).await?))
+            match tracks::read_video(path).await? {
+                VideoReading::Read(contents) => Ok(FileContents::Video(contents)),
+                VideoReading::NeedsWholeRead(video) => {
+                    anyhow::bail!("its index wasn't enough: {:#}", video.reason())
+                }
+            }
         }
         MediaType::Ebook => {
             // The files a Filesystem Source of Ebooks lists all have an extension
