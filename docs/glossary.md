@@ -40,6 +40,9 @@ A new person creates their **User** through an **Invitation**, which counts one 
 **Password Reset Link**:
 A link the **Instance Administrator** shares so that a **User** who forgot their password can choose a new one.
 
+**App Sign-In Link**:
+A link that signs a **User** in to the mobile app without their password, which they create for themselves in the web app.
+
 **Locale**:
 A language and country preference.
 
@@ -80,6 +83,8 @@ A **User**'s choice to get the **SDH Text Track** of each language that has one.
 - Only the **Instance Administrator** creates **Password Reset Links**, for any **User**
 - A **Password Reset Link** works once, for 3 days, and a new one replaces the **User**'s last one
 - A **User** who changes their password is signed out on their other devices; one who resets it with a **Password Reset Link** is signed out everywhere, and signs in again
+- Every **User** creates **App Sign-In Links**, only for themselves
+- An **App Sign-In Link** works once, for 30 minutes. A new one replaces the **User**'s last one, and a new password cancels it
 
 ## Conversations
 
