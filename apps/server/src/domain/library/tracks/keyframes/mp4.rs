@@ -6,8 +6,8 @@
 //! would read every frame of a file whose `moov` comes last, so this module finds the `moov` by
 //! walking the top-level boxes with seeks, and hands it that box alone.
 //!
-//! A fragmented MP4 keeps its frames' places in its fragments rather than in its `moov`, so it
-//! indexes nothing here, and its video is read whole.
+//! A fragmented MP4 keeps its frames' places in its fragments. Its `moov` lists none of them, or
+//! only the first ones, so its video is read whole.
 
 use std::{io::Cursor, iter, path::Path, time::Duration};
 
@@ -22,8 +22,7 @@ const BOX_HEADER_LENGTH: u64 = 8;
 /// Returns the Keyframes of the video track at this place among the file's video tracks, with the
 /// bytes of its own frames each one holds, up to the next.
 ///
-/// It gives none for a file whose sample tables hold no frame of the track, as a fragmented MP4's
-/// don't, and fails when the file keeps no sample table of it at all.
+/// It fails for a fragmented MP4, and when the file keeps no sample table of the track.
 pub(super) fn read_keyframes(
     path: &Path,
     video_track: VideoTrackPlace,
@@ -31,6 +30,8 @@ pub(super) fn read_keyframes(
     let moov = read_moov(path)?;
     let movie =
         mp4parse::read_mp4(&mut Cursor::new(moov)).context("failed to read the moov box")?;
+    // The box that says fragments follow
+    anyhow::ensure!(movie.mvex.is_none(), "the file is in fragments");
 
     let video_tracks: Vec<&Track> = movie
         .tracks
@@ -315,19 +316,18 @@ mod tests {
     }
 
     #[test]
-    fn reads_no_keyframe_of_a_file_in_fragments() {
+    fn fails_for_a_file_in_fragments() {
         let folder = TempDir::new().unwrap();
-        // A fragmented MP4 keeps its frames' places in its fragments, and indexes nothing: its
-        // sample tables are empty
-        let fragmented = test_videos::write(
-            folder.path(),
-            "fragmented.mp4",
-            2,
-            &["-movflags", "+frag_keyframe+empty_moov"],
-        );
+        // Without `empty_moov`, the sample tables list the first fragment, which isn't the whole
+        // video
+        for flags in ["+frag_keyframe+empty_moov", "+frag_keyframe"] {
+            let fragmented =
+                test_videos::write(folder.path(), "fragmented.mp4", 2, &["-movflags", flags]);
 
-        let keyframes = read_keyframes(&fragmented, ONLY_VIDEO_TRACK).unwrap();
-
-        assert_eq!(keyframes, []);
+            assert!(
+                read_keyframes(&fragmented, ONLY_VIDEO_TRACK).is_err(),
+                "{flags}"
+            );
+        }
     }
 }
