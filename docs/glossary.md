@@ -205,7 +205,7 @@ The **Video Track** a **Media File** plays: the one its file marks default, else
 How sharp a **Media File**'s video is, from the size of the pictures of its **Default Video Track**: SD, 720p, 1080p or 4K. A wide film, whose pictures are less high as they leave out the black bars, keeps the **Definition** it would have with them.
 
 **Keyframe**:
-A frame of a **Media File**'s video that shows on its own, without the frames before it: where its video can be cut. WatchClub keeps when each one shows and the bytes of video it holds up to the next, exact in an MP4 and an AVI, and an estimate in an MKV, whose index counts every track together.
+A frame of a **Media File**'s video that shows on its own, without the frames before it: where its video can be cut. WatchClub keeps when each one shows and the bytes of video it holds up to the next, exact in an MP4 and an AVI, and an estimate in an MKV, whose index counts every track together. A file without an index or a duration is read whole, which gives them exactly.
 
 **Audio Track**:
 A sound stream in a **Media File**'s video, such as the dialogue in one language, a commentary or an audio description.
@@ -248,7 +248,7 @@ The WatchClub interface where the **Instance Administrator** looks through every
 - A **Media Import** only matches new files: a **Media File** keeps its **Parts**, those matched by hand included, or stays **Unmatched**, until the **Instance Administrator** matches it by hand or removes it
 - Removing a **Media File** in the **Media Browser** leaves its file on disk: the next **Media Import** of its **Source** brings it back, and matches it again
 - Reading a video with ffprobe gives its **Video**, **Audio** and **Text Tracks**, and reading a **Subtitle File** its **Text Tracks**: they replace those the file had. Files often mark their tracks wrongly, so titles and names correct them, unless a title is a release's name
-- Reading a video also reads the **Keyframes** of its **Default Video Track**, from the index its file keeps of them: an MKV's Cues, an MP4's sample tables or an AVI's index, never its frames
+- Reading a video also reads the **Keyframes** of its **Default Video Track**, from the index its file keeps of them: an MKV's Cues, an MP4's sample tables or an AVI's index. Without an index or a duration, a **Media Import** reads the whole video, once every other file is saved
 - An ebook isn't read: it has no tracks, duration, **Keyframes** or **Subtitle Files**
 - An **Audio Track**'s language is its file's, else the one its title names, else a code in its title. Its region is its file's, else one a code in its title gives, such as pt-BR, else one a word gives, such as VFQ or Latin American. Words such as Commentary say it's a commentary or an audio description
 - A **Text Track** gets its language and region as an **Audio Track** does, from its **Subtitle File**'s name when it's in one, such as `fr` in `The Kid (1921).fr.srt`. It's an **SDH Text Track** when its file flags it, or its title or name says SDH, CC or HI, unless HI is its language, Hindi
@@ -507,7 +507,7 @@ One run that brings a **Source**'s files into WatchClub: it lists them, saves th
 - The **Instance Administrator** runs a **Media Import** for a **Source**, of its new and changed files or of all its files. Every 15 minutes, WatchClub runs one for every **Source**, of its new and changed files
 - A **Source** has one **Media Import** at a time: a new one can't start while another waits or runs
 - A file changed when its size, modification time or change time did. A new video is read and matched; a changed one is read again and keeps its **Parts**, as its path didn't change. Importing all its files reads every video and **Subtitle File** again. A new or changed **Subtitle File** is read without reading its video again. An ebook isn't read: a new one is matched, and a changed one keeps its **Parts**
-- A video that ffprobe can't read, or that has no video stream, no duration, no bit rate or no index of its **Keyframes** that WatchClub can read, fails like a video whose matching fails
+- A video that ffprobe can't read, or that has no video stream, fails like a video whose matching fails. So does one that must be read whole, when its file changed less than 5 minutes ago or when reading it fails, which WatchClub tries again after 24 hours, or once the file changes
 - A **Subtitle File** that ffprobe can't read, or that has no subtitle stream, isn't saved, and the next import tries it again
 - A **Media Import** finds a new video's **Movie** at TMDB by its TMDB ID, else its IMDb ID, else its title and year, and saves the **Movie** again when it was saved over 15 minutes ago. The **Media File** then holds the **Movie**'s first **Part**
 - A **Media Import** finds a new video's **TV Show** at TMDB by its TMDB ID, else its TVDB ID, else its IMDb ID, else its title and year, and saves the **TV Show** again when it was saved over 15 minutes ago. The **Media File** then holds a **Part** of each **TV Show Episode** the video has

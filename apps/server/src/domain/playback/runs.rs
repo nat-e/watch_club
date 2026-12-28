@@ -21,7 +21,7 @@
 mod subtitles;
 
 use std::{
-    collections::{HashMap, VecDeque},
+    collections::HashMap,
     ffi::OsString,
     path::{Path, PathBuf},
     process::Stdio,
@@ -49,7 +49,10 @@ use super::{
     segments::Segments,
     stream_path::{self, SegmentFormat},
 };
-use crate::domain::{accounts::users::UserId, library::media_files::MediaFileId};
+use crate::{
+    domain::{accounts::users::UserId, library::media_files::MediaFileId},
+    utils::processes::last_error_lines,
+};
 
 /// How long a request waits for the segment a run is making. Players give up first, and come back
 const SEGMENT_TIMEOUT: Duration = Duration::from_secs(60);
@@ -64,9 +67,6 @@ const MAX_SEGMENTS_BEHIND: usize = 4;
 /// How long a run can make nothing before the server kills it: less than the 30 seconds players
 /// hold ahead, so that a stuck run costs one short wait
 const SILENCE_TIMEOUT: Duration = Duration::from_secs(20);
-
-/// The lines of ffmpeg's errors a failed run logs
-const ERROR_LINES: usize = 10;
 
 /// How the segments are made, which goes up whenever that changes, so that a server never serves
 /// the segments an older WatchClub left in the cache folder
@@ -941,19 +941,6 @@ pub(super) async fn read_if_present(path: &Path) -> anyhow::Result<Option<Vec<u8
 fn run_folder_name() -> String {
     static RUNS: AtomicU64 = AtomicU64::new(0);
     RUNS.fetch_add(1, Ordering::Relaxed).to_string()
-}
-
-/// Returns the last lines ffmpeg wrote about an error.
-pub(super) async fn last_error_lines(errors: tokio::process::ChildStderr) -> String {
-    let mut lines = BufReader::new(errors).lines();
-    let mut last: VecDeque<String> = VecDeque::with_capacity(ERROR_LINES + 1);
-    while let Ok(Some(line)) = lines.next_line().await {
-        last.push_back(line);
-        if last.len() > ERROR_LINES {
-            last.pop_front();
-        }
-    }
-    Vec::from(last).join("; ")
 }
 
 /// Returns ffmpeg's arguments for an fMP4 run: it reads the file from the run's first segment,

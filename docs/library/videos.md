@@ -4,7 +4,7 @@ When WatchClub imports a video, it reads from the file what the Player needs: it
 
 ## Files
 
-WatchClub imports MKV, MP4 and AVI files, and leaves out other videos. WatchClub skips a video that ffprobe can't read, or that has no video stream, duration or bit rate, and the next import tries it again.
+WatchClub imports MKV, MP4 and AVI files, and leaves out other videos. WatchClub skips a video that ffprobe can't read, or that has no video stream, and the next import tries it again.
 
 ## Tracks
 
@@ -18,9 +18,9 @@ Files often mark their tracks wrongly, so WatchClub also reads the tracks' title
 
 ## Keyframes
 
-The Player streams a video in pieces of about 6 seconds. Without re-encoding a video, WatchClub can cut it only on a Keyframe: a frame that shows on its own, without the frames before it. WatchClub reads the Keyframes from the file's index, which MKV, MP4 and AVI files keep, so an import never reads a whole file. It also notes how many bytes of video lie between Keyframes, which tells players how fast a connection the video needs.
+The Player streams a video in pieces of about 6 seconds. Without re-encoding a video, WatchClub can cut it only on a Keyframe: a frame that shows on its own, without the frames before it. WatchClub reads the Keyframes from the file's index, which MKV, MP4 and AVI files keep, in a moment. It also notes how many bytes of video lie between Keyframes, which tells players how fast a connection the video needs.
 
-WatchClub skips the rare video without an index.
+The rare video without an index or a duration, such as a recording that was cut short, must be read from start to end, which can take minutes. An import does it last, and only once the file hasn't changed for 5 minutes. When it fails, WatchClub waits a day to try again, unless the file changes.
 
 ## Download
 

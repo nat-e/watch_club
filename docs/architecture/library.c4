@@ -11,6 +11,6 @@ model {
   }
 
   watchclub.server.domains.library -> filesystem 'checks the Sources\' files, reads their videos, their indexes and their Subtitle Files, and sends the files that Users download' {
-    technology 'file system, ffprobe, mkv-element, mp4parse'
+    technology 'file system, ffprobe, mp4parse'
   }
 }

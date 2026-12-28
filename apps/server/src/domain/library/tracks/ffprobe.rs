@@ -8,6 +8,18 @@ use serde::Deserialize;
 
 use super::HdrFormat;
 
+/// The options of every read. ffprobe reads up to 1 GB, or 200 seconds, of the file to find the
+/// details of every stream, as Jellyfin does: its defaults miss streams that start late
+pub(super) const READING_OPTIONS: [&str; 7] = [
+    "-hide_banner",
+    "-loglevel",
+    "error",
+    "-probesize",
+    "1G",
+    "-analyzeduration",
+    "200M",
+];
+
 /// The time ffprobe has to read a file, so that one file on a stuck disk can't hold an import
 const TIMEOUT: Duration = Duration::from_mins(2);
 
@@ -27,7 +39,6 @@ pub(super) struct Format {
     pub name: String,
     start_time: Option<String>,
     duration: Option<String>,
-    bit_rate: Option<String>,
     size: Option<String>,
 }
 
@@ -80,21 +91,17 @@ pub(super) async fn probe_subtitle_file(path: &Path) -> anyhow::Result<Probe> {
 
 /// Returns the time in seconds, such as `1.500000`, or None when ffprobe gives none, which it
 /// writes `N/A`. A time before the start of the file counts as its start.
-fn seconds(value: &str) -> Option<Duration> {
+pub(super) fn seconds(value: &str) -> Option<Duration> {
     let seconds: f64 = value.trim().parse().ok()?;
     Duration::try_from_secs_f64(seconds.max(0.0)).ok()
 }
 
 /// Runs ffprobe on the file, with the extra arguments, and returns what it says of its format and
 /// streams.
-///
-/// ffprobe reads up to 1 GB, or 200 seconds, of the file to find the details of every stream, as
-/// Jellyfin does: its defaults miss streams that start late.
 async fn run(path: &Path, extra_args: &[&str]) -> anyhow::Result<Probe> {
     let output = tokio::process::Command::new("ffprobe")
-        .args(["-hide_banner", "-loglevel", "error", "-probesize", "1G"])
-        .args(["-analyzeduration", "200M", "-print_format", "json"])
-        .args(["-show_format", "-show_streams"])
+        .args(READING_OPTIONS)
+        .args(["-print_format", "json", "-show_format", "-show_streams"])
         .args(extra_args)
         .arg(path)
         .stdin(Stdio::null())
@@ -130,19 +137,6 @@ impl Format {
     pub fn size(&self) -> Option<u64> {
         let size: u64 = self.size.as_deref()?.trim().parse().ok()?;
         (size > 0).then_some(size)
-    }
-
-    /// Returns the file's bit rate, in bits per second, from ffprobe, else from its size and
-    /// duration.
-    pub fn bit_rate(&self) -> Option<i64> {
-        positive(self.bit_rate.as_deref()).or_else(|| {
-            let size = self.size()?;
-            let seconds = self.duration()?.as_secs_f64();
-            // Truncating a bit rate drops less than a bit per second
-            #[expect(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
-            let bit_rate = (size as f64 * 8.0 / seconds) as i64;
-            (bit_rate > 0).then_some(bit_rate)
-        })
     }
 }
 

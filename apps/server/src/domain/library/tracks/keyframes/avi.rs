@@ -47,10 +47,6 @@ const CHUNK_INDEX_TYPE: u8 = 1;
 /// The bit an `OpenDML` index sets on a chunk's length when it holds no Keyframe
 const OPEN_DML_NOT_A_KEYFRAME: u32 = 0x8000_0000;
 
-/// The longest index this module reads into memory: one chunk of a film holds a few hundred
-/// thousand frames, of 16 bytes each
-const INDEX_MAX_LENGTH: u64 = 128 * 1024 * 1024;
-
 /// Returns the Keyframes of the video track at this place among the file's video tracks, with the
 /// bytes of its own frames each one holds, up to the next.
 ///
@@ -299,7 +295,6 @@ fn read_index_entries(
     let length = count
         .saturating_mul(entry_length)
         .min(chunk.length - OPEN_DML_HEADER_LENGTH);
-    anyhow::ensure!(length <= INDEX_MAX_LENGTH, "the file's index is too long");
 
     let entries = file.read_at(chunk.start + OPEN_DML_HEADER_LENGTH, length)?;
     Ok(Some(entries))
@@ -311,10 +306,6 @@ fn read_idx1(
     idx1: Chunk,
     track_number: u32,
 ) -> anyhow::Result<Vec<IndexedChunk>> {
-    anyhow::ensure!(
-        idx1.length <= INDEX_MAX_LENGTH,
-        "the file's index is too long"
-    );
     let table = file.read_at(idx1.start, idx1.length)?;
 
     let (entries, _) = table.as_chunks::<IDX1_ENTRY_LENGTH>();
