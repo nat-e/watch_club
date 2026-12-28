@@ -48,7 +48,10 @@ export function videoFileDetails(video: VideoFile, language: string): FileDetail
   return {
     // i18next-instrument-ignore: HDR has the same name in every language
     name: video.is_hdr ? `${definition} HDR` : definition,
-    audioLanguages: capitalized(audioLanguages.map(({name}) => name).join(', '), language),
+    // Only the first one starts with a capital in French and Polish
+    audioLanguages: audioLanguages
+      .map(({name, nameInText}, index) => (index === 0 ? name : nameInText))
+      .join(', '),
     size: formatSize(video.size, language),
     fileName: video.file_name,
   };
@@ -109,9 +112,4 @@ export function eachLanguageOnce(languages: ReadonlyArray<LanguageLabel | null>)
     names.add(language.name);
     return true;
   });
-}
-
-/** Returns the text with a capital, which French doesn't give its languages. */
-function capitalized(text: string, language: string): string {
-  return text.charAt(0).toLocaleUpperCase(language) + text.slice(1);
 }

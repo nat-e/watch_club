@@ -6,20 +6,30 @@ import {
   subtitlesToSwitchTo,
 } from '@/components/playback/tracks';
 
-const ENGLISH: AudioTrack = {language: 'en', label: 'anglais', name: 'English', isDefault: false};
-const FRENCH: AudioTrack = {language: 'fr', label: 'français', name: 'French', isDefault: true};
-const FORCED: SubtitleTrack = {language: 'fr', label: 'français', name: 'French (forced)'};
-const FULL: SubtitleTrack = {language: 'fr', label: 'français', name: 'French'};
+const ENGLISH: AudioTrack = {
+  language: 'en',
+  label: 'anglais',
+  name: 'English - Original',
+  isDefault: false,
+};
+const FRENCH: AudioTrack = {
+  language: 'fr',
+  label: 'français',
+  name: 'French (Canada, VFQ)',
+  isDefault: true,
+};
+const FORCED: SubtitleTrack = {language: 'fr', label: 'français', name: 'French (Canada, forced)'};
+const FULL: SubtitleTrack = {language: 'fr', label: 'français', name: 'French (Canada)'};
 
 const AUDIO_TRACKS = [
   {
     id: 'audio-fr',
-    name: 'French',
+    name: 'French (Canada, VFQ)',
     // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
-    forced_text_track: {id: 'text-forced', name: 'French (forced)'},
+    forced_text_track: {id: 'text-forced', name: 'French (Canada, forced)'},
   },
   // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
-  {id: 'audio-en', name: 'English', forced_text_track: null},
+  {id: 'audio-en', name: 'English - Original', forced_text_track: null},
 ];
 
 describe('playingTrackNames', () => {
@@ -30,7 +40,7 @@ describe('playingTrackNames', () => {
       subtitleTrack: FORCED,
     });
 
-    expect(names).toEqual({audio: 'English', subtitles: 'French (forced)'});
+    expect(names).toEqual({audio: 'English - Original', subtitles: 'French (Canada, forced)'});
   });
 
   it("gives the default audio until the User picks one, which Android doesn't say", () => {
@@ -40,7 +50,7 @@ describe('playingTrackNames', () => {
       subtitleTrack: null,
     });
 
-    expect(names).toEqual({audio: 'French', subtitles: null});
+    expect(names).toEqual({audio: 'French (Canada, VFQ)', subtitles: null});
   });
 
   it('gives no audio while the video loads', () => {

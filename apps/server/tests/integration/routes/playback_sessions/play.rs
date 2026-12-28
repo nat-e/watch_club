@@ -198,7 +198,7 @@ async fn goes_on_in_the_languages_of_the_last_file_of_the_same_content(db: PgPoo
     let of_the_movie = support::create_media_file(&db, source_id, "Example Movie.mkv").await;
     support::hold_part(&db, of_the_movie, movie_media, 1).await;
     for media_file_id in [first, second, of_the_movie] {
-        support::create_tracks(&db, media_file_id, 1080, &["en", "fr"], &["en", "fr"]).await;
+        support::create_tracks(&db, media_file_id, 1080, &["en", "fr-CA"], &["en", "fr-CA"]).await;
     }
     let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
@@ -208,9 +208,9 @@ async fn goes_on_in_the_languages_of_the_last_file_of_the_same_content(db: PgPoo
     let preferred = default_tracks(&mut browser, playback).await;
     assert_eq!(preferred.0.as_deref(), Some("English"));
 
-    let french_audio = track_id(&playback["audio_tracks"], "French");
+    let french_audio = track_id(&playback["audio_tracks"], "French (Canada)");
     let english_subtitles = track_id(&playback["text_tracks"], "English");
-    let french = Some("French".to_owned());
+    let french = Some("French (Canada)".to_owned());
     for (media_file_id, text_track_id, expected) in [
         (
             second,

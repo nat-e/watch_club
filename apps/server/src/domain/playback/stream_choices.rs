@@ -29,7 +29,7 @@ pub(super) struct TrackChoices {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct AudioTrackChoice {
     pub id: TrackId,
-    /// Its name in the User's Locale, such as "French (VFQ)", which its master playlist gives it
+    /// Its name in the User's Locale, such as "French (Canada, VFQ)", which its master playlist gives it
     pub name: String,
     /// The Forced Text Track that shows with it while subtitles are off, which no menu offers
     #[schema(required = true)]

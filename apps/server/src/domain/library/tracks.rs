@@ -23,7 +23,13 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use self::{ffprobe::Probe, languages::language_of, titles::Title};
+use self::ffprobe::Probe;
+pub(crate) use self::{
+    languages::{
+        filter_by_language, language_of, region_of, same_language, spoken_language_of, tag_in_title,
+    },
+    titles::{Title, region_words},
+};
 use crate::utils::filesystem::extension;
 
 /// The unique ID of a Video, Audio or Text Track, which an import gives again whenever it reads
@@ -133,6 +139,14 @@ pub struct AudioTrack {
     pub is_default: bool,
     pub is_commentary: bool,
     pub is_audio_description: bool,
+}
+
+impl AudioTrack {
+    /// Returns whether it's the video's own sound, in the original language or dubbed, rather than a
+    /// commentary or an audio description.
+    pub(crate) const fn is_dialogue(&self) -> bool {
+        !self.is_commentary && !self.is_audio_description
+    }
 }
 
 /// A stream of subtitles, as text or pictures, in a video or in one of its Subtitle Files.
@@ -496,7 +510,7 @@ fn is_in_an_audio_language(language: Option<&str>, audio_tracks: &[AudioTrack]) 
         track
             .language
             .as_deref()
-            .is_none_or(|audio_language| language_of(audio_language) == language_of(language))
+            .is_none_or(|audio_language| same_language(audio_language, language))
     })
 }
 
@@ -816,6 +830,21 @@ mod tests {
             .map(|track| track.is_forced)
             .collect();
         assert_eq!(forced, [true, false, true, false]);
+    }
+
+    #[test]
+    fn keeps_a_track_flagged_forced_in_another_written_form_of_the_audio_language() {
+        let contents = contents(json!([
+            video(0, json!({})),
+            audio(1, json!({"tags": {"language": "nob"}})),
+            subtitle(
+                2,
+                json!({"disposition": {"forced": 1}, "tags": {"language": "nor"}})
+            ),
+        ]))
+        .unwrap();
+
+        assert!(contents.text_tracks[0].is_forced);
     }
 
     #[test]
