@@ -69,6 +69,7 @@ sequenceDiagram
   User->>Web: opens My Requests
   Web->>Server: GET /api/me/requests
   Server->>Database: reads the Content Requests the User follows, with their Content, Source Requests and a TV Show's aired episodes
+  Server->>Database: reads who recommended the ready ones' Content to the User
   Server-->>Web: those ready, and those on the way with their Content Request Status and a TV Show's ready episodes, the Unseen first
   opt the User stops getting notified about one
     Web->>Server: DELETE /api/me/requests/{content_id}

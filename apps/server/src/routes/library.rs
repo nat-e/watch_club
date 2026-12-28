@@ -1,11 +1,7 @@
 //! Browse, where Users look through the Library, and what's new in it, which Home shows, with how
-//! the API takes and sends them. It puts what `library` and `conversations` answer side by side, so
-//! that neither depends on the other.
-
-use std::collections::HashMap;
+//! the API takes and sends them.
 
 use axum::extract::State;
-use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, OpenApi, ToSchema};
 use utoipa_axum::{router::OpenApiRouter, routes};
@@ -14,13 +10,15 @@ use crate::{
     AppContext,
     db::Pool,
     domain::{
-        accounts::users::{CurrentUser, UserSummary},
-        contents::{ContentId, ContentType, ExternalContentId, Genre, Image},
-        conversations,
-        library::{self, BrowseQuery, FilterChoices, LibraryContent, LibrarySort},
+        accounts::users::CurrentUser,
+        contents::{ContentId, ContentType, Genre},
+        library::{self, BrowseQuery, FilterChoices, LibrarySort},
     },
     error::ApiError,
-    routes::{Json, Query},
+    routes::{
+        Json, Query,
+        posters::{self, PosterContentResponse},
+    },
 };
 
 /// The most Contents each list of what's new holds
@@ -42,59 +40,11 @@ pub(super) fn routes() -> OpenApiRouter<AppContext> {
 #[openapi(components(schemas(LibrarySort)))]
 struct LibrarySchemas;
 
-/// A Content in the Library, as its poster shows it to the signed-in User, with its texts in one
-/// Locale.
-#[derive(Serialize, ToSchema)]
-#[schema(as = LibraryContent)]
-struct LibraryContentResponse {
-    id: ContentId,
-    #[serde(flatten)]
-    external_content_id: ExternalContentId,
-    title: String,
-    #[schema(required = true)]
-    poster: Option<Image>,
-    /// The day it came out, first aired or takes place
-    #[schema(value_type = Option<String>, format = Date, required = true)]
-    release_date: Option<Date>,
-    /// The average of its votes out of 10, to one decimal, or null when too few people voted
-    #[schema(required = true)]
-    rating: Option<f32>,
-    /// Its original language, as an ISO 639-1 code such as `fr`
-    #[schema(required = true)]
-    original_language: Option<String>,
-    /// The other Users who recommended it to the User, the latest recommendation first
-    recommenders: Vec<UserSummary>,
-}
-
-/// Returns the Contents as the API sends them, each with its recommenders, or none when
-/// `recommenders_by_content` leaves it out.
-fn build_content_responses(
-    contents: Vec<LibraryContent>,
-    recommenders_by_content: &HashMap<ContentId, Vec<UserSummary>>,
-) -> Vec<LibraryContentResponse> {
-    contents
-        .into_iter()
-        .map(|content| LibraryContentResponse {
-            id: content.id,
-            external_content_id: content.external_content_id,
-            title: content.title,
-            poster: content.poster,
-            release_date: content.release_date,
-            rating: content.rating,
-            original_language: content.original_language,
-            recommenders: recommenders_by_content
-                .get(&content.id)
-                .cloned()
-                .unwrap_or_default(),
-        })
-        .collect()
-}
-
 /// A page of the Library, as posters show it to the signed-in User: 40 Contents at most.
 #[derive(Serialize, ToSchema)]
 #[schema(as = LibraryPage)]
 struct LibraryPageResponse {
-    contents: Vec<LibraryContentResponse>,
+    contents: Vec<PosterContentResponse>,
     /// The `after` of the next page, which is this page's last Content, or null on the last page
     #[schema(required = true)]
     next_after: Option<ContentId>,
@@ -127,13 +77,10 @@ async fn browse(
     };
     let locale = current_user.preferences.locale;
     let page = library::browse(&db, &query, params.after, locale).await?;
-
-    let content_ids: Vec<ContentId> = page.contents.iter().map(|content| content.id).collect();
-    let recommenders_by_content =
-        conversations::recommenders_by_content(&db, current_user.id, &content_ids).await?;
+    let [contents] = posters::add_recommenders(&db, current_user.id, [page.contents]).await?;
 
     Ok(Json(LibraryPageResponse {
-        contents: build_content_responses(page.contents, &recommenders_by_content),
+        contents,
         next_after: page.next_after,
     }))
 }
@@ -199,9 +146,9 @@ struct FilterChoicesParams {
 #[derive(Serialize, ToSchema)]
 #[schema(as = NewContents)]
 struct NewContentsResponse {
-    movies_and_tv_shows: Vec<LibraryContentResponse>,
-    sports_events: Vec<LibraryContentResponse>,
-    books: Vec<LibraryContentResponse>,
+    movies_and_tv_shows: Vec<PosterContentResponse>,
+    sports_events: Vec<PosterContentResponse>,
+    books: Vec<PosterContentResponse>,
 }
 
 /// Returns the latest Contents to join the Library, the last added first, 12 at most in each list,
@@ -225,17 +172,13 @@ async fn list_new_contents(
     let sports_events = latest(&[ContentType::SportsEvent]).await?;
     let books = latest(&[ContentType::Book]).await?;
 
-    let content_ids: Vec<ContentId> = [&movies_and_tv_shows, &sports_events, &books]
-        .into_iter()
-        .flatten()
-        .map(|content| content.id)
-        .collect();
-    let recommenders_by_content =
-        conversations::recommenders_by_content(&db, current_user.id, &content_ids).await?;
+    let lists = [movies_and_tv_shows, sports_events, books];
+    let [movies_and_tv_shows, sports_events, books] =
+        posters::add_recommenders(&db, current_user.id, lists).await?;
 
     Ok(Json(NewContentsResponse {
-        movies_and_tv_shows: build_content_responses(movies_and_tv_shows, &recommenders_by_content),
-        sports_events: build_content_responses(sports_events, &recommenders_by_content),
-        books: build_content_responses(books, &recommenders_by_content),
+        movies_and_tv_shows,
+        sports_events,
+        books,
     }))
 }

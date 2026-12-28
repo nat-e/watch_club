@@ -5697,7 +5697,7 @@
     },
     "/api/me/requests": {
       "get": {
-        "summary": "Returns My Requests: the Content Requests the signed-in User follows, with their Content's title\nand poster in the User's Locale.",
+        "summary": "Returns My Requests: the Content Requests the signed-in User follows, with their Content's texts\nin the User's Locale, and who recommended the ready ones' to them.",
         "operationId": "list_my_requests",
         "responses": {
           "200": {
@@ -17122,74 +17122,6 @@
           }
         }
       },
-      "LibraryContent": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/ExternalContentId"
-          },
-          {
-            "type": "object",
-            "required": [
-              "id",
-              "title",
-              "poster",
-              "release_date",
-              "rating",
-              "original_language",
-              "recommenders"
-            ],
-            "properties": {
-              "id": {
-                "$ref": "#/components/schemas/ContentId"
-              },
-              "original_language": {
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "description": "Its original language, as an ISO 639-1 code such as `fr`"
-              },
-              "poster": {
-                "oneOf": [
-                  {
-                    "$ref": "#/components/schemas/Image"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "rating": {
-                "type": [
-                  "number",
-                  "null"
-                ],
-                "format": "float",
-                "description": "The average of its votes out of 10, to one decimal, or null when too few people voted"
-              },
-              "recommenders": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/UserSummary"
-                },
-                "description": "The other Users who recommended it to the User, the latest recommendation first"
-              },
-              "release_date": {
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "format": "date",
-                "description": "The day it came out, first aired or takes place"
-              },
-              "title": {
-                "type": "string"
-              }
-            }
-          }
-        ],
-        "description": "A Content in the Library, as its poster shows it to the signed-in User, with its texts in one\nLocale."
-      },
       "LibraryPage": {
         "type": "object",
         "description": "A page of the Library, as posters show it to the signed-in User: 40 Contents at most.",
@@ -17201,7 +17133,7 @@
           "contents": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/LibraryContent"
+              "$ref": "#/components/schemas/PosterContent"
             }
           },
           "next_after": {
@@ -17952,7 +17884,7 @@
       },
       "MyRequests": {
         "type": "object",
-        "description": "The Content Requests a User follows, in My Requests.",
+        "description": "The Content Requests the signed-in User follows, in My Requests.",
         "required": [
           "ready",
           "on_the_way"
@@ -18022,19 +17954,19 @@
           "books": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/LibraryContent"
+              "$ref": "#/components/schemas/PosterContent"
             }
           },
           "movies_and_tv_shows": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/LibraryContent"
+              "$ref": "#/components/schemas/PosterContent"
             }
           },
           "sports_events": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/LibraryContent"
+              "$ref": "#/components/schemas/PosterContent"
             }
           }
         }
@@ -19001,6 +18933,74 @@
         ],
         "description": "The failures of a request to post a Message."
       },
+      "PosterContent": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ExternalContentId"
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "title",
+              "poster",
+              "release_date",
+              "rating",
+              "original_language",
+              "recommenders"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/components/schemas/ContentId"
+              },
+              "original_language": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Its original language, as an ISO 639-1 code such as `fr`"
+              },
+              "poster": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Image"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "rating": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "format": "float",
+                "description": "The average of its votes out of 10, to one decimal, or null when too few people voted"
+              },
+              "recommenders": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/UserSummary"
+                },
+                "description": "The other Users who recommended it to the User, the latest recommendation first"
+              },
+              "release_date": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date",
+                "description": "The day it came out, first aired or takes place"
+              },
+              "title": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "description": "A Content, as its poster card shows it to the signed-in User, with its texts in one Locale."
+      },
       "ProblemCategory": {
         "type": "string",
         "description": "What's wrong, as the User picks it.",
@@ -19221,14 +19221,14 @@
       },
       "ReadyRequest": {
         "type": "object",
-        "description": "A Completed Content Request that a User follows.",
+        "description": "A Completed Content Request that the signed-in User follows.",
         "required": [
           "content",
           "is_unseen"
         ],
         "properties": {
           "content": {
-            "$ref": "#/components/schemas/RequestedContent"
+            "$ref": "#/components/schemas/PosterContent"
           },
           "is_unseen": {
             "type": "boolean",
@@ -19788,7 +19788,7 @@
             }
           }
         ],
-        "description": "The Content of a Content Request, as My Requests and For You show it, with its texts in one\nLocale."
+        "description": "The Content of a Content Request, as the rows of My Requests and the cards of For You show it,\nwith its texts in one Locale."
       },
       "ResetPasswordRequestError": {
         "oneOf": [

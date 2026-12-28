@@ -1,10 +1,10 @@
-import type {ExternalContentId, Image} from '@watchclub/api';
-import type {PosterDetails} from '@watchclub/core/contents/content';
+import type {PosterContent} from '@watchclub/api';
+import {type PosterDetails, posterDetails} from '@watchclub/core/contents/content';
 import {usePosterReveal} from '@watchclub/core/contents/poster-reveal';
-import type {PosterRecommenders} from '@watchclub/core/conversations/words';
-import type {WatchBadge} from '@watchclub/core/watch-progress/watch-progress';
+import {usePosterRecommenders} from '@watchclub/core/conversations/words';
+import {useWatchBadge} from '@watchclub/core/watch-progress/watch-progress';
 import {useFocusEffect} from 'expo-router';
-import {type ReactNode, useCallback, useState} from 'react';
+import {useCallback, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {Platform, Pressable, Text, View} from 'react-native';
 import Animated from 'react-native-reanimated';
@@ -13,23 +13,19 @@ import {openContentScreen} from '@/components/contents/content-screen';
 import {Poster} from '@/components/contents/poster';
 import {WatchBadgeSymbol} from '@/components/contents/watch-badge-symbol';
 import {NewBadge} from '@/components/new-badge';
+import {PlayOrRequestCircle} from '@/components/requests/play-or-request-button';
 import {useIsScreenReaderOn} from '@/screen-reader';
 
 /** The time the title and the action take to fade in or out */
 const FADE_MS = 200;
 
-/** A Content as a poster card shows it. */
-interface PosterCardContent extends ExternalContentId {
-  title: string;
-  poster: Image | null;
-}
-
 /**
- * A Content's poster that opens its screen, `width` points wide, as the web app's poster card. The
- * first tap shows its title over a shade, with its `details` when given and its `action`, such as
- * its Play or Request button, and the next one opens the Content or does the action. A tap
- * elsewhere or another screen hides them, and so does a scroll, which the lists that hold posters
- * tell with `hideRevealedPoster`.
+ * A Content's poster that opens its screen, in Browse, on Home and in My Requests, `width` points
+ * wide, as the web app's poster card. The first tap shows its title over a shade, with its rating,
+ * original language and year, and its Play or Request button, and the next one opens the Content or
+ * does the action. A tap elsewhere or another screen hides them, and so does a scroll, which the
+ * lists that hold posters tell with `hideRevealedPoster`. One the User watched or is watching has a
+ * badge, and one that friends recommended to them has their avatars.
  *
  * They also show while a TV's remote is on the poster or its action, and always with a screen reader,
  * which reaches both.
@@ -37,22 +33,16 @@ interface PosterCardContent extends ExternalContentId {
 export function PosterCard({
   content,
   width,
-  details,
-  action,
-  watchBadge = null,
-  recommenders = null,
   isNew = false,
 }: {
-  content: PosterCardContent;
+  content: PosterContent;
   width: number;
-  details?: PosterDetails;
-  action: ReactNode;
-  watchBadge?: WatchBadge | null;
-  recommenders?: PosterRecommenders | null;
   /** Whether it's ringed, with a New badge */
   isNew?: boolean;
 }) {
-  const {t} = useTranslation('core');
+  const {t, i18n} = useTranslation('core');
+  const watchBadge = useWatchBadge(content);
+  const recommenders = usePosterRecommenders(content.recommenders);
   const {isRevealed, reveal, hide} = usePosterReveal();
   const isScreenReaderOn = useIsScreenReaderOn();
   const [focused, setFocused] = useState<'poster' | 'action' | null>(null);
@@ -87,18 +77,28 @@ export function PosterCard({
         width={width}
         placeholderSymbol={{ios: 'photo', android: 'image'}}
       />
-      {recommenders && (
-        <View pointerEvents="none" className="absolute top-1.5 left-1.5">
-          <UserAvatars users={recommenders.users} />
-        </View>
-      )}
+      {/* The watched badge goes under the New one, or in the corner beside the recommenders. The New
+          one then moves under them, on the left, when it doesn't fit: both stay off the action */}
       <View
         pointerEvents="none"
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
-        className="absolute top-1.5 right-1.5 items-end gap-tight"
+        className={`absolute inset-x-1.5 top-1.5 gap-tight ${recommenders ? 'flex-row items-start' : 'items-end'}`}
       >
-        {isNew && <NewBadge>{t($ => $.core.myRequests.new)}</NewBadge>}
+        {(recommenders || isNew) && (
+          <View className="shrink grow flex-row flex-wrap items-start gap-tight">
+            {recommenders && (
+              <View className="mr-auto">
+                <UserAvatars users={recommenders.users} />
+              </View>
+            )}
+            {isNew && (
+              <NewBadge className={watchBadge ? undefined : 'ml-auto'}>
+                {t($ => $.core.myRequests.new)}
+              </NewBadge>
+            )}
+          </View>
+        )}
         {watchBadge && (
           <View className="size-6 items-center justify-center rounded-full bg-black/80">
             <WatchBadgeSymbol isWatched={watchBadge.isWatched} size={14} />
@@ -117,7 +117,7 @@ export function PosterCard({
           <Text numberOfLines={2} className="text-xs font-semibold text-white">
             {content.title}
           </Text>
-          {details && <DetailsLine details={details} />}
+          <DetailsLine details={posterDetails(content, i18n.language)} />
         </View>
       </Animated.View>
 
@@ -153,7 +153,7 @@ export function PosterCard({
           setFocused('action');
         }}
       >
-        {action}
+        <PlayOrRequestCircle content={content} />
       </Animated.View>
       {/* Takes the first tap. A TV's remote and a screen reader reach the poster and its action */}
       {!isShown && !Platform.isTV && (
@@ -170,9 +170,12 @@ export function PosterCard({
   );
 }
 
-/** "★ 6.8 🇫🇷 2003", each detail when the Content has it, on the shade. */
+/** "★ 6.8 🇫🇷 2003", each detail when the Content has it, on the shade, or nothing. */
 function DetailsLine({details}: {details: PosterDetails}) {
   const {rating, originalLanguage, date} = details;
+  if (rating === null && originalLanguage === null && date === null) {
+    return null;
+  }
   return (
     <View className="flex-row flex-wrap items-center gap-x-1.5">
       {rating !== null && (

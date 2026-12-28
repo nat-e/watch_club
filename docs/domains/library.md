@@ -39,7 +39,7 @@ sequenceDiagram
 
 A User looks through the Library's Content of one Content Type, filtered and sorted. The Not watched filter leaves out what the User has Watched, as [Watch Progress](watch-progress.md) defines it, and Recommended by friends keeps only what other Users recommended to them, as [Conversations](conversations.md) defines it. Each page starts after the last Content of the page before, whose place in the order the server reads itself. Each poster shows who recommended the Content to the User, which comes with the page, and a badge once the User started it. Pointing at it, or a first tap on a touch screen, shows its title, its details and the Play or Request button. The app reads the badges and the buttons for the whole page in one call, as [data loading](../data-loading.md) describes. The web app's URL holds the filters and the sort. It keeps the pages loaded in its cache for 4 hours, so Back lands on the same poster, while a reload starts from the first page.
 
-Home shows the latest Content to join the Library, of every Content Type, with the same posters, which it reads in one call of its own.
+Home shows the latest Content to join the Library, of every Content Type, and [My Requests](requests.md#follow-a-content-request) the Content that is ready, with the same posters, which each reads in one call of its own.
 
 ```mermaid
 sequenceDiagram

@@ -1,24 +1,19 @@
 import {Link} from '@tanstack/react-router';
-import type {ExternalContentId, Image} from '@watchclub/api';
-import type {PosterDetails} from '@watchclub/core/contents/content';
+import type {PosterContent} from '@watchclub/api';
+import {type PosterDetails, posterDetails} from '@watchclub/core/contents/content';
 import {type PosterReveal, usePosterReveal} from '@watchclub/core/contents/poster-reveal';
-import type {PosterRecommenders} from '@watchclub/core/conversations/words';
-import type {WatchBadge} from '@watchclub/core/watch-progress/watch-progress';
+import {usePosterRecommenders} from '@watchclub/core/conversations/words';
+import {useWatchBadge, type WatchBadge} from '@watchclub/core/watch-progress/watch-progress';
 import {cn} from 'cn';
 import {StarIcon} from 'lucide-react';
-import {type ReactNode, type RefObject, useEffect, useId, useRef} from 'react';
+import {type RefObject, useEffect, useId, useRef} from 'react';
 import {useTranslation} from 'react-i18next';
 import {UserAvatars} from '@/components/accounts/user-avatar';
 import {contentLink} from '@/components/contents/content-page';
 import {Poster} from '@/components/contents/poster';
 import {WatchBadgeIcon} from '@/components/contents/watch-badge-icon';
+import {PlayOrRequestButton} from '@/components/requests/play-or-request-button';
 import {Badge} from '@/components/ui/badge';
-
-/** A Content as a poster card shows it. */
-interface PosterCardContent extends ExternalContentId {
-  title: string;
-  poster: Image | null;
-}
 
 /**
  * Hides the poster in `card` once the User taps outside it or scrolls, while a tap has revealed it.
@@ -47,12 +42,11 @@ function useHideOnTapElsewhere(
 }
 
 /**
- * A Content's poster that opens its page: its title shows on hover or focus, over a shade, with its
- * `details` when given: its rating, original language and year, and its `action`, such as its Play
- * or Request button. A new one is ringed, with a New badge, and one the User watched or is watching
- * has its `watchBadge`. One that friends recommended to the User has the avatars of its
- * `recommenders`. `width` is the widest it shows, in pixels, for the browser to download the
- * smallest sharp size; its parent sets its width.
+ * A Content's poster that opens its page, in Browse, on Home and in My Requests: its title shows on
+ * hover or focus, over a shade, with its rating, original language and year, and its Play or Request
+ * button. One the User watched or is watching has a badge, and one that friends recommended to them
+ * has their avatars. `isNew` rings it, with a New badge. `width` is the widest it shows, in pixels,
+ * for the browser to download the smallest sharp size; its parent sets its width.
  *
  * On a screen that can't hover, the first tap on a card shows them, and the next one opens the
  * Content or does the action. A tap elsewhere or a scroll hides them.
@@ -60,21 +54,15 @@ function useHideOnTapElsewhere(
 export function PosterCard({
   content,
   width,
-  details,
-  action,
-  watchBadge = null,
-  recommenders = null,
   isNew = false,
 }: {
-  content: PosterCardContent;
+  content: PosterContent;
   width: number;
-  details?: PosterDetails;
-  action: ReactNode;
-  watchBadge?: WatchBadge | null;
-  recommenders?: PosterRecommenders | null;
   isNew?: boolean;
 }) {
-  const {t} = useTranslation('core');
+  const {t, i18n} = useTranslation('core');
+  const watchBadge = useWatchBadge(content);
+  const recommenders = usePosterRecommenders(content.recommenders);
   const recommendersId = useId();
   const newBadgeId = useId();
   const watchBadgeId = useId();
@@ -98,22 +86,39 @@ export function PosterCard({
           isNew && 'ring-2 ring-highlight ring-offset-2 ring-offset-background',
         )}
       />
-      {recommenders && (
-        <span
-          id={recommendersId}
-          role="img"
-          aria-hidden="true"
-          aria-label={recommenders.label}
-          className="absolute top-related left-related flex"
-        >
-          <UserAvatars users={recommenders.users} ring="ring-background" />
-        </span>
-      )}
-      <span className="absolute top-related right-related flex flex-col items-end gap-tight">
-        {isNew && (
-          <Badge id={newBadgeId} variant="highlight" size="sm" aria-hidden="true">
-            {t($ => $.core.myRequests.new)}
-          </Badge>
+      {/* The watched badge goes under the New one, or in the corner beside the recommenders. The New
+          one then moves under them, on the left, when it doesn't fit: both stay off the action */}
+      <span
+        className={cn(
+          'absolute inset-x-related top-related flex gap-tight',
+          recommenders ? 'items-start' : 'flex-col items-end',
+        )}
+      >
+        {(recommenders || isNew) && (
+          <span className="flex min-w-0 flex-1 flex-wrap items-start gap-tight">
+            {recommenders && (
+              <span
+                id={recommendersId}
+                role="img"
+                aria-hidden="true"
+                aria-label={recommenders.label}
+                className="mr-auto flex"
+              >
+                <UserAvatars users={recommenders.users} ring="ring-background" />
+              </span>
+            )}
+            {isNew && (
+              <Badge
+                id={newBadgeId}
+                variant="highlight"
+                size="sm"
+                aria-hidden="true"
+                className={watchBadge ? undefined : 'ml-auto'}
+              >
+                {t($ => $.core.myRequests.new)}
+              </Badge>
+            )}
+          </span>
         )}
         {watchBadge && <PosterWatchBadge id={watchBadgeId} badge={watchBadge} />}
       </span>
@@ -122,7 +127,7 @@ export function PosterCard({
         className="absolute inset-0 flex flex-col justify-end gap-related rounded-lg bg-linear-to-t from-black/90 via-black/60 to-transparent p-related opacity-0 transition-opacity duration-200 group-focus-within:opacity-100 group-hover:opacity-100 group-data-revealed:opacity-100"
       >
         <span className="line-clamp-3 text-sm font-semibold text-white">{content.title}</span>
-        {details && <DetailsLine details={details} />}
+        <DetailsLine details={posterDetails(content, i18n.language)} />
       </span>
       {/* The link reads who recommended it and the badges */}
       <Link
@@ -135,7 +140,7 @@ export function PosterCard({
           lets them through to the Content's link. So does the rest, except what has a tooltip, where
           the User can hover to read it */}
       <div className="pointer-events-none absolute inset-0 grid place-items-center opacity-0 transition-opacity duration-200 group-focus-within:opacity-100 group-hover:opacity-100 group-data-revealed:opacity-100 [&_:is(a,button)]:pointer-events-auto [@media(hover:hover)]:[&_[title]:not(:disabled)]:pointer-events-auto">
-        {action}
+        <PlayOrRequestButton content={content} size="poster" />
       </div>
       {/* Screen readers and the keyboard reach the link and the action themselves */}
       <button
@@ -165,9 +170,12 @@ function PosterWatchBadge({id, badge}: {id: string; badge: WatchBadge}) {
   );
 }
 
-/** "★ 6.8 🇫🇷 2003", each detail when the Content has it, on the shade. */
+/** "★ 6.8 🇫🇷 2003", each detail when the Content has it, on the shade, or nothing. */
 function DetailsLine({details}: {details: PosterDetails}) {
   const {t} = useTranslation('core');
+  if (details.rating === null && details.originalLanguage === null && details.date === null) {
+    return null;
+  }
   return (
     <span className="flex items-center gap-related text-xs text-white/80">
       {details.rating && (

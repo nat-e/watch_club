@@ -19,6 +19,7 @@ mod play_state;
 mod playback;
 mod playback_sessions;
 mod playlists;
+mod posters;
 mod problem_reports;
 mod profile_pictures;
 mod requests;

@@ -285,6 +285,21 @@ pub struct Content {
     pub media_group_count: i32,
 }
 
+/// A Content as its poster shows it, with its texts in one Locale.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PosterContent {
+    pub id: ContentId,
+    pub external_content_id: ExternalContentId,
+    pub title: String,
+    pub poster: Option<Image>,
+    /// The day it came out, first aired or takes place
+    pub release_date: Option<Date>,
+    /// The average of its votes out of 10, to one decimal, or None when too few people voted
+    pub rating: Option<f32>,
+    /// Its original language, as an ISO 639-1 code such as `fr`
+    pub original_language: Option<String>,
+}
+
 /// A person or an organization who made a Content or is in it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
 pub struct Credit {

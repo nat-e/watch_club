@@ -9,10 +9,10 @@ import {
   type ContentType,
   type FilterChoices,
   type Genre,
-  type LibraryContent,
   type LibrarySort,
   listFilterChoicesOptions,
   listFilterChoicesQueryKey,
+  type PosterContent,
 } from '@watchclub/api';
 import {useTranslation} from 'react-i18next';
 import {usePagedQuery} from '../load-next-page';
@@ -199,7 +199,7 @@ export function libraryQuery(query: BrowseQuery) {
 }
 
 /** Returns the contents without the ones that came again, each where it first came. */
-function uniqueContents(contents: LibraryContent[]): LibraryContent[] {
+function uniqueContents(contents: PosterContent[]): PosterContent[] {
   const ids = new Set<string>();
   return contents.filter(content => {
     if (ids.has(content.id)) {
@@ -217,7 +217,7 @@ export type LibraryStatus = 'loading' | 'failed' | 'done';
 export interface Library {
   status: LibraryStatus;
   /** The Content of the pages loaded so far, in the sort's order */
-  contents: LibraryContent[];
+  contents: PosterContent[];
   /** Whether more pages are left to load */
   hasMore: boolean;
   /**

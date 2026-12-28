@@ -4,7 +4,7 @@ Users recommend Contents to each other, and talk about them in their Inbox.
 
 ## Recommend Content
 
-On a Content's page, under Conversations, Recommend lists the other Users. Pick one or more, add a few words if you like, and WatchClub starts a Conversation with all of you. Recommending the same Content again starts another Conversation. The Content's poster shows the Users you picked who recommended it, in Browse and on Home.
+On a Content's page, under Conversations, Recommend lists the other Users. Pick one or more, add a few words if you like, and WatchClub starts a Conversation with all of you. Recommending the same Content again starts another Conversation. The Content's poster shows the Users you picked who recommended it, in Browse, on Home and in My Requests.
 
 The Content's page lists your Conversations about it.
 

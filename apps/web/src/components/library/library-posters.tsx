@@ -3,7 +3,7 @@ import {type Library, useEmptyLibraryText} from '@watchclub/core/library/browse'
 import {FunnelXIcon, TriangleAlertIcon} from 'lucide-react';
 import {useTranslation} from 'react-i18next';
 import {CONTENT_TYPE_ICONS} from '@/components/contents/content-type-icons';
-import {LibraryPoster} from '@/components/library/library-poster';
+import {PosterCard} from '@/components/contents/poster-card';
 import {LoadMore} from '@/components/load-more';
 import {Button} from '@/components/ui/button';
 import {Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle} from '@/components/ui/empty';
@@ -78,7 +78,7 @@ export function LibraryPosters({
       <ul className={GRID_CLASSES}>
         {library.contents.map(content => (
           <li key={content.id}>
-            <LibraryPoster content={content} width={POSTER_WIDTH} />
+            <PosterCard content={content} width={POSTER_WIDTH} />
           </li>
         ))}
       </ul>

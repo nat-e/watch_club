@@ -493,7 +493,7 @@ pub async fn recommenders_by_content(
     user_id: UserId,
     content_ids: &[ContentId],
 ) -> anyhow::Result<HashMap<ContentId, Vec<UserSummary>>> {
-    // A page of the Library can be empty
+    // A page of the Library and My Requests can be empty
     if content_ids.is_empty() {
         return Ok(HashMap::new());
     }

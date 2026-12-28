@@ -4,7 +4,7 @@ import {type NewInLibraryRow, useNewInLibrary} from '@watchclub/core/library/new
 import {router} from 'expo-router';
 import {useTranslation} from 'react-i18next';
 import {Text, View} from 'react-native';
-import {LibraryPoster} from '@/components/library/library-poster';
+import {PosterCard} from '@/components/contents/poster-card';
 import {Message} from '@/components/message';
 import {ScrollRow} from '@/components/scroll-row';
 
@@ -46,7 +46,7 @@ function PosterRow({row}: {row: NewInLibraryRow}) {
       </Text>
       <ScrollRow contentContainerClassName="gap-4 px-4">
         {row.contents.map(content => (
-          <LibraryPoster key={content.id} content={content} width={POSTER_WIDTH} />
+          <PosterCard key={content.id} content={content} width={POSTER_WIDTH} />
         ))}
       </ScrollRow>
     </View>
