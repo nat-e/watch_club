@@ -38,20 +38,12 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   // The API never answers: the tests only look at the field
   vi.stubGlobal('fetch', () => new Promise(() => undefined));
-  // jsdom has none of these. The window is as wide as a computer's
+  // jsdom doesn't have it. The window is as wide as a computer's
   vi.stubGlobal('matchMedia', () => ({
     matches: false,
     addEventListener: () => undefined,
     removeEventListener: () => undefined,
   }));
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      observe = () => undefined;
-      unobserve = () => undefined;
-      disconnect = () => undefined;
-    },
-  );
   queryClient = createQueryClient();
   queryClient.setQueryData(getInstanceQueryKey(), {name: 'WatchClub'});
   router = createTestRouter();
