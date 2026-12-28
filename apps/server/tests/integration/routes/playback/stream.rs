@@ -1,9 +1,10 @@
 use std::{
+    fs::File,
     io::Write,
     path::Path,
     process::Command,
     sync::atomic::{AtomicU32, Ordering},
-    time::Duration,
+    time::{Duration, SystemTime},
 };
 
 use axum::http::StatusCode;
@@ -12,14 +13,15 @@ use watch_club::{
     AppContext,
     domain::{
         contents::{ContentType, MediaType},
-        library::media_files::MediaFileId,
+        library::media_files::{ImportScope, MediaFileId},
         playback::Streams,
-        sources::SourceId,
+        sources::{self, SourceId, media_imports},
     },
+    utils::filesystem::AbsoluteFolder,
 };
 use watch_club_test_macros::database_test;
 
-use crate::support::{self, Client, videos};
+use crate::support::{self, Client, FakeTmdb, videos};
 
 /// Saves a Media File of the video, this many seconds long, with one Audio Track and a Keyframe
 /// every 10 seconds, which holds the whole of a Movie, and returns its ID.
@@ -353,6 +355,62 @@ async fn streams_a_media_file_from_its_master_playlist_to_its_segments(db: PgPoo
     assert_eq!(
         segment.headers.get("content-type").unwrap(),
         "video/iso.segment",
+    );
+}
+
+#[database_test]
+async fn streams_a_video_whose_end_is_damaged_up_to_its_last_frame(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let tmdb = FakeTmdb::start().await;
+    tmdb.answer_fixtures().await;
+    let context = support::app_context_with(&db, tmdb.metadata_providers()).await;
+    // Imported, as only reading its frames says where they stop
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("Adélie (2003) {tmdb-9000001}.mkv");
+    std::fs::copy(videos::zeroed_end_mkv(), &path).unwrap();
+    let an_hour_ago = SystemTime::now() - Duration::from_hours(1);
+    let file = File::options().write(true).open(&path).unwrap();
+    file.set_modified(an_hour_ago).unwrap();
+    let folder = AbsoluteFolder::parse(folder.path().to_str().unwrap())
+        .await
+        .unwrap();
+    let source = sources::filesystem::create(&context, MediaType::Movie, folder)
+        .await
+        .unwrap();
+    media_imports::run(&context, source.id(), ImportScope::NewAndChanged)
+        .await
+        .unwrap();
+    let video = sqlx::query!(
+        r#"
+        SELECT id AS "id: MediaFileId", extract(epoch FROM duration)::float8 AS "seconds!"
+        FROM media_files
+        "#
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    let user = support::create_user(&db, "ada").await;
+    let mut browser = Client::with_context(context);
+    browser.sign_in(&user).await;
+
+    let first_segment_url = first_video_segment(&mut browser, video.id).await;
+    let playlist_url = first_segment_url.replace("/0.m4s", ".m3u8");
+    let playlist = browser.get(&playlist_url).await;
+    let segment_count = playlist.body.as_str().unwrap().matches(".m4s?").count();
+    let last_segment_url =
+        first_segment_url.replace("/0.m4s", &format!("/{}.m4s", segment_count - 1));
+    let last_segment = browser.get(&last_segment_url).await;
+
+    assert_eq!(last_segment.status, StatusCode::OK, "{last_segment:?}");
+    let header = browser
+        .get(&first_segment_url.replace("/0.m4s", "/init.mp4"))
+        .await;
+    let (_, ends_at) = time_span(&header.bytes, &last_segment.bytes);
+    let ends_at = ends_at - STREAM_TIME_OFFSET;
+    assert!(
+        (ends_at - video.seconds).abs() < 0.2,
+        "{ends_at} of {}",
+        video.seconds
     );
 }
 

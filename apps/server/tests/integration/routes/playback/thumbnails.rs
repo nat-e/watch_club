@@ -202,6 +202,28 @@ fn image_size(picture: &[u8]) -> String {
 }
 
 #[database_test]
+async fn makes_them_up_to_where_the_frames_of_a_damaged_video_stop(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let mut instance = Instance::start(&db).await;
+    // Read whole, so it must have settled
+    let settled = instance.movie("settled.mkv");
+    fs::copy(videos::zeroed_end_mkv(), &settled).unwrap();
+    let an_hour_ago = SystemTime::now() - Duration::from_hours(1);
+    let file = File::options().write(true).open(&settled).unwrap();
+    file.set_modified(an_hour_ago).unwrap();
+    instance.import_scope(ImportScope::NewAndChanged).await;
+    let id = sqlx::query_scalar!(r#"SELECT id AS "id: MediaFileId" FROM media_files"#)
+        .fetch_one(&db)
+        .await
+        .unwrap();
+
+    instance.make_thumbnails().await;
+
+    // The file states 510 seconds, which take 2 sheets, and holds under 500 of them
+    assert_eq!(sheet_count(&instance.thumbnails(id).await), 1);
+}
+
+#[database_test]
 async fn makes_them_again_only_for_a_changed_file(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let mut instance = Instance::start(&db).await;

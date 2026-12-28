@@ -7,20 +7,22 @@ use std::{
     fs::{self, File},
     os::unix::fs::PermissionsExt as _,
     path::Path,
-    time::SystemTime,
+    time::{Duration, SystemTime},
 };
 
 use futures_util::StreamExt as _;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tempfile::TempDir;
+use tokio_util::sync::CancellationToken;
 use watch_club::{
+    AppContext,
     changes::Change,
     db::Pool,
     domain::{
         contents::{ContentId, ContentType, MediaId, MediaType, metadata::MetadataProviders},
         library::{
-            media_files::{self, ImportScope, MediaFileId, TextTrackCorrection},
+            media_files::{self, ImportScope, MediaFileId, TextTrackCorrection, WholeReads},
             tracks::TrackId,
         },
         sources::{
@@ -72,6 +74,22 @@ impl SourceFolder {
         let file = self.0.path().join(path);
         fs::create_dir_all(file.parent().unwrap()).unwrap();
         fs::copy(video, file).unwrap();
+    }
+
+    /// Copies a video there that last changed an hour ago, as one that isn't being copied any more.
+    fn write_old_video(&self, path: &str, video: &Path) {
+        let an_hour_ago = SystemTime::now() - Duration::from_hours(1);
+        self.write_video_dated(path, video, an_hour_ago);
+    }
+
+    /// Copies a video there that says it last changed then.
+    fn write_video_dated(&self, path: &str, video: &Path, modified_at: SystemTime) {
+        self.write_video(path, video);
+        let file = File::options()
+            .write(true)
+            .open(self.0.path().join(path))
+            .unwrap();
+        file.set_modified(modified_at).unwrap();
     }
 
     /// Deletes a file, as someone who moved a Movie away does.
@@ -748,16 +766,16 @@ async fn saves_the_keyframes_of_the_videos_it_reads(db: PgPool) {
 }
 
 #[database_test]
-async fn skips_a_video_that_indexes_none_of_its_keyframes(db: PgPool) {
+async fn reads_the_videos_without_an_index_whole(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let tmdb = FakeTmdb::start().await;
-    tmdb.answer_fixtures().await;
+    answer_empty_search(&tmdb).await;
     let folder = SourceFolder::new();
-    let video = adelie("Adélie (2003)");
-    folder.write_video(&video, videos::long_mkv());
-    // A fragmented MP4 keeps its frames' places in its fragments: no Player could cut it
-    let in_fragments = format!("Adélie (2003) {{tmdb-{}}}.mp4", fake_tmdb::MOVIE_ID);
-    folder.write_video(&in_fragments, videos::fragmented_mp4());
+    for video in videos::without_index() {
+        let name = video.file_name().unwrap().to_str().unwrap();
+        folder.write_old_video(name, video);
+    }
+    folder.write_old_video("zeroed-end.mkv", videos::zeroed_end_mkv());
     let source_id = create_folder_source(&db, &folder).await;
 
     import(
@@ -769,7 +787,126 @@ async fn skips_a_video_that_indexes_none_of_its_keyframes(db: PgPool) {
     .await
     .unwrap();
 
-    assert_eq!(media_files(&db, source_id).await, [(video, true)]);
+    let paths: Vec<String> = media_files(&db, source_id)
+        .await
+        .into_iter()
+        .map(|(path, _)| path)
+        .collect();
+    assert_eq!(
+        paths,
+        [
+            "fragmented.mp4",
+            "recorded.mkv",
+            "unfinished.mkv",
+            "without-idx1.avi",
+            "zeroed-end.mkv"
+        ]
+    );
+    for path in &paths[..4] {
+        let seconds = saved_video(&db, source_id, path).await.seconds;
+        assert!((seconds - 30.0).abs() < 0.2, "{path}: {seconds}");
+        // One every 1.2 seconds
+        let keyframes = keyframes(&db, source_id, path).await;
+        assert_eq!(keyframes.len(), 25, "{path}");
+    }
+    // It states 510 seconds, of which it lost about a tenth
+    let zeroed_end = saved_video(&db, source_id, "zeroed-end.mkv").await;
+    assert!(
+        (440.0..480.0).contains(&zeroed_end.seconds),
+        "{}",
+        zeroed_end.seconds
+    );
+}
+
+#[database_test]
+async fn saves_every_other_file_before_it_reads_one_whole(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let tmdb = FakeTmdb::start().await;
+    answer_empty_search(&tmdb).await;
+    let folder = SourceFolder::new();
+    // The first by path
+    let unindexed = "a.mp4";
+    folder.write_old_video(unindexed, &videos::without_index()[0]);
+    // More than a batch
+    for number in 0..21 {
+        folder.write_video(&format!("b{number}.mkv"), videos::short());
+    }
+    let source_id = create_folder_source(&db, &folder).await;
+
+    import(
+        &db,
+        &tmdb.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(media_files(&db, source_id).await.len(), 22);
+    let mut ids = Vec::new();
+    for (path, _) in media_files(&db, source_id).await {
+        ids.push((media_file_id(&db, source_id, &path).await, path));
+    }
+    // An ID's order is when its file was imported
+    let (_, last_path) = ids.iter().max().unwrap();
+    assert_eq!(last_path, unindexed);
+}
+
+#[database_test]
+async fn waits_for_a_file_to_settle_before_it_reads_it_whole(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let tmdb = FakeTmdb::start().await;
+    answer_empty_search(&tmdb).await;
+    let folder = SourceFolder::new();
+    let video = &videos::without_index()[0];
+    let hour = Duration::from_hours(1);
+    folder.write_video_dated("copying.mp4", video, SystemTime::now());
+    folder.write_video_dated("future.mp4", video, SystemTime::now() + hour);
+    let source_id = create_folder_source(&db, &folder).await;
+    let metadata_providers = tmdb.metadata_providers();
+    let import = || {
+        import(
+            &db,
+            &metadata_providers,
+            source_id,
+            ImportScope::NewAndChanged,
+        )
+    };
+
+    import().await.unwrap();
+    let while_copying = media_files(&db, source_id).await;
+    folder.write_video_dated("copying.mp4", video, SystemTime::now() - hour);
+    import().await.unwrap();
+
+    assert_eq!(while_copying.len(), 1);
+    assert_eq!(while_copying[0].0, "future.mp4");
+    assert_eq!(media_files(&db, source_id).await.len(), 2);
+}
+
+#[database_test]
+async fn finishes_without_whole_reads_when_the_server_stops(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let tmdb = FakeTmdb::start().await;
+    answer_empty_search(&tmdb).await;
+    let folder = SourceFolder::new();
+    folder.write_old_video("a.mp4", &videos::without_index()[0]);
+    let source_id = create_folder_source(&db, &folder).await;
+    let shutdown = CancellationToken::new();
+    let context = AppContext {
+        whole_reads: WholeReads::new(shutdown.clone()),
+        ..support::app_context_with(&db, tmdb.metadata_providers()).await
+    };
+    media_imports::queue(&context, source_id, ImportScope::NewAndChanged)
+        .await
+        .unwrap();
+    shutdown.cancel();
+
+    media_imports::run(&context, source_id, ImportScope::NewAndChanged)
+        .await
+        .unwrap();
+
+    assert_eq!(media_files(&db, source_id).await, []);
+    assert!(!is_importing(&db, source_id).await);
 }
 
 #[database_test]
@@ -2889,6 +3026,41 @@ async fn import_downloaded_files_brings_in_a_movies_file_and_removes_no_other(db
     assert_eq!(
         media_files(&db, source_id).await,
         [(adelie.to_owned(), true), (other.to_owned(), true)]
+    );
+}
+
+#[database_test]
+async fn import_downloaded_files_leaves_a_video_without_an_index_to_the_media_import(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let tmdb = FakeTmdb::start().await;
+    tmdb.answer_fixtures().await;
+    let radarr = FakeServarr::radarr().await;
+    let folder = SourceFolder::new();
+    let adelie = "Adélie (2003)/Adélie (2003).mp4";
+    folder.write_old_video(adelie, &videos::without_index()[0]);
+    let movie = fake_servarr::movie(7, fake_tmdb::MOVIE_ID, "Adélie", 2003, adelie);
+    radarr.answer_movie(movie.clone()).await;
+    radarr.answer_movies(vec![movie]).await;
+    radarr.answer_movie_files(&[7]).await;
+    let source_id = create_servarr_source(&db, &radarr, &folder).await;
+
+    import_downloaded_files(&db, &tmdb.metadata_providers(), source_id, &[7])
+        .await
+        .unwrap();
+    let after_the_download = media_files(&db, source_id).await;
+    import(
+        &db,
+        &tmdb.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(after_the_download, []);
+    assert_eq!(
+        media_files(&db, source_id).await,
+        [(adelie.to_owned(), true)]
     );
 }
 

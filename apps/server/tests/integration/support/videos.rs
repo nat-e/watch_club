@@ -47,14 +47,36 @@ static STARTS_LATE_MKV: LazyLock<PathBuf> = LazyLock::new(|| {
     )
 });
 
-/// The same video in an MP4 in fragments, which indexes none of its Keyframes
-static FRAGMENTED_MP4: LazyLock<PathBuf> = LazyLock::new(|| {
-    make_with(
-        "fragmented.mp4",
-        2,
-        &[],
-        &["-movflags", "+frag_keyframe+empty_moov"],
-    )
+/// The videos of 30 seconds that index none of their Keyframes, each for its own reason
+static WITHOUT_INDEX: LazyLock<Vec<PathBuf>> = LazyLock::new(|| {
+    vec![
+        // Its places are in its fragments
+        make_with(
+            "fragmented.mp4",
+            30,
+            &[],
+            &["-movflags", "+frag_keyframe+empty_moov"],
+        ),
+        // Written as it's recorded, where nothing written can change
+        make_with("recorded.mkv", 30, &[], &["-live", "1"]),
+        change("unfinished.mkv", long_mkv(), leave_unfinished),
+        change(
+            "without-idx1.avi",
+            &make("long-video.avi", 30, &[]),
+            |bytes| {
+                let index = find_last(bytes, b"idx1");
+                bytes[index..][..4].copy_from_slice(b"JUNK");
+            },
+        ),
+    ]
+});
+
+/// `two_sheets_mkv` with zeros in place of its last tenth, its index included
+static ZEROED_END_MKV: LazyLock<PathBuf> = LazyLock::new(|| {
+    change("zeroed-end.mkv", two_sheets_mkv(), |bytes| {
+        let zeroed_from = bytes.len() / 10 * 9;
+        bytes[zeroed_from..].fill(0);
+    })
 });
 
 /// The same video in H.264, long enough for two sheets of Thumbnails, with a Keyframe every 5
@@ -135,10 +157,17 @@ pub fn long_mp4() -> &'static Path {
     &LONG_MP4
 }
 
-/// Returns the path of a video in an MP4 in fragments, which indexes none of its Keyframes, so no
-/// Player could cut it.
-pub fn fragmented_mp4() -> &'static Path {
-    &FRAGMENTED_MP4
+/// Returns the paths of the same video, 30 seconds long, in files without an index: an MP4 in
+/// fragments, a recorded MKV, an MKV never finished, which states no duration either, and an AVI
+/// without its `idx1`.
+pub fn without_index() -> &'static [PathBuf] {
+    &WITHOUT_INDEX
+}
+
+/// Returns the path of `two_sheets_mkv` as a damaged disk leaves it: its last tenth is zeros. It
+/// states 510 seconds, and its frames stop sooner.
+pub fn zeroed_end_mkv() -> &'static Path {
+    &ZEROED_END_MKV
 }
 
 /// Returns the path of the same video, 130 seconds long, with a Keyframe every 10 seconds and
@@ -305,6 +334,49 @@ pub fn subtitles(lines: u32) -> String {
         writeln!(text, "{number}\n{start} --> {end}\nLine {number}\n").unwrap();
     }
     text
+}
+
+/// Makes a Matroska file what its writer leaves when it's stopped before the end: nothing points to
+/// the elements, and the Segment's length and duration are 0.
+fn leave_unfinished(bytes: &mut [u8]) {
+    let segment = find(bytes, &[0x18, 0x53, 0x80, 0x67]);
+    // The length follows, on 8 bytes, whose first only says so
+    bytes[segment + 5..][..7].fill(0);
+
+    // The SeekHead, whose length ffmpeg writes on one byte, becomes a Void
+    let seek_head = find(bytes, &[0x11, 0x4D, 0x9B, 0x74]);
+    let content_length = bytes[seek_head + 4] & 0x7F;
+    bytes[seek_head..][..2].copy_from_slice(&[0xEC, 0x80 | (content_length + 3)]);
+
+    // The duration follows its ID and its length, on 8 bytes
+    let duration = find(bytes, &[0x44, 0x89, 0x88]);
+    bytes[duration + 3..][..8].fill(0);
+}
+
+/// Returns where these bytes first are in the file.
+fn find(file: &[u8], bytes: &[u8]) -> usize {
+    file.windows(bytes.len())
+        .position(|window| window == bytes)
+        .unwrap()
+}
+
+/// Returns where these bytes last are in the file.
+fn find_last(file: &[u8], bytes: &[u8]) -> usize {
+    file.windows(bytes.len())
+        .rposition(|window| window == bytes)
+        .unwrap()
+}
+
+/// Writes a copy of the video with its bytes changed, beside the others, and returns its path.
+fn change(name: &str, video: &Path, change_bytes: impl FnOnce(&mut [u8])) -> PathBuf {
+    let mut bytes = fs::read(video).unwrap();
+    change_bytes(&mut bytes);
+
+    let path = video.with_file_name(name);
+    let partial = video.with_file_name(format!("{}.{name}", process::id()));
+    fs::write(&partial, bytes).unwrap();
+    fs::rename(&partial, &path).unwrap();
+    path
 }
 
 /// Makes the video with ffmpeg, with its built-in encoders and these subtitle streams, of one
