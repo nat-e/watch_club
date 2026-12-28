@@ -35,9 +35,13 @@ WatchClub encrypts the secrets it stores, such as the API keys of Automation App
 
 To see what the server is doing, through its logs, OpenTelemetry or Sentry, read [docs/observability.md](docs/observability.md).
 
-## Android app
+## Mobile app
 
-Each new [release](https://github.com/nat-e/watch_club/releases) comes with an app for 64-bit Android phones and tablets, `watchclub-{version}.apk`. Install the one with your server's version, then sign in with your server's address.
+WatchClub has an app for 64-bit Android phones and tablets. The iPhone and iPad app isn't available yet.
+
+To get it, open **Get the app** in your user menu, in the web app, and scan the QR code with your phone. The page installs the app that matches your server's version, then opens it signed in. Your phone must reach your server at the address you opened it at.
+
+The app is also in each [release](https://github.com/nat-e/watch_club/releases), as `watchclub-{version}.apk`. [Obtainium](https://obtainium.imranr.dev) can follow our releases and update it for you: turn on "Include prereleases". Keep your server up to date too, as an app that's newer than its server may not work with it.
 
 ## Contributing
 
