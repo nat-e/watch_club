@@ -12,6 +12,7 @@
 //! whose times start late, such as one cut out of a recording, still plays from nothing.
 
 mod avi;
+mod ebml;
 mod file;
 mod matroska;
 mod mp4;

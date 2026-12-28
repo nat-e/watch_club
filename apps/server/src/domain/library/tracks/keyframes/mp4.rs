@@ -7,7 +7,7 @@
 //! walking the top-level boxes with seeks, and hands it that box alone.
 //!
 //! A fragmented MP4 keeps its frames' places in its fragments rather than in its `moov`, so it
-//! indexes nothing here, and its video is skipped.
+//! indexes nothing here, and its video is read whole.
 
 use std::{io::Cursor, iter, path::Path, time::Duration};
 
@@ -18,10 +18,6 @@ use super::{Frame, Keyframe, VideoTrackPlace, as_f64, file::FileReader, keyframe
 
 /// The header of a box: how long it is, then what it is
 const BOX_HEADER_LENGTH: u64 = 8;
-
-/// The longest `moov` this module reads. A long film's is a few megabytes, as it holds a few
-/// numbers per frame, so one far larger is a file WatchClub skips rather than load
-const MOOV_MAX_LENGTH: u64 = 128 * 1024 * 1024;
 
 /// Returns the Keyframes of the video track at this place among the file's video tracks, with the
 /// bytes of its own frames each one holds, up to the next.
@@ -49,8 +45,8 @@ pub(super) fn read_keyframes(
 /// Returns the file's `moov` box, header included, which holds the sample tables of its tracks.
 ///
 /// A file writes its `moov` before or after its frames, so the top-level boxes are walked with
-/// seeks: the frames themselves are never read. It fails when the file holds no `moov`, and when
-/// its own is longer than WatchClub reads: a part of it would leave out tracks the file holds.
+/// seeks: the frames themselves are never read. It fails when the file holds no `moov`, or one it
+/// can't read whole.
 fn read_moov(path: &Path) -> anyhow::Result<Vec<u8>> {
     let file = FileReader::open(path)?;
 
@@ -63,7 +59,6 @@ fn read_moov(path: &Path) -> anyhow::Result<Vec<u8>> {
         );
 
         if name == *b"moov" {
-            anyhow::ensure!(length <= MOOV_MAX_LENGTH, "the file's moov box is too long");
             return file.read_at(position, length);
         }
         position = position.saturating_add(length);
@@ -301,7 +296,7 @@ mod tests {
     #[test]
     fn fails_for_a_file_whose_moov_is_too_long() {
         // A file that says its moov holds 200 MB: reading the part WatchClub reads would leave
-        // out tracks it holds, so it's skipped like a file that indexes nothing
+        // out tracks it holds
         let mut file = NamedTempFile::new().unwrap();
         file.write_all(&box_header("ftyp", BOX_HEADER_LENGTH))
             .unwrap();
@@ -323,7 +318,7 @@ mod tests {
     fn reads_no_keyframe_of_a_file_in_fragments() {
         let folder = TempDir::new().unwrap();
         // A fragmented MP4 keeps its frames' places in its fragments, and indexes nothing: its
-        // sample tables are empty, so reading the Keyframes of such a file skips it
+        // sample tables are empty
         let fragmented = test_videos::write(
             folder.path(),
             "fragmented.mp4",

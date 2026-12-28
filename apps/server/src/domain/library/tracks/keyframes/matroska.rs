@@ -2,37 +2,65 @@
 //! it. They say when each Keyframe of a track shows and where it sits in the file, so reading them
 //! gives a video's Keyframes in a moment, without reading the video itself.
 //!
-//! `mkv-element`'s `MatroskaView` reads the file's elements: the Segment's Info, Tracks and Cues,
-//! jumping over its Clusters, where its frames sit, through its `SeekHead`. It reads the Segment's
-//! other elements into memory on the way, its Attachments, Tags and Chapters, which are small
-//! beside the frames: a cover picture or a font of a few megabytes.
-//!
-//! A file that breaks the Matroska rules, such as one whose Info leaves out the application that
-//! wrote it, fails it. A file cut short, or written as it was recorded, gives it what it could
-//! read, which holds no Cues. The import skips them all.
+//! A file holds one Segment, whose elements say what the others are: its Info, its Tracks, its Cues,
+//! and the Clusters, where the frames sit. Its `SeekHead`s list where the elements are, often behind
+//! the Clusters, and can list each other. `SegmentWalk` follows them to the three elements WatchClub
+//! needs, which it finds in a few reads. It decodes nothing of the others, as `ebml` says why.
 //!
 //! The Cues give places in the file, where the frames of every track sit together, so a Keyframe's
 //! bytes hold the other tracks too. The bit rates the file states take them out, when they're
 //! worth trusting.
 
 use std::{
-    fs::File,
-    io::{self, BufReader, Read, Seek, SeekFrom},
+    collections::{BTreeSet, VecDeque},
     path::Path,
     time::Duration,
 };
 
 use anyhow::Context;
-use mkv_element::{
-    prelude::*,
-    view::{MatroskaView, SegmentView},
+
+use super::{
+    Keyframe, Probe, VideoTrack, VideoTrackPlace, as_f64,
+    ebml::{Children, Content, Element, ElementId},
+    file::FileReader,
 };
 
-use super::{Keyframe, Probe, VideoTrack, VideoTrackPlace, as_f64};
+/// The elements this module reads, by their names in the Matroska specification
+mod id {
+    use super::ElementId;
 
-/// The jumps through a file that reading its index may take: one over its Clusters, and one per
-/// element its reader steps over, where a thousand is already a file WatchClub would rather skip
-const MAX_JUMPS: u32 = 1_000;
+    pub(super) const SEGMENT: ElementId = 0x1853_8067;
+
+    pub(super) const SEEK_HEAD: ElementId = 0x114D_9B74;
+    pub(super) const SEEK: ElementId = 0x4DBB;
+    pub(super) const SEEK_ID: ElementId = 0x53AB;
+    pub(super) const SEEK_POSITION: ElementId = 0x53AC;
+
+    pub(super) const INFO: ElementId = 0x1549_A966;
+    pub(super) const TIMESTAMP_SCALE: ElementId = 0x2A_D7B1;
+
+    pub(super) const TRACKS: ElementId = 0x1654_AE6B;
+    pub(super) const TRACK_ENTRY: ElementId = 0xAE;
+    pub(super) const TRACK_NUMBER: ElementId = 0xD7;
+    pub(super) const TRACK_TYPE: ElementId = 0x83;
+
+    pub(super) const CLUSTER: ElementId = 0x1F43_B675;
+
+    pub(super) const CUES: ElementId = 0x1C53_BB6B;
+    pub(super) const CUE_POINT: ElementId = 0xBB;
+    pub(super) const CUE_TIME: ElementId = 0xB3;
+    pub(super) const CUE_TRACK_POSITIONS: ElementId = 0xB7;
+    pub(super) const CUE_TRACK: ElementId = 0xF7;
+    pub(super) const CUE_CLUSTER_POSITION: ElementId = 0xF1;
+    pub(super) const CUE_RELATIVE_POSITION: ElementId = 0xF0;
+}
+
+/// The elements of a file that looking for its index may read. A file holds a few before its
+/// Clusters, so one that needs more is damaged, or made to keep its reader busy
+const MAX_ELEMENTS: usize = 1_000;
+
+/// The nanoseconds one unit of a file's times lasts, unless its Info says otherwise
+const DEFAULT_TIMESTAMP_SCALE: u64 = 1_000_000;
 
 /// How far the bit rates a file states may be from the one its Cues count, as a share of it, for
 /// them to say what each track takes up: ffmpeg keeps the tags of a track it re-encodes, which then
@@ -69,38 +97,23 @@ pub(super) fn read_keyframes(
     video_track: VideoTrackPlace,
     bit_rates: Option<StatedBitRates>,
 ) -> anyhow::Result<Vec<Keyframe>> {
-    let file = File::open(path).context("failed to open the video to read its index")?;
-    let file_end = file
-        .metadata()
-        .context("failed to measure the video")?
-        .len();
-
-    let mut reader = BufReader::new(JumpingReader {
-        file,
-        jumps_left: MAX_JUMPS,
-    });
-    let view =
-        MatroskaView::new(&mut reader).context("failed to read the file's Matroska elements")?;
-    // A Matroska file holds one Segment, but for the rare ones linked together, whose first holds
-    // the video ffprobe read
-    let segment = view
-        .segments
-        .first()
-        .context("the file holds no Matroska Segment")?;
-
-    let keyframes = Index::of(segment, file_end).keyframes(video_track)?;
+    let file = FileReader::open(path)?;
+    let keyframes = Index::read(&file)?.keyframes(video_track)?;
     Ok(video_bytes_of(&keyframes, bit_rates))
 }
 
-/// What the file says of its Keyframes, gathered from the elements the view read.
+/// What the file says of its Keyframes.
 struct Index {
     /// The nanoseconds one unit of its times lasts
     timestamp_scale: u64,
     /// The number of each of its video tracks, in the order it lists them
     video_track_numbers: Vec<u64>,
     cues: Vec<Cue>,
-    /// Where its Clusters end in the file: where the tracks' frames stop
-    clusters_end: u64,
+    /// Where its other elements than Clusters start in the file, as far as they're known: the
+    /// frames of a Cluster stop at the next one
+    non_cluster_positions: BTreeSet<u64>,
+    /// Where the file ends, which its last Cluster can run to
+    file_end: u64,
 }
 
 /// What the index says of one Keyframe of one track: when it shows, in the file's time units, and
@@ -120,31 +133,24 @@ struct FileKeyframe {
 }
 
 impl Index {
-    /// Returns what the Segment says of its Keyframes: its time scale, its video tracks, the Cue
-    /// Points of each of their Keyframes, and where its Clusters end.
-    fn of(segment: &SegmentView, file_end: u64) -> Self {
-        let video_track_numbers = segment
-            .tracks
-            .iter()
-            .flat_map(|tracks| &tracks.track_entry)
-            .filter(|track| *track.track_type == VIDEO_TRACK_TYPE)
-            .map(|track| *track.track_number)
-            .collect();
+    /// Reads the index of the file's Segment. It fails when the file holds no Segment, or one without
+    /// its Info, Tracks or Cues, and when one of them is damaged.
+    fn read(file: &FileReader) -> anyhow::Result<Self> {
+        let walk = SegmentWalk::run(file)?;
+        let info = walk.info.context("the file holds no Matroska Info")?;
+        let tracks = walk.tracks.context("the file holds no Matroska Tracks")?;
+        let cues = walk.cues.context("the file holds no Matroska Cues")?;
 
-        // The Cues write each place from the start of the Segment's content
-        let cues = segment
-            .cues
-            .iter()
-            .flat_map(|cues| &cues.cue_point)
-            .flat_map(|point| cues_of(point, segment.segment_data_position))
-            .collect();
-
-        Self {
-            timestamp_scale: *segment.info.timestamp_scale,
-            video_track_numbers,
-            cues,
-            clusters_end: clusters_end(segment, file_end),
-        }
+        Ok(Self {
+            timestamp_scale: info
+                .children()?
+                .number(id::TIMESTAMP_SCALE)?
+                .unwrap_or(DEFAULT_TIMESTAMP_SCALE),
+            video_track_numbers: video_track_numbers(&tracks.children()?)?,
+            cues: list_cues(&cues.children()?, walk.segment_start)?,
+            non_cluster_positions: walk.non_cluster_positions,
+            file_end: file.size,
+        })
     }
 
     /// Returns the Keyframes of the video track at this place among the file's video tracks, with
@@ -173,9 +179,10 @@ impl Index {
                 // The index says where each Keyframe starts in the file, so its bytes are those up
                 // to the next one, the other tracks' included: a Matroska file interleaves them,
                 // and says nowhere how many bytes each of them takes
-                let next_position = cues
-                    .get(place + 1)
-                    .map_or(self.clusters_end, |next| next.position);
+                let next_position = cues.get(place + 1).map_or_else(
+                    || self.end_of_cluster_at(cue.position),
+                    |next| next.position,
+                );
                 FileKeyframe {
                     time: Duration::from_nanos(cue.time.saturating_mul(self.timestamp_scale)),
                     file_bytes: next_position.saturating_sub(cue.position),
@@ -184,54 +191,185 @@ impl Index {
             .collect();
         Ok(keyframes)
     }
+
+    /// Returns where the last Cluster, which holds the frame at this place, ends: at the next
+    /// element that isn't a Cluster, such as the Cues, else at the end of the file.
+    fn end_of_cluster_at(&self, position: u64) -> u64 {
+        self.non_cluster_positions
+            .range(position..)
+            .next()
+            .copied()
+            .unwrap_or(self.file_end)
+    }
 }
 
-/// Returns where each track's Keyframe of this Cue Point starts in the file.
+/// A walk through a file's Segment, from one element to the next, which gathers those that make its
+/// index. It never goes through the Clusters, which are nearly all of the file.
+struct SegmentWalk {
+    /// Where the Segment's content starts in the file, which the places it writes count from
+    segment_start: u64,
+    info: Option<Content>,
+    tracks: Option<Content>,
+    cues: Option<Content>,
+    /// Where the elements that aren't Clusters start: those it read, and those a `SeekHead` lists
+    /// that it had no need to read
+    non_cluster_positions: BTreeSet<u64>,
+}
+
+impl SegmentWalk {
+    /// Walks from the Segment's start, then from each place that a `SeekHead` lists, until it has the
+    /// three elements of the index. It leaves a stretch at a Cluster, which thousands of others can
+    /// follow, or at an element it already read.
+    ///
+    /// The `SeekHead`s of a damaged or edited file can list wrong places, which it ignores. It fails
+    /// when the file holds no Segment, and when the file can't be read.
+    fn run(file: &FileReader) -> anyhow::Result<Self> {
+        let segment = find_segment(file)?;
+        // One written while it was recorded doesn't say where it ends, and one cut short ends sooner
+        // than it says
+        let segment_end = segment
+            .end()
+            .filter(|end| *end <= file.size)
+            .unwrap_or(file.size);
+        let is_in_segment = |position: &u64| *position < segment_end;
+
+        let mut walk = Self {
+            segment_start: segment.content_position,
+            info: None,
+            tracks: None,
+            cues: None,
+            non_cluster_positions: BTreeSet::new(),
+        };
+        let mut next_position = Some(walk.segment_start).filter(is_in_segment);
+        let mut listed_positions = VecDeque::new();
+        for _ in 0..MAX_ELEMENTS {
+            if walk.has_index() {
+                break;
+            }
+            let Some(position) = next_position
+                .take()
+                .or_else(|| listed_positions.pop_front())
+            else {
+                break;
+            };
+            if walk.non_cluster_positions.contains(&position) {
+                continue;
+            }
+            let Some(element) =
+                Element::at(file, position)?.filter(|element| element.id != id::CLUSTER)
+            else {
+                continue;
+            };
+
+            walk.non_cluster_positions.insert(position);
+            next_position = element.end().filter(is_in_segment);
+            if element.id == id::SEEK_HEAD {
+                let positions = walk.read_seek_head(file, &element)?;
+                listed_positions.extend(positions.into_iter().filter(is_in_segment));
+            } else {
+                walk.keep_if_in_index(file, &element)?;
+            }
+        }
+
+        walk.non_cluster_positions.extend(listed_positions);
+        Ok(walk)
+    }
+
+    /// Returns whether it found the three elements of the index.
+    const fn has_index(&self) -> bool {
+        self.info.is_some() && self.tracks.is_some() && self.cues.is_some()
+    }
+
+    /// Returns the places in the file that the `SeekHead` lists, but for the Clusters': some files
+    /// list every one.
+    fn read_seek_head(&self, file: &FileReader, element: &Element) -> anyhow::Result<Vec<u64>> {
+        let Some(content) = element.read_content(file)? else {
+            return Ok(Vec::new());
+        };
+
+        let mut positions = Vec::new();
+        for seek in content.children()?.all(id::SEEK) {
+            let seek = seek?;
+            if seek.number(id::SEEK_ID)? == Some(id::CLUSTER.into()) {
+                continue;
+            }
+            if let Some(position) = seek.number(id::SEEK_POSITION)? {
+                positions.push(self.segment_start.saturating_add(position));
+            }
+        }
+        Ok(positions)
+    }
+
+    /// Keeps what the element holds when it's the first Info, Tracks or Cues of the Segment.
+    fn keep_if_in_index(&mut self, file: &FileReader, element: &Element) -> anyhow::Result<()> {
+        let kept = match element.id {
+            id::INFO => &mut self.info,
+            id::TRACKS => &mut self.tracks,
+            id::CUES => &mut self.cues,
+            _ => return Ok(()),
+        };
+        if kept.is_none() {
+            *kept = element.read_content(file)?;
+        }
+        Ok(())
+    }
+}
+
+/// Returns the file's Segment, which follows its EBML header. The rare files that link several hold
+/// the video that ffprobe read in the first.
+fn find_segment(file: &FileReader) -> anyhow::Result<Element> {
+    let mut position = 0;
+    for _ in 0..MAX_ELEMENTS {
+        let Some(element) = Element::at(file, position)? else {
+            break;
+        };
+        if element.id == id::SEGMENT {
+            return Ok(element);
+        }
+        let Some(end) = element.end() else {
+            break;
+        };
+        position = end;
+    }
+    anyhow::bail!("the file holds no Matroska Segment")
+}
+
+/// Returns the number of each video track that the Tracks list, in their order.
+fn video_track_numbers(tracks: &Children) -> anyhow::Result<Vec<u64>> {
+    let mut numbers = Vec::new();
+    for track in tracks.all(id::TRACK_ENTRY) {
+        let track = track?;
+        if track.number(id::TRACK_TYPE)? == Some(VIDEO_TRACK_TYPE) {
+            numbers.push(track.number(id::TRACK_NUMBER)?.unwrap_or_default());
+        }
+    }
+    Ok(numbers)
+}
+
+/// Returns what the Cues say of each track's Keyframes.
 ///
 /// One Cluster can hold several Keyframes, which a Cue Point tells apart by their place in it. It
 /// counts from the Cluster's content, a few bytes after the Cluster starts, which is close enough:
 /// a Keyframe's bytes are those between two such places.
-fn cues_of(point: &CuePoint, segment_start: u64) -> Vec<Cue> {
-    point
-        .cue_track_positions
-        .iter()
-        .map(|positions| {
-            let place_in_cluster = positions
-                .cue_relative_position
-                .as_ref()
-                .map_or(0, |place| **place);
-            Cue {
-                track_number: *positions.cue_track,
-                time: *point.cue_time,
+fn list_cues(cue_points: &Children, segment_start: u64) -> anyhow::Result<Vec<Cue>> {
+    let mut cues = Vec::new();
+    for point in cue_points.all(id::CUE_POINT) {
+        let point = point?;
+        let time = point.number(id::CUE_TIME)?.unwrap_or_default();
+
+        for positions in point.all(id::CUE_TRACK_POSITIONS) {
+            let positions = positions?;
+            let number = |id| positions.number(id).map(Option::unwrap_or_default);
+            cues.push(Cue {
+                track_number: number(id::CUE_TRACK)?,
+                time,
                 position: segment_start
-                    .saturating_add(*positions.cue_cluster_position)
-                    .saturating_add(place_in_cluster),
-            }
-        })
-        .collect()
-}
-
-/// Returns where the Segment's Clusters end: the first element after them, which its `SeekHead`
-/// points to, such as the Cues when they follow the frames, else the end of the file, which the
-/// Segment runs to. A Keyframe in the last Cluster holds the bytes up to there.
-fn clusters_end(segment: &SegmentView, file_end: u64) -> u64 {
-    // The Segment holds no Cluster, so no Keyframe reaches any further than the file does
-    if segment.first_cluster_position == 0 {
-        return file_end;
+                    .saturating_add(number(id::CUE_CLUSTER_POSITION)?)
+                    .saturating_add(number(id::CUE_RELATIVE_POSITION)?),
+            });
+        }
     }
-
-    segment
-        .seek_head
-        .iter()
-        .flat_map(|seek_head| &seek_head.seek)
-        .map(|seek| {
-            segment
-                .segment_data_position
-                .saturating_add(*seek.seek_position)
-        })
-        .filter(|place| *place > segment.first_cluster_position && *place <= file_end)
-        .min()
-        .unwrap_or(file_end)
+    Ok(cues)
 }
 
 /// Returns the Keyframes with the bytes of the video alone, which the bit rates the file states
@@ -257,7 +395,7 @@ fn video_bytes_of(keyframes: &[FileKeyframe], bit_rates: Option<StatedBitRates>)
 ///
 /// The stated bit rates are trusted only when they add up to the file's, as ffmpeg keeps the ones a
 /// file states for a track it re-encodes. Reading what the video alone takes up would mean reading
-/// the whole file, which an import never does.
+/// the whole file, which an import only does without an index.
 fn without_the_other_tracks(
     keyframes: &[FileKeyframe],
     bit_rates: StatedBitRates,
@@ -320,48 +458,6 @@ impl StatedBitRates {
     }
 }
 
-/// A file being read element by element, which gives up once it has jumped through it too many
-/// times.
-///
-/// `mkv-element` reaches what follows a file's Clusters by jumping where its `SeekHead` points,
-/// and takes the first place it gives after the first Cluster. A file that points one at a later
-/// Cluster sends it back there for ever, with no error and no end, so the jumps are counted: such
-/// a file fails like any other whose index can't be read.
-///
-// TODO: drop this reader once `mkv-element` stops going round such a file. In 0.4.0,
-// `view::SegmentView::new` reads the Segment's elements in a loop, and on each Cluster it seeks to
-// the first `SeekHead` entry past the first Cluster it saw. When that entry points at another
-// Cluster, the next turn of the loop reads that Cluster, seeks to the same place again, and never
-// ends. Nothing is filed upstream about it.
-struct JumpingReader {
-    file: File,
-    jumps_left: u32,
-}
-
-impl Read for JumpingReader {
-    fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
-        self.file.read(bytes)
-    }
-}
-
-impl Seek for JumpingReader {
-    fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
-        self.jumps_left = self.jumps_left.checked_sub(1).ok_or_else(|| {
-            io::Error::new(
-                io::ErrorKind::InvalidData,
-                "the file sends its reader round its own elements",
-            )
-        })?;
-        self.file.seek(to)
-    }
-
-    /// Returns where the file is being read, without counting a jump: `mkv-element` asks for it
-    /// once per element it reads, where only a jump can send it round the file.
-    fn stream_position(&mut self) -> io::Result<u64> {
-        self.file.stream_position()
-    }
-}
-
 /// Returns the bytes left once the other tracks are out, rounded to whole bytes.
 #[expect(
     clippy::cast_possible_truncation,
@@ -374,9 +470,11 @@ fn rounded_bytes(bytes: f64) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use std::io::Write;
+    use std::{io::Write, time::Duration};
 
-    use mkv_element::{io::blocking_impl::WriteTo, prelude::Seek as SeekEntry};
+    // Both named, as `super` has its own
+    use mkv_element::prelude::Element;
+    use mkv_element::{io::blocking_impl::WriteTo, prelude::*};
     use tempfile::{NamedTempFile, TempDir};
 
     use super::{super::test_videos, *};
@@ -391,79 +489,103 @@ mod tests {
         "BPS=65000",
     ];
 
-    /// The ID of the Cues, as a `SeekHead` writes it, marker bits included
-    const CUES_ID: u32 = 0x1C53_BB6B;
-
-    /// The bytes a `SeekHead` holds the place of the Cues on, which is room for any place a test
-    /// file writes the Cues at
+    /// The bytes a `SeekHead` holds a place on, which is room for any place a test file writes an
+    /// element at
     const SEEK_POSITION_LENGTH: usize = 4;
+
+    /// The ID of the Tags, which the reader has no need of
+    const TAGS_ID: ElementId = 0x1254_C367;
+
+    /// A length that says it isn't known, on 1 byte
+    const UNKNOWN_LENGTH: &[u8] = &[0xFF];
+
+    /// The same, on 8 bytes, as ffmpeg writes it
+    const LONG_UNKNOWN_LENGTH: &[u8] = &[0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF];
 
     /// A Matroska file being written: the elements of its Segment, one after the other, each at a
     /// place its Cues can point to.
     ///
-    /// Its `SeekHead` comes first, as a file's does, and says where the Cues start once they're
-    /// written: the view reaches what follows the Clusters through it.
+    /// Its `SeekHead` comes first, as a file's does, and says where one element that follows the
+    /// Clusters starts once it's written.
     struct SegmentBuilder {
         content: Vec<u8>,
-        /// Where the `SeekHead` holds the place of the Cues
-        cues_place_at: usize,
+        /// Where the first `SeekHead` holds the place it lists
+        listed_place_at: usize,
     }
 
     impl SegmentBuilder {
         /// Starts a Segment whose times are in milliseconds, holding these tracks.
         fn with_tracks(track_entry: Vec<TrackEntry>) -> Self {
+            Self::with_encoded_tracks(&encoded(&Tracks {
+                track_entry,
+                ..Tracks::default()
+            }))
+        }
+
+        /// Starts the same Segment, with the bytes of its Tracks.
+        fn with_encoded_tracks(tracks: &[u8]) -> Self {
             let info = Info {
                 timestamp_scale: TimestampScale(1_000_000),
                 ..Info::default()
             };
-            let tracks = Tracks {
-                track_entry,
-                ..Tracks::default()
-            };
 
-            let seek_head = seek_head_to_the_cues(0);
-            // The place of the Cues ends the SeekHead, on four bytes, so that filling it in
-            // doesn't move what follows
-            let cues_place_at = seek_head.len() - SEEK_POSITION_LENGTH;
-            let mut content = seek_head;
+            let mut content = seek_head(&[(id::CUES, 0)]);
+            // The place ends the SeekHead, on four bytes, so that filling it in doesn't move what
+            // follows
+            let listed_place_at = content.len() - SEEK_POSITION_LENGTH;
             content.extend(encoded(&info));
-            content.extend(encoded(&tracks));
+            content.extend(tracks);
 
             Self {
                 content,
-                cues_place_at,
+                listed_place_at,
             }
+        }
+
+        /// Adds an element, and returns where it starts in the Segment's content.
+        fn add(&mut self, element: &[u8]) -> u64 {
+            let place = u64::try_from(self.content.len()).unwrap();
+            self.content.extend(element);
+            place
         }
 
         /// Adds a Cluster of this many bytes of frames, and returns where it starts in the
         /// Segment's content, which its Keyframes' Cue Points point to.
         fn add_cluster(&mut self, frames: usize) -> u64 {
-            let place = u64::try_from(self.content.len()).unwrap();
-            self.content.extend(element(Cluster::ID, &vec![0; frames]));
-            place
+            self.add(&element(Cluster::ID, &vec![0; frames]))
+        }
+
+        /// Adds the Cues, with these Cue Points, and returns where they start.
+        fn add_cues(&mut self, cue_points: &[Vec<u8>]) -> u64 {
+            self.add(&element(Cues::ID, &cue_points.concat()))
         }
 
         /// Writes the file: its EBML header, then its Segment, ending with these Cue Points, which
         /// its `SeekHead` then points to. Returns it with where its Cues start in the Segment's
         /// content, which its last Keyframe holds the bytes up to.
         fn write_with_cues(mut self, cue_points: &[Vec<u8>]) -> (NamedTempFile, u64) {
-            let cues_at = u32::try_from(self.content.len()).unwrap();
-            self.content.extend(element(Cues::ID, &cue_points.concat()));
-            self.points_the_seek_head_at(cues_at)
+            let cues_at = self.add_cues(cue_points);
+            (self.write_listing(cues_at), cues_at)
         }
 
-        /// Writes the file with its `SeekHead` pointing at this place in the Segment's content,
-        /// and returns it with that place.
-        fn points_the_seek_head_at(mut self, place: u32) -> (NamedTempFile, u64) {
-            self.content[self.cues_place_at..][..SEEK_POSITION_LENGTH]
-                .copy_from_slice(&place.to_be_bytes());
+        /// Writes the file with its first `SeekHead` listing this place in the Segment's content.
+        fn write_listing(self, place: u64) -> NamedTempFile {
+            let length = VInt64::new(u64::try_from(self.content.len()).unwrap());
+            self.write_listing_with_length(place, &encoded_length(length))
+        }
+
+        /// Writes the same file, whose Segment says this of its length.
+        fn write_listing_with_length(mut self, place: u64, length: &[u8]) -> NamedTempFile {
+            self.content[self.listed_place_at..][..SEEK_POSITION_LENGTH]
+                .copy_from_slice(&u32::try_from(place).unwrap().to_be_bytes());
 
             let mut file = NamedTempFile::new().unwrap();
             file.write_all(&encoded(&Ebml::default())).unwrap();
-            file.write_all(&element(Segment::ID, &self.content))
-                .unwrap();
+            file.write_all(&id::SEGMENT.to_be_bytes()).unwrap();
+            file.write_all(length).unwrap();
+            file.write_all(&self.content).unwrap();
             file.flush().unwrap();
-            (file, u64::from(place))
+            file
         }
     }
 
@@ -518,11 +640,32 @@ mod tests {
         }
     }
 
-    /// A `SeekHead` saying where the Cues start in the Segment's content
-    fn seek_head_to_the_cues(cues_at: u32) -> Vec<u8> {
-        let mut seek = element(SeekId::ID, &CUES_ID.to_be_bytes());
-        seek.extend(element(SeekPosition::ID, &cues_at.to_be_bytes()));
-        element(SeekHead::ID, &element(SeekEntry::ID, &seek))
+    /// A `SeekHead` listing these elements: what each one is, and where it starts in the Segment's
+    /// content
+    fn seek_head(listed: &[(ElementId, u64)]) -> Vec<u8> {
+        let seeks: Vec<u8> = listed
+            .iter()
+            .flat_map(|(id, place)| {
+                let place = u32::try_from(*place).unwrap();
+                let mut seek = element(SeekId::ID, &id.to_be_bytes());
+                seek.extend(element(SeekPosition::ID, &place.to_be_bytes()));
+                element(Seek::ID, &seek)
+            })
+            .collect();
+        element(SeekHead::ID, &seeks)
+    }
+
+    /// A tag that leaves out what it's about, which the Matroska rules ask for
+    fn tags_without_targets() -> Vec<u8> {
+        let name = element(TagName::ID, b"TITLE");
+        element(Tags::ID, &element(Tag::ID, &element(SimpleTag::ID, &name)))
+    }
+
+    /// The length of an element, as its header writes it.
+    fn encoded_length(length: VInt64) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        length.write_to(&mut bytes).unwrap();
+        bytes
     }
 
     /// An element: its ID, how long its content is, and the content.
@@ -611,7 +754,7 @@ mod tests {
             ],
         );
 
-        // The picture is an attachment, which the view loads into memory and no track holds
+        // The picture is an attachment, which no track holds
         let keyframes = keyframes(&path, 0, 1).unwrap();
 
         let (keyframe_times, _) = test_videos::packets(&path);
@@ -687,13 +830,128 @@ mod tests {
     }
 
     #[test]
-    fn fails_for_a_file_that_sends_its_reader_round_its_own_clusters() {
-        // A file whose SeekHead points at a Cluster rather than at what follows them: a reader
-        // that jumps there finds a Cluster again, and would go round for ever
+    fn follows_seek_heads_that_list_each_other_to_the_cues() {
+        for seek_heads_between in [0, 1] {
+            let mut segment = SegmentBuilder::with_tracks(vec![video_track(1)]);
+            let cluster = segment.add_cluster(200);
+            let cues = segment.add_cues(&[cue(1, 0, cluster)]);
+            // Another Cluster, so that nothing leads to the Cues but the SeekHeads
+            segment.add_cluster(200);
+            let mut listed = segment.add(&seek_head(&[(id::CUES, cues)]));
+            for _ in 0..seek_heads_between {
+                segment.add_cluster(200);
+                listed = segment.add(&seek_head(&[(id::SEEK_HEAD, listed)]));
+            }
+            let file = segment.write_listing(listed);
+
+            let keyframes = keyframes(file.path(), 0, 1).unwrap();
+
+            assert_eq!(keyframes, [keyframe(0.0, cues - cluster)]);
+        }
+    }
+
+    #[test]
+    fn finds_the_cues_that_follow_a_listed_element() {
+        let mut segment = SegmentBuilder::with_tracks(vec![video_track(1)]);
+        let cluster = segment.add_cluster(200);
+        let tags = segment.add(&tags_without_targets());
+        segment.add_cues(&[cue(1, 0, cluster)]);
+        let file = segment.write_listing(tags);
+
+        let keyframes = keyframes(file.path(), 0, 1).unwrap();
+
+        // The Clusters end at the tags, which come first
+        assert_eq!(keyframes, [keyframe(0.0, tags - cluster)]);
+    }
+
+    #[test]
+    fn ignores_the_broken_elements_it_doesnt_need() {
+        // A track that states its DefaultDuration twice, and a tag without its Targets
+        let mut track = encoded(&TrackNumber(1));
+        track.extend(encoded(&TrackType(VIDEO_TRACK_TYPE)));
+        track.extend(encoded(&DefaultDuration(40_000_000)).repeat(2));
+        let tracks = element(Tracks::ID, &element(TrackEntry::ID, &track));
+        let mut segment = SegmentBuilder::with_encoded_tracks(&tracks);
+        segment.add(&tags_without_targets());
+        let cluster = segment.add_cluster(200);
+        let (file, _) = segment.write_with_cues(&[cue(1, 0, cluster)]);
+
+        let keyframes = keyframes(file.path(), 0, 1).unwrap();
+
+        assert_eq!(times(&keyframes), [Duration::ZERO]);
+    }
+
+    #[test]
+    fn reads_a_segment_of_unknown_length_or_longer_than_the_file() {
+        let longer_than_the_file = encoded_length(VInt64::new(1_000_000));
+        for length in [UNKNOWN_LENGTH, LONG_UNKNOWN_LENGTH, &longer_than_the_file] {
+            let mut segment = SegmentBuilder::with_tracks(vec![video_track(1)]);
+            let cluster = segment.add_cluster(200);
+            let cues = segment.add_cues(&[cue(1, 0, cluster)]);
+            let file = segment.write_listing_with_length(cues, length);
+
+            let keyframes = keyframes(file.path(), 0, 1).unwrap();
+
+            assert_eq!(keyframes, [keyframe(0.0, cues - cluster)]);
+        }
+    }
+
+    #[test]
+    fn gives_the_last_keyframe_its_bytes_when_a_seek_head_lists_the_clusters() {
+        let mut segment = SegmentBuilder::with_tracks(vec![video_track(1)]);
+        let clusters = [(); 3].map(|()| segment.add_cluster(200));
+        let seek_head = segment.add(&seek_head(&clusters.map(|place| (id::CLUSTER, place))));
+        segment.add_cues(&[cue(1, 0, clusters[0]), cue(1, 10, clusters[1])]);
+        let file = segment.write_listing(seek_head);
+
+        let keyframes = keyframes(file.path(), 0, 1).unwrap();
+
+        // The last one holds the third Cluster too, which starts with no Keyframe
+        assert_eq!(keyframes[1].bytes, seek_head - clusters[1]);
+    }
+
+    #[test]
+    fn ignores_the_wrong_places_a_seek_head_lists() {
+        let mut segment = SegmentBuilder::with_tracks(vec![video_track(1)]);
+        let cluster = segment.add_cluster(200);
+        let cues = segment.add_cues(&[cue(1, 0, cluster)]);
+        segment.add_cluster(200);
+        let seek_head_place = u64::try_from(segment.content.len()).unwrap();
+        let seek_head = segment.add(&seek_head(&[
+            (id::SEEK_HEAD, seek_head_place),
+            // Among the frames of the Cluster, at the Cluster itself, and past the end of the file
+            (TAGS_ID, cluster + 50),
+            (TAGS_ID, cluster),
+            (TAGS_ID, 1_000_000),
+            (id::CUES, cues),
+        ]));
+        let file = segment.write_listing(seek_head);
+
+        let keyframes = keyframes(file.path(), 0, 1).unwrap();
+
+        assert_eq!(keyframes, [keyframe(0.0, cues - cluster)]);
+    }
+
+    #[test]
+    fn fails_for_a_file_whose_seek_head_only_leads_to_clusters() {
         let mut segment = SegmentBuilder::with_tracks(vec![video_track(1)]);
         segment.add_cluster(200);
-        let second_cluster = u32::try_from(segment.add_cluster(200)).unwrap();
-        let (file, _) = segment.points_the_seek_head_at(second_cluster);
+        let second_cluster = segment.add_cluster(200);
+        let file = segment.write_listing(second_cluster);
+
+        assert!(keyframes(file.path(), 0, 1).is_err());
+    }
+
+    #[test]
+    fn fails_for_a_file_whose_cues_are_damaged() {
+        let mut segment = SegmentBuilder::with_tracks(vec![video_track(1)]);
+        let cluster = segment.add_cluster(200);
+        // Cues whose second half is zeros, which would leave out the end of the video
+        let cues = segment.add(&element(
+            Cues::ID,
+            &[cue(1, 0, cluster), vec![0; 20]].concat(),
+        ));
+        let file = segment.write_listing(cues);
 
         assert!(keyframes(file.path(), 0, 1).is_err());
     }

@@ -64,9 +64,6 @@ image-webp = "0.2.5"
 isolang = { version = "2.4.0", features = ["list_languages", "local_names"] }
 jiff = { version = "0.2.43", features = ["serde"] }
 jiff-sqlx = { version = "0.2.2", features = ["postgres"] }
-# Reads the index of a Matroska file: `utils` gives the view that reads its elements without its
-# Clusters, which hold its frames
-mkv-element = { version = "0.4.0", features = ["utils"] }
 # Mozilla's reader of MP4 boxes, as Firefox reads them, which gives a file's sample tables
 mp4parse = "0.17.0"
 opentelemetry = "0.33.1"
@@ -126,6 +123,8 @@ regex = { version = "1.13.1", optional = true }
 
 [dev-dependencies]
 http-body-util = "0.1.5"
+# Writes the Matroska files whose index the tests read
+mkv-element = "0.4.0"
 # The folders of files that the tests of imports read
 tempfile = "3.27.0"
 # `test-util` skips the time a test would wait for
