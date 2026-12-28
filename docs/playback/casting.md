@@ -21,9 +21,9 @@ While something plays on a User's TV, or in [the Player on another device](playe
 - **Stop**, which closes the Player on the other device, or the cast
 - **Report a problem** with what plays, [as in the Player](player.md#controls). It goes on meanwhile
 
-Meanwhile, Play buttons name the other device, such as "Play on Living Room" or "Play on iPhone": they play there, even when it's paused, and open the Remote. They ask which version to play, as they do for the Player. **Watch here** then moves the video.
+Meanwhile, Play buttons play on the other device, even when it's paused, and open the Remote. They ask which version to play, as they do for the Player. **Watch here** then moves the video.
 
-A browser stays on the Remote until its tab closes, and a phone until it locks or shows another app. One that sleeps or loses the network leaves within 30 seconds, and comes back by itself. A browser may refuse to start a video that nobody clicked in, such as after a reload: the Remote then still shows Play. The next Episode leaves fullscreen.
+A browser stays on the Remote until its tab closes, and a phone until it locks or shows another app. One that sleeps or loses the network leaves within 30 seconds, and comes back by itself. A browser may refuse to start a video that nobody clicked in, such as after a reload: the Remote then still shows Play.
 
 On a TV, the next Episode is in the closest version to the last one, and keeps the languages of the audio and the subtitles, and the quality.
 

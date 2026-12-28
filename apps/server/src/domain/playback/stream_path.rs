@@ -16,11 +16,15 @@
 
 use std::{
     fmt::{self, Display, Formatter},
+    iter,
     path::{Path, PathBuf},
 };
 
 use super::runs::FORMAT_VERSION;
-use crate::domain::library::{media_files::MediaFileId, tracks::TrackId};
+use crate::domain::library::{
+    media_files::MediaFileId,
+    tracks::{Definition, TrackId},
+};
 
 /// The name of a stream's header, the fMP4 box that its segments all need
 const HEADER_FILE_NAME: &str = "init.mp4";
@@ -78,13 +82,13 @@ pub(super) enum StreamId {
     },
 }
 
-/// The name a Quality goes by in the URLs of a stream: the Media File's own video, or the height
-/// it's re-encoded at.
+/// The name a Quality goes by, in the URLs of a stream and in the apps: the Media File's own video, or
+/// the Definition it's re-encoded in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(super) enum QualityName {
     Original,
-    /// Named after its height, such as 720p
-    Height(i32),
+    /// Named after the usual height of its Definition, such as `720p`, whatever its own height
+    Encoded(Definition),
 }
 
 /// A file of a stream: its media playlist, the header its segments need, or one of its segments.
@@ -256,17 +260,12 @@ impl StreamFileKind {
 }
 
 impl QualityName {
-    /// Reads a Quality's name, such as `original` or `720p`.
+    /// Reads a Quality's name as `Display` writes it, such as `original` or `720p`. A Media File may
+    /// not offer the Quality.
     pub(super) fn parse(name: &str) -> Option<Self> {
-        if name == "original" {
-            return Some(Self::Original);
-        }
-        let height = name.strip_suffix('p')?;
-        height
-            .parse()
-            .ok()
-            .filter(|&height| height > 0)
-            .map(Self::Height)
+        iter::once(Self::Original)
+            .chain(Definition::all().map(Self::Encoded))
+            .find(|quality| quality.to_string() == name)
     }
 }
 
@@ -274,7 +273,10 @@ impl Display for QualityName {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
         match self {
             Self::Original => formatter.write_str("original"),
-            Self::Height(height) => write!(formatter, "{height}p"),
+            Self::Encoded(definition) => {
+                let (_, usual_height) = definition.usual_size();
+                write!(formatter, "{usual_height}p")
+            }
         }
     }
 }
@@ -291,20 +293,18 @@ mod tests {
 
     #[test]
     fn reads_the_paths_it_writes() {
-        let streams = [
-            StreamId::Video {
-                track: track(),
-                quality: QualityName::Original,
-            },
-            StreamId::Video {
-                track: track(),
-                quality: QualityName::Height(720),
-            },
+        let qualities =
+            iter::once(QualityName::Original).chain(Definition::all().map(QualityName::Encoded));
+        let video_streams = qualities.map(|quality| StreamId::Video {
+            track: track(),
+            quality,
+        });
+        let other_streams = [
             StreamId::Audio { track: track() },
             StreamId::Subtitles { track: track() },
         ];
 
-        for stream in streams {
+        for stream in video_streams.chain(other_streams) {
             let playlist = StreamPath::parse(&stream.playlist_path());
             assert_eq!(
                 playlist,
@@ -379,7 +379,7 @@ mod tests {
             "subtitles/00000000-0000-0000-0000-000000000001/12.m4s",
             "audio/00000000-0000-0000-0000-000000000001/12.ts",
             "video/00000000-0000-0000-0000-000000000001/720/12.m4s",
-            "video/00000000-0000-0000-0000-000000000001/0p/12.m4s",
+            "video/00000000-0000-0000-0000-000000000001/812p/12.m4s",
             "audio/00000000-0000-0000-0000-000000000001/ 12.m4s ",
             "audio/00000000-0000-0000-0000-000000000001/../secret",
         ] {

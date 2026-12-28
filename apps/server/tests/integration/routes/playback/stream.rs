@@ -332,7 +332,7 @@ async fn streams_a_media_file_from_its_master_playlist_to_its_segments(db: PgPoo
 }
 
 #[database_test]
-async fn streams_the_lower_qualities_of_a_tall_original(db: PgPool) {
+async fn streams_the_lower_qualities_of_a_1080p_original(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
     let media_file_id = save_video(&db, videos::long_mkv(), 30).await;
@@ -355,7 +355,7 @@ async fn streams_the_lower_qualities_of_a_tall_original(db: PgPool) {
     // Its 480p video takes the share of a 5 Mbit/s Original that its pixels are, peaks a fifth
     // above that, and plays with 160 kbit/s of audio
     assert!(
-        master.contains("BANDWIDTH=1345184,AVERAGE-BANDWIDTH=1147654,RESOLUTION=854x480"),
+        master.contains("BANDWIDTH=1346110,AVERAGE-BANDWIDTH=1148425,RESOLUTION=854x480"),
         "{master}",
     );
 

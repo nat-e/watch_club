@@ -194,7 +194,7 @@ export const test = base.extend<AppFixtures, object, typeof config>({
         await version(definition).tap();
         await version(definition, {checked: true}).waitFor();
       }
-      await button(/^Play( on .+)?$/).tap();
+      await button(/^Play$/).tap();
     });
   },
 

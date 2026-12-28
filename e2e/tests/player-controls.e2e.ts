@@ -1,5 +1,5 @@
 import {expect} from 'e2e';
-import {stopInEpisode} from '../api.ts';
+import {ADMIN, playOnNewScreen, signIn, stopInEpisode} from '../api.ts';
 import {test} from '../fixtures.ts';
 
 /** The TMDB ID of BBS: The Documentary, whose Episodes the dev catalog has */
@@ -134,4 +134,40 @@ test('The Player stays on the Episode once the User cancels', {timeout: 240_000}
   await screen.getByRole('button', /^(Back|Seek backward) 10 seconds$/).tap();
   await screen.getByRole('button', 'Play S01E06').tap();
   await expect(screen.getByRole('button', 'Play S01E05')).toBeVisible({timeout: 30_000});
+});
+
+test('The Player stays in fullscreen from one Episode to the next, until another device plays', async ({
+  signedIn: _,
+  browser,
+  button,
+  openContent,
+  playVersion,
+  screen,
+}) => {
+  if (browser === undefined) {
+    test.skip("The phone's Player always fills the screen");
+    return;
+  }
+
+  await stopInEpisode(TV_SHOW_TMDB_ID, /* episodeNumber= */ 5, /* seconds= */ 60);
+  await openContent({title: 'BBS: The Documentary', contentType: 'TV show', year: 2005});
+  await button('Resume S01E05').tap();
+  await playVersion();
+  await screen.getByRole('button', 'Enter fullscreen').tap();
+  await expect(screen.getByRole('button', 'Exit fullscreen')).toBeVisible();
+
+  await screen.getByRole('button', 'Play S01E06').tap();
+
+  await expect(screen.getByRole('button', 'Play S01E05')).toBeVisible({timeout: 30_000});
+  await expect(screen.getByRole('button', 'Exit fullscreen')).toBeVisible();
+
+  await playOnNewScreen(
+    TV_SHOW_TMDB_ID,
+    /* episodeNumber= */ 5,
+    {kind: 'phone', name: 'Pixel 9'},
+    await signIn(ADMIN),
+  );
+  await expect(screen.getByText('Playing somewhere else')).toBeVisible();
+  const isInFullscreen = () => browser.evaluate(() => document.fullscreenElement !== null);
+  await expect.poll(isInFullscreen).toBe(false);
 });

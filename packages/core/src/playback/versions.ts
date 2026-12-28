@@ -6,7 +6,6 @@ import {mutationOptions, queryOptions, useMutation, useQuery} from '@tanstack/re
 import {listVersionsOptions} from '@watchclub/api';
 import {useState} from 'react';
 import {useTranslation} from 'react-i18next';
-import {usePlayLabel} from '../contents/play-state';
 import {type FileDetails, videoFileDetails} from '../library/file-details';
 import {playFailureMessage} from './play-failure';
 
@@ -104,14 +103,11 @@ interface ReadyVersionChoice {
   selectedId: string;
   /** Selects one, which plays nothing */
   select: (mediaFileId: string) => void;
-  /** The label of the button that plays the one selected: "Play", or "Play on iPhone" */
-  playLabel: string;
 }
 
 /** Returns the choice between the Versions of the Media, from the answer to the last press on Play. */
 export function useVersionChoice(mediaId: string): VersionChoice {
   const {t, i18n} = useTranslation('core');
-  const playLabel = usePlayLabel();
   const {data: versions = [], error, refetch} = useQuery(versionsQuery(mediaId));
   const [pickedId, setPickedId] = useState<string>();
 
@@ -138,6 +134,5 @@ export function useVersionChoice(mediaId: string): VersionChoice {
     })),
     selectedId: selected.media_file_id,
     select: setPickedId,
-    playLabel,
   };
 }
