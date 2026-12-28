@@ -168,6 +168,6 @@ test('The Player stays in fullscreen from one Episode to the next, until another
     await signIn(ADMIN),
   );
   await expect(screen.getByText('Playing somewhere else')).toBeVisible();
-  const isInFullscreen = () => browser.evaluate<boolean>('document.fullscreenElement !== null');
+  const isInFullscreen = () => browser.evaluate(() => document.fullscreenElement !== null);
   await expect.poll(isInFullscreen).toBe(false);
 });
