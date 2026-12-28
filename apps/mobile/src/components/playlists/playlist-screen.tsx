@@ -24,7 +24,10 @@ import {router, Stack} from 'expo-router';
 import {SymbolView} from 'expo-symbols';
 import type {ReactNode} from 'react';
 import {Trans, useTranslation} from 'react-i18next';
-import {ActivityIndicator, Alert, FlatList, Platform, Pressable, Text, View} from 'react-native';
+import {ActivityIndicator, Alert, Platform, Pressable, Text, View} from 'react-native';
+// Gesture Handler's list, not React Native's: it lets scrolling win over the rows' swipe, see
+// https://docs.swmansion.com/react-native-gesture-handler/docs/guides/gestures-and-scrollview
+import {FlatList} from 'react-native-gesture-handler';
 import ReanimatedSwipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
 import {toast} from 'sonner-native';
 import {useCSSVariable} from 'uniwind';

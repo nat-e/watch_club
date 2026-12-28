@@ -186,9 +186,28 @@ export async function playOnNewScreen(
   return playVersion(version, screen, token);
 }
 
-/** Creates a Playlist of the Instance Administrator, with this name. */
-export async function createPlaylist(name: string): Promise<void> {
-  await call('POST', '/api/playlists', {name}, await signIn(ADMIN));
+/**
+ * Creates a Playlist of the Instance Administrator, with this name, and puts this many of the
+ * Library's Movies in it.
+ */
+export async function createPlaylist(name: string, movieCount = 0): Promise<void> {
+  const token = await signIn(ADMIN);
+  const playlistId = idOf(await call('POST', '/api/playlists', {name}, token));
+  if (movieCount === 0) {
+    return;
+  }
+
+  const library = await call('GET', '/api/library?content_type=movie', undefined, token);
+  if (!hasProperty(library, 'contents') || !Array.isArray(library.contents)) {
+    throw new Error("the API answered without the Library's Movies");
+  }
+  const movies: unknown[] = library.contents;
+  if (movies.length < movieCount) {
+    throw new Error(`the Library has ${movies.length} Movies, not the ${movieCount} to add`);
+  }
+  for (const movie of movies.slice(0, movieCount)) {
+    await call('PUT', `/api/playlists/${playlistId}/items/${idOf(movie)}`, undefined, token);
+  }
 }
 
 /** A Problem Report, as the Instance Administrator reads it. */
