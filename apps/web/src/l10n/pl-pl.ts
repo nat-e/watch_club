@@ -5,11 +5,12 @@ export default {
   contents: {
     back: 'Wstecz',
   },
-  copyLink: {
-    failed: 'Nie udało nam się skopiować linku. Zaznacz go poniżej, aby skopiować go samodzielnie.',
+  copyText: {
+    failed:
+      'Nie udało nam się tego skopiować. Zaznacz tekst poniżej, aby skopiować go samodzielnie.',
   },
   instanceSettings: {
-    description: 'Określ, jak prezentuje się twoja instancja.',
+    description: 'Określ, jak twoja instancja się prezentuje i jak wysyła e-maile.',
     general: 'Ogólne',
     generalDescription:
       'Nazwa widoczna w całej aplikacji, na karcie przeglądarki i w zaproszeniach.',
@@ -56,6 +57,40 @@ export default {
       'Prywatna społeczność, w której ze znajomymi oglądasz i omawiasz filmy, seriale i nie tylko.',
     noLongerWorks: 'To zaproszenie już nie działa',
     title: 'Masz zaproszenie do klubu {{name}}',
+  },
+  mailServer: {
+    connectionFailed:
+      'Nie udało nam się połączyć z tym serwerem. Sprawdź serwer, port i zabezpieczenia. Nic nie zapisano.',
+    credentialsRefused: 'Serwer odrzucił tę nazwę użytkownika i hasło. Nic nie zapisano.',
+    description:
+      'Skrzynka, z której wysyłamy książki na Kindle. Te dane znajdziesz u swojego dostawcy poczty.',
+    enterPassword: 'Wpisz hasło',
+    enterServer: 'Wpisz serwer',
+    enterUsername: 'Wpisz nazwę użytkownika',
+    password: 'Hasło',
+    passwordHint: 'Gmail wymaga hasła do aplikacji.',
+    passwordKeepHint: 'Zostaw puste, aby zachować obecne hasło.',
+    port: 'Port',
+    portInvalid: 'Wpisz liczbę',
+    save: 'Zapisz',
+    saved: 'Zaktualizowano ustawienia poczty.',
+    saving: 'Sprawdzanie…',
+    securities: {
+      none: 'Brak',
+      starttls: 'STARTTLS',
+      tls: 'TLS',
+    },
+    security: 'Zabezpieczenia',
+    senderAddress: 'Adres nadawcy',
+    senderAddressHint:
+      'Każdy zatwierdza ten adres na Amazonie. Jeśli go zmienisz, wszyscy będą musieli zrobić to ponownie.',
+    senderAddressInvalid: 'Wpisz adres e-mail',
+    server: 'Serwer',
+    title: 'E-mail',
+    turnedOff: 'Wyłączono pocztę.',
+    turnOff: 'Wyłącz',
+    username: 'Nazwa użytkownika',
+    usernameHint: 'Zostaw puste, jeśli serwer nie wymaga logowania.',
   },
   mediaBrowser: {
     addSources: 'Dodaj źródła mediów',

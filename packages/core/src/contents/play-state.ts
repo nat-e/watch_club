@@ -1,6 +1,6 @@
 /**
- * The play state: whether the User can play a Content, or download it for a Book, how far they got in it and what they watch
- * next, which its main button and its poster show in both apps.
+ * The play state: whether the User can play a Content, or read it for a Book, how far they got in it
+ * and what they watch next, which its main button and its poster show in both apps.
  */
 import {AsyncBatcher} from '@tanstack/pacer';
 import {type QueryClient, queryOptions, useQuery} from '@tanstack/react-query';
@@ -34,7 +34,7 @@ export function playStateQuery(contentId: string) {
   });
 }
 
-/** A Content that a Play or Download button names. */
+/** A Content that a Play or Read button names. */
 export interface PlayableContent {
   id: string;
   title: string;
@@ -56,7 +56,7 @@ interface PlayLabels {
 }
 
 /** What a Content's main button offers once it's in the Library. */
-export type LibraryOffer = PlayOffer | DownloadOffer;
+export type LibraryOffer = PlayOffer | ReadOffer;
 
 /** Play the Content. */
 export interface PlayOffer extends PlayLabels {
@@ -70,15 +70,17 @@ export interface PlayOffer extends PlayLabels {
   disabledReason: string | null;
 }
 
-/** Download a Book, as the apps can't open one. */
-export interface DownloadOffer {
-  kind: 'download';
-  /** The action, "Download" */
+/** Read a Book, on a Kindle or in another app, as the apps can't open one. */
+export interface ReadOffer {
+  kind: 'read';
+  /** The Book's title, which the pop-up has */
+  title: string;
+  /** The action, "Read" */
   label: string;
   /** The action and the Book's title, for a button that shows only its icon */
   labelWithTitle: string;
   /**
-   * The Ebook that a press downloads. Null when it isn't in the Library, so the button shows as
+   * The Ebook whose files a press shows. Null when it isn't in the Library, so the button shows as
    * disabled.
    */
   mediaId: string | null;
@@ -87,7 +89,7 @@ export interface DownloadOffer {
 }
 
 /**
- * Returns the offer of the main button of a Content in the Library: Download for a Book, or Play for
+ * Returns the offer of the main button of a Content in the Library: Read for a Book, or Play for
  * another, which plays `nextMedia`.
  */
 export function useLibraryOffer(
@@ -105,8 +107,8 @@ export function usePlayOffer(content: PlayableContent, nextMedia: api.NextMedia 
 }
 
 /**
- * Returns Play once what the User watches next in the Content is in the Library, or Download once a
- * Book is. Null until then, such as for a TV Show whose first Episodes are still on the way.
+ * Returns Play once what the User watches next in the Content is in the Library, or Read once a Book
+ * is. Null until then, such as for a TV Show whose first Episodes are still on the way.
  */
 export function useReadyOffer(content: PlayableContent): LibraryOffer | null {
   const {data: playState} = useQuery(playStateQuery(content.id));
@@ -114,27 +116,28 @@ export function useReadyOffer(content: PlayableContent): LibraryOffer | null {
   return offer.mediaId === null ? null : offer;
 }
 
-/** Returns the offer of a Content in the Library: Download for a Book, or Play for another. */
+/** Returns the offer of a Content in the Library: Read for a Book, or Play for another. */
 export function buildLibraryOffer(
   content: PlayableContent,
   nextMedia: api.NextMedia | null,
   t: TFunction<'core'>,
 ): LibraryOffer {
   return content.content_type === 'book'
-    ? buildDownloadOffer(content, nextMedia, t)
+    ? buildReadOffer(content, nextMedia, t)
     : buildPlayOffer(content, nextMedia, t);
 }
 
-/** Returns the offer of the button that downloads the Book, whose `nextMedia` is its Ebook. */
-function buildDownloadOffer(
+/** Returns the offer of the button that opens the Book's files, whose `nextMedia` is its Ebook. */
+function buildReadOffer(
   {title}: PlayableContent,
   nextMedia: api.NextMedia | null,
   t: TFunction<'core'>,
-): DownloadOffer {
+): ReadOffer {
   return {
-    kind: 'download',
-    label: t($ => $.core.downloads.download),
-    labelWithTitle: t($ => $.core.downloads.downloadContent, {title}),
+    kind: 'read',
+    title,
+    label: t($ => $.core.read.read),
+    labelWithTitle: t($ => $.core.read.readContent, {title}),
     mediaId: nextMedia?.is_in_library === true ? nextMedia.id : null,
     disabledReason: null,
   };

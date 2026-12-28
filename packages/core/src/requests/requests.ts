@@ -95,7 +95,7 @@ export interface RequestableContent {
   content_type: api.ContentType;
 }
 
-/** What a Content's Play or Request button offers the User: Download in place of Play for a Book. */
+/** What a Content's Play or Request button offers the User: Read in place of Play for a Book. */
 export type PlayOrRequest = LibraryOffer | RequestOffer | RequestedOffer;
 
 /** What a Play or Request button does when the User presses it, and what to tell them after. */

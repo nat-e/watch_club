@@ -151,7 +151,7 @@ function OnTheWay({
   );
 }
 
-/** The Content's poster, with Play over it once what the User watches next is in the Library, or Download for a Book. */
+/** The Content's poster, with Play over it once what the User watches next is in the Library, or Read for a Book. */
 function OnTheWayPoster({content}: {content: RequestedContent}) {
   const offer = useReadyOffer(content);
   return (

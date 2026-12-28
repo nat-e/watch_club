@@ -1,7 +1,7 @@
 /**
- * The downloads of a Media, whose files are videos, or ebooks for a Book: a press on Download asks
- * for them, then downloads the only one, or opens a pop-up where the User picks among several. Each
- * app's `DownloadButton` draws both, and hands the URL to a browser.
+ * The files of a Media to download. For a video, a press on Download asks for them, then downloads
+ * the only one, or opens a pop-up where the User picks among several: each app's `DownloadButton`
+ * draws both, and hands the URL to a browser. For a Book, `kindles/read-book` shows them.
  */
 import {mutationOptions, queryOptions, useMutation, useQuery} from '@tanstack/react-query';
 import {
@@ -36,7 +36,7 @@ export function useDownloadableMediaId(content: DownloadableContent): string | n
 
 /**
  * Returns the one Media of a Movie or a Sports Event once it's in the Library, else null. A TV Show's
- * Episodes each have their own Download, and Download is a Book's main button.
+ * Episodes each have their own Download, and a Book's are in the pop-up of Read.
  */
 export function downloadableMediaId(
   contentType: ContentType,
@@ -81,7 +81,7 @@ export const askDownloadsMutation = mutationOptions({
 interface DownloadPressMoves {
   /** Has a browser download the file at the whole URL */
   startDownload: (url: string) => void;
-  /** Opens the pop-up of the Media's files, which downloads nothing until the User presses one */
+  /** Opens the pop-up of the video's files, which downloads nothing until the User presses one */
   chooseFile: (mediaId: string) => void;
   /** Gets the message to show when nothing downloads */
   onFailed: (message: string) => void;
@@ -94,7 +94,7 @@ export interface DownloadPress {
   isLoading: boolean;
 }
 
-/** Returns the press that downloads the Media, once its User picked a file if it has several. */
+/** Returns the press that downloads the video, once its User picked a file if it has several. */
 export function useDownloadPress(
   mediaId: string,
   {startDownload, chooseFile, onFailed}: DownloadPressMoves,
@@ -125,7 +125,7 @@ export function useDownloadPress(
   };
 }
 
-/** A file that the pop-up offers. */
+/** A file to download, as a pop-up offers it. */
 export interface DownloadOption extends FileDetails {
   mediaFileId: string;
   /** The Parts it holds, such as "Prelims, Part 2", or empty when every file holds the same one */
@@ -134,14 +134,14 @@ export interface DownloadOption extends FileDetails {
   url: string;
 }
 
-/** The choice between the files of a Media, as the pop-up shows it. */
+/** The choice between the files of a video, as the pop-up shows it. */
 export type DownloadChoice =
   | {status: 'loading'}
   /** The pop-up opened without the answer to a press, and asking for them failed */
   | {status: 'failed'; message: string; retry: () => void}
   | {status: 'ready'; options: DownloadOption[]};
 
-/** Returns the choice between the files of the Media, from the answer to the last press on Download. */
+/** Returns the choice between the files of the video, from the answer to the last press on Download. */
 export function useDownloadChoice(mediaId: string): DownloadChoice {
   const {t, i18n} = useTranslation('core');
   const {data: downloads, error, refetch} = useQuery(downloadsQuery(mediaId));
@@ -163,7 +163,7 @@ export function useDownloadChoice(mediaId: string): DownloadChoice {
   };
 }
 
-/** Returns a file as the pop-up offers it, in `language`, such as `fr-FR`. */
+/** Returns a file as a pop-up offers it, in `language`, such as `fr-FR`. */
 export function downloadOption(
   download: Download,
   language: string,

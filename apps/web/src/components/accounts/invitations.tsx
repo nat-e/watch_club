@@ -42,7 +42,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import {Empty, EmptyHeader, EmptyMedia, EmptyTitle} from '@/components/ui/empty';
 import {Progress} from '@/components/ui/progress';
-import {useCopyLink} from '@/lib/copy-link';
+import {useCopyText} from '@/lib/copy-text';
 
 /** The time the copy button shows that it copied the link */
 const COPIED_DURATION_MS = 3000;
@@ -193,14 +193,14 @@ function InvitationCard({invitation}: {invitation: Invitation}) {
 function CopyLinkButton({code}: {code: string}) {
   const {t} = useTranslation('web');
   const router = useRouter();
-  const copyLink = useCopyLink();
+  const copyText = useCopyText();
   const [isCopied, setIsCopied] = useState(false);
 
   async function copyInvitationLink() {
     // Through the router, which quotes a code it would read back as a number, such as one of only
     // digits
     const {href} = router.buildLocation({to: '/join', search: {code}});
-    const wasCopied = await copyLink(new URL(href, window.location.origin).href);
+    const wasCopied = await copyText(new URL(href, window.location.origin).href);
     if (!wasCopied) {
       return;
     }
