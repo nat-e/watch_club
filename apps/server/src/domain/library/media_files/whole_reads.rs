@@ -3,7 +3,6 @@
 
 use std::{
     collections::HashMap,
-    future::Future,
     path::{Path, PathBuf},
     sync::{Arc, Mutex, MutexGuard, PoisonError},
     time::Duration,
@@ -221,11 +220,12 @@ mod tests {
         let stamp = stamp_of_age(SignedDuration::from_hours(1));
         let endless_read = future::pending::<anyhow::Result<()>>();
 
-        // The read starts first, as `join` polls them in order
-        let (result, ()) =
-            tokio::join!(whole_reads.run(file.path(), &stamp, endless_read), async {
-                shutdown.cancel();
-            });
+        // In this order, so that the server stops once the read started
+        let (result, ()) = tokio::join!(
+            biased;
+            whole_reads.run(file.path(), &stamp, endless_read),
+            async { shutdown.cancel() }
+        );
 
         assert!(result.unwrap_err().to_string().contains("stopping"));
         assert!(whole_reads.failed().is_empty());
