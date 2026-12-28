@@ -3,7 +3,7 @@ import * as videojs from '@videojs/react';
 import {I18nProvider} from '@videojs/react/i18n';
 import {type HlsJsAdapter, HlsJsVideo} from '@videojs/react/media/hlsjs-video';
 import {VideoPlayer} from '@videojs/react/video';
-import type {AudioTrackChoice, ProblemCategory} from '@watchclub/api';
+import type {AudioTrackChoice, ProblemCategory, QualityChoice} from '@watchclub/api';
 import {useAutomaticNext} from '@watchclub/core/playback/next-countdown';
 import {
   type PlaybackMove,
@@ -309,6 +309,7 @@ function Stream({
                     previous={previous}
                     next={next}
                     audioTracks={stream.audioTracks}
+                    qualities={stream.qualities}
                     renditionUrlsById={renditionUrlsById}
                     onCast={casting.cast}
                     onReportProblem={shown => {
@@ -346,8 +347,8 @@ function Stream({
 }
 
 /**
- * Returns the media playlist URL of each rendition by its ID, for the Quality menu to label the Original
- * distinctly.
+ * Returns the media playlist URL of each rendition by its ID, for the Quality menu to tell which
+ * Quality each one is.
  */
 function useStreamQualities(adapter: HlsJsAdapter | null): ReadonlyMap<string, string> {
   const [renditionUrlsById, setRenditionUrlsById] = useState<ReadonlyMap<string, string>>(
@@ -395,6 +396,7 @@ function PlayerControls({
   previous,
   next,
   audioTracks,
+  qualities,
   renditionUrlsById,
   onCast,
   onReportProblem,
@@ -407,6 +409,7 @@ function PlayerControls({
   previous?: PlaybackMove;
   next?: PlaybackMove;
   audioTracks: readonly AudioTrackChoice[];
+  qualities: readonly QualityChoice[];
   renditionUrlsById: ReadonlyMap<string, string>;
   /** Casts to a TV, or null where this browser can't */
   onCast: (() => void) | null;
@@ -426,6 +429,7 @@ function PlayerControls({
         >
           <PlayerTopBarActions
             audioTracks={audioTracks}
+            qualities={qualities}
             renditionUrlsById={renditionUrlsById}
             onCast={onCast}
             onReportProblem={onReportProblem}

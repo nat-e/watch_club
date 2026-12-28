@@ -309,7 +309,7 @@ export default {
   player: {
     audio: 'Dźwięk',
     auto: 'Automatyczna',
-    autoWithHeight: 'Automatyczna ({{height}}p)',
+    autoWithSize: 'Automatyczna ({{size}})',
     backHome: 'Wróć na stronę główną',
     backSeconds: 'Cofnij o {{seconds}} sekund',
     chooseVersion: 'Wybierz wersję',
@@ -317,7 +317,7 @@ export default {
     nextStarting: 'Za kilka sekund: {{name}}',
     notFound: 'Nie udało nam się znaleźć tego wideo.',
     original: 'Oryginalna',
-    originalWithHeight: 'Oryginalna ({{height}}p)',
+    originalWithSize: 'Oryginalna ({{size}})',
     part: 'Część {{number}}',
     pause: 'Wstrzymaj',
     play: 'Odtwórz',

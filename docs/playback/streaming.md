@@ -9,7 +9,7 @@ Players download a video ahead of what they show, in pieces of about 6 seconds t
 ## What plays
 
 - **The Original**: the file's own video, copied as it is, when it's H.264, HEVC or AV1. Copying costs the server little.
-- **Lower qualities**: the video re-encoded in H.264, at 1080p, 720p and 480p under the Original's height for slow connections, and at the Original's height for devices that can't decode it. WatchClub makes each one only while someone plays it.
+- **Lower qualities**: the video re-encoded in H.264, in 1080p, 720p and 480p below the Original for slow connections, and in the Original's size, up to 1080p, for devices that can't decode it. The names are those of the usual sizes that the pictures fit in: 720p of a wide film is 1280 pixels wide, and less than 720 high. WatchClub makes each one only while someone plays it.
 - **Audio**: every Audio Track, in stereo.
 - **Subtitles**: the text subtitles in the file and in the files next to it.
 
