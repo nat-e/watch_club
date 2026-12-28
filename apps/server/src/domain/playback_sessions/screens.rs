@@ -381,20 +381,22 @@ impl Screens {
         Ok(())
     }
 
-    /// Returns the Users Watching Now but this one, with the Media File each plays, the last to start
-    /// first.
-    pub(super) fn list_others_watching(&self, user_id: UserId) -> Vec<(UserId, MediaFileId)> {
-        let mut others: Vec<(UserId, Watching)> = self
+    /// Returns the Users Watching Now, with the Media File each plays: this User first, then the others,
+    /// the last to start first.
+    pub(super) fn list_watching_for(&self, user_id: UserId) -> Vec<(UserId, MediaFileId)> {
+        let mut watchers: Vec<(UserId, Watching)> = self
             .lock()
             .by_user
             .iter()
-            .filter(|(other_id, _)| **other_id != user_id)
-            .filter_map(|(other_id, session)| Some((*other_id, session.watching?)))
+            .filter_map(|(watcher_id, session)| Some((*watcher_id, session.watching?)))
             .collect();
-        others.sort_by_key(|(_, watching)| Reverse(watching.start_number));
-        others
+        watchers.sort_by_key(|(watcher_id, watching)| {
+            let is_another_user = *watcher_id != user_id;
+            (is_another_user, Reverse(watching.start_number))
+        });
+        watchers
             .into_iter()
-            .map(|(other_id, watching)| (other_id, watching.media_file_id))
+            .map(|(watcher_id, watching)| (watcher_id, watching.media_file_id))
             .collect()
     }
 

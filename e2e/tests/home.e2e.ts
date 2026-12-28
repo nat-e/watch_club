@@ -46,6 +46,32 @@ test('Home shows what another User watches, then that they finished it', async (
   await expect(screenTitle('BBS: The Documentary')).toBeVisible();
 });
 
+test('Home shows the User what they watch on a TV, as they start and stop', async ({
+  signedIn: _,
+  platform,
+  playOnScreen,
+  screen,
+}) => {
+  // Home is already open: nothing reloads it
+  const tv = await playOnScreen({
+    kind: 'tv',
+    screenName: 'Living Room',
+    tvShowTmdbId: TV_SHOW_TMDB_ID,
+    episodeNumber: 5,
+    positionSeconds: 60,
+  });
+  const role = platform === 'web' ? 'link' : 'button';
+  const yourself = screen.getByRole(role, /BBS: The Documentary\W*You · S01E05/);
+  const bar = screen.getByRole(role, /BBS: The Documentary.*Living Room/);
+  // An Emulator that just started is slow to show changes. Scrolling before the bar shows would go past
+  // the row
+  await expect(bar).toBeVisible({timeout: 30_000});
+  await screen.scrollUntilVisible(yourself);
+
+  tv.disconnect();
+  await expect(yourself).not.toBeVisible({timeout: 30_000});
+});
+
 test('Home shows what is new in the Library, and opens it', async ({
   signedIn: _,
   platform,

@@ -1,5 +1,5 @@
 //! Playback Sessions, as the signed-in User's apps see them: playing a Media File, casting it to a TV,
-//! controlling the Screen it plays on from the Remote, and listing the other Users Watching Now.
+//! controlling the Screen it plays on from the Remote, and listing the Users Watching Now.
 //!
 //! `screen` has the other end: what the Screen itself asks.
 
@@ -167,8 +167,9 @@ async fn list_up_next(
     Ok(Json(items))
 }
 
-/// Returns the other Users Watching Now, the last to start first, with what each plays, in the
-/// signed-in User's Locale. A User is in it while their Screen is connected and isn't paused.
+/// Returns the Users Watching Now, with what each plays, in the signed-in User's Locale: the signed-in
+/// User first, then the others, the last to start first. A User is in it while their Screen is
+/// connected and isn't paused.
 #[utoipa::path(
     get,
     path = "/watching-now",

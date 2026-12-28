@@ -12695,7 +12695,7 @@
     },
     "/api/watching-now": {
       "get": {
-        "summary": "Returns the other Users Watching Now, the last to start first, with what each plays, in the\nsigned-in User's Locale. A User is in it while their Screen is connected and isn't paused.",
+        "summary": "Returns the Users Watching Now, with what each plays, in the signed-in User's Locale: the signed-in\nUser first, then the others, the last to start first. A User is in it while their Screen is\nconnected and isn't paused.",
         "operationId": "list_watching_now",
         "responses": {
           "200": {
@@ -21596,7 +21596,7 @@
       },
       "UserWatchingNow": {
         "type": "object",
-        "description": "A User Watching Now, as the others see them.",
+        "description": "A User Watching Now, as every User sees them.",
         "required": [
           "user",
           "content",

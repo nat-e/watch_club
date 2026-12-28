@@ -18,7 +18,7 @@ import {ContinueWatchingSections} from '@/components/watch-progress/continue-wat
 
 /**
  * Home, where signed-in Users land: what's up next for them, then what was addressed to them,
- * what's new in the Library, and what the others are up to. Each fails on its own.
+ * what's new in the Library, and what everyone is up to. Each fails on its own.
  */
 export const Route = createFileRoute('/_shell/')({
   loader: async ({context}) => {
@@ -43,7 +43,7 @@ function Home() {
   const continueWatching = useContinueWatching();
   const watchingNow = useWatchingNow();
   const feed = useActivityFeed();
-  const hasOthers = watchingNow.length > 0 || feed.isVisible;
+  const hasSecondColumn = watchingNow.length > 0 || feed.isVisible;
 
   return (
     <Page title={t($ => $.core.home.title)} width="full">
@@ -53,7 +53,7 @@ function Home() {
             className={cn(
               'grid grid-cols-1 gap-6',
               // As wide a gap as the page's margins, which the rows on the left scroll into
-              hasOthers && '@4xl:grid-cols-[minmax(0,1fr)_20rem] @4xl:gap-x-page',
+              hasSecondColumn && '@4xl:grid-cols-[minmax(0,1fr)_20rem] @4xl:gap-x-page',
             )}
           >
             <div className="flex min-w-0 flex-col gap-6">
@@ -61,7 +61,7 @@ function Home() {
               <ForYouSection />
               <NewInLibrarySection />
             </div>
-            {hasOthers && (
+            {hasSecondColumn && (
               <div className="flex min-w-0 flex-col gap-6">
                 <WatchingNowSection rows={watchingNow} />
                 <ActivityFeedSection feed={feed} />
