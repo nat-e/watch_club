@@ -57,7 +57,9 @@ On the web and on a phone, a button skips the intro or the recap of a Movie or a
 
 ## Audio
 
-Each file starts with the Audio Track in the User's Preferred Audio Language, else in the Content's original language, else the file's default. The Player skips commentaries and audio descriptions unless the file has nothing else, and counts an Audio Track without a language as in the original language. The User can switch to any Audio Track.
+Each file starts with the Audio Track in the User's Preferred Audio Language, else in the Content's original language, else the file's default. The Player skips commentaries and audio descriptions unless the file has nothing else, and counts an Audio Track without a language as in the original language, unless another one is in it, other than a commentary or an audio description: its language is then unknown. The User can switch to any Audio Track.
+
+The menu names each one after its language and region, in the User's language, with its title when it adds something, such as French (Canada, VFQ) or English (Commentary), and marks the original audio: English - Original. Bokmål and Nynorsk count as Norwegian.
 
 The next Part or Episode goes on in the same audio language, and with subtitles in the same language or off, also when the User picks it on [the Remote](casting.md#the-remote). When it doesn't have that language, it starts with the User's preferences, as when they open the Player again.
 

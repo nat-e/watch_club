@@ -280,7 +280,7 @@ describe('mediaFileDetails', () => {
     ]);
     expect(details.audioTracks.map(track => track.channels)).toEqual(['5.1', '2.0', null]);
     expect(details.audioTracks[2]?.language).toBeNull();
-    expect(details.audioLanguages.map(language => language.name)).toEqual(['Canadian French']);
+    expect(details.audioLanguages.map(language => language.name)).toEqual(['French (Canada)']);
     expect(details.subtitleLanguages.map(language => language.name)).toEqual(['English', 'German']);
     expect(details.subtitleTracks[0]).toMatchObject({isSdh: true, isForced: false});
   });

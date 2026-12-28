@@ -151,7 +151,7 @@ function Details({content}: {content: Content}) {
   const details = useContentDetails(content);
   const languageLabel =
     details.originalLanguage &&
-    t($ => $.core.contents.originalLanguage, {language: details.originalLanguage.name});
+    t($ => $.core.contents.originalLanguage, {language: details.originalLanguage.nameInText});
   const firstDetail = [details.originalLanguage?.flag, details.date]
     .filter(text => Boolean(text))
     .join(' ');
