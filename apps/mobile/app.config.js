@@ -30,6 +30,6 @@ function androidVersionCode(version) {
   if (numbers === null) {
     throw new Error(`The app's version must be major.minor.patch, up to 999 each: ${version}`);
   }
-  const [major, minor, patch] = numbers.slice(1).map(Number);
+  const [major, minor, patch] = numbers.slice(1).map(part => Number(part));
   return major * 1_000_000 + minor * 1_000 + patch;
 }

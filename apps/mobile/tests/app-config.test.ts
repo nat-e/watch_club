@@ -3,7 +3,7 @@ import appConfig from '../app.config.js';
 
 /** Returns the version code that Android gets for the app's version. */
 function androidVersionCode(version: string) {
-  return appConfig({config: {version, ios: {infoPlist: {}}}}).android.versionCode;
+  return appConfig({config: {version, android: {}, ios: {infoPlist: {}}}}).android.versionCode;
 }
 
 describe('the Android version code', () => {
