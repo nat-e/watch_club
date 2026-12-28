@@ -5,8 +5,7 @@ use std::{ffi::OsStr, io, path::Path, process::Stdio, time::Duration};
 use anyhow::Context;
 use tokio::{io::AsyncReadExt, time};
 
-use super::super::runs::last_error_lines;
-use crate::utils::processes::lowest_priority_command;
+use crate::utils::processes::{last_error_lines, lowest_priority_command};
 
 /// The reason a video isn't read.
 #[derive(Debug, thiserror::Error)]

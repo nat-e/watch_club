@@ -41,7 +41,7 @@ use watch_club::{
             metadata::{MetadataProvider, MetadataProviders},
         },
         conversations::{self, ConversationId, MessageText},
-        library::media_files::MediaFileId,
+        library::media_files::{MediaFileId, WholeReads},
         playback::{MarkerKind, MarkerSearch, PlayingTracks, Streams, Thumbnails},
         playback_sessions::{
             self, PlayOutcome, PlayerSnapshot, Screen, ScreenConnection, ScreenKind, ScreenReport,
@@ -152,6 +152,7 @@ pub async fn app_context_with(db: &Pool, metadata_providers: MetadataProviders) 
         streams: streams(db),
         thumbnails: Thumbnails::in_data_folder(&temporary_folder(), CancellationToken::new()),
         marker_search: MarkerSearch::in_data_folder(&temporary_folder(), CancellationToken::new()),
+        whole_reads: WholeReads::new(CancellationToken::new()),
         http_client: http_client(),
         screens: Screens::new(changes.clone()),
         changes,

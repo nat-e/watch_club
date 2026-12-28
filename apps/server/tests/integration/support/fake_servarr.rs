@@ -799,6 +799,8 @@ pub fn looked_up_book(
         "foreignBookId": hardcover_id.to_string(),
         "authorId": 0,
         "monitored": false,
+        "ebookMonitored": false,
+        "audiobookMonitored": false,
         "mediaType": "ebook",
         "editions": [],
         "author": {
