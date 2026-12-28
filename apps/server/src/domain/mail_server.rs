@@ -22,6 +22,7 @@ use sqlx_otel::QueryAnnotateExt;
 use tokio::time;
 use tracing::Level;
 use utoipa::ToSchema;
+use uuid::Uuid;
 
 use crate::{
     AppContext,
@@ -427,12 +428,14 @@ impl Email {
         let Attachment { file_name, bytes } = self.attachment;
         let content_type = mime_guess::from_path(&file_name).first_or_octet_stream();
         let attachment = AttachmentPart::new(file_name).body(bytes, content_type.into());
+        // Lettre would put the name of the host's machine in it
+        let message_id = format!("<{}@{}>", Uuid::new_v4(), sender_address.domain());
 
         Message::builder()
             .from(sender_address.to_mailbox())
             .to(self.to.to_mailbox())
             .subject(self.subject)
-            .message_id(None)
+            .message_id(Some(message_id))
             .multipart(MultiPart::mixed().singlepart(attachment))
             .expect("the email has a sender and a recipient")
     }
