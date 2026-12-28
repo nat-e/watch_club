@@ -49,6 +49,17 @@ Casting from the mobile app itself needs a real Chromecast, as Google's SDKs for
 
 The mobile app runs in a development build made with `expo-dev-client`, not in Expo Go: Expo Go ships its own, older native libraries, so the app would behave differently. One build serves every worktree: it lists their dev servers, and you can switch between them. To build it for Android, install Android Studio, and set `JAVA_HOME` to its Java (`/Applications/Android Studio.app/Contents/jbr/Contents/Home` on macOS) and `ANDROID_HOME` to its SDK (`~/Library/Android/sdk`). Then connect a phone or start an emulator, and run `turbo run android --filter=mobile`: it starts the server and Expo's dev server first. To use a build that's already installed, run `pnpm dev on expo`. Rebuild it only when native code changes, such as `modules/google-cast`, which casts to TVs.
 
+### Release the Android app
+
+Merging release-please's pull request releases the mobile app and the server, with the same version. CI builds the Android app, signs it and attaches it to the GitHub release as `watchclub-{version}.apk`, then publishes the server's image. When a job fails, run it again: the image waits for the app.
+
+Android only installs an update signed with the same key as the app it replaces, so losing the key means that nobody can update. CI reads it from two secrets of the `android-release` GitHub environment, which only release tags can use:
+
+- `ANDROID_KEYSTORE_BASE64`: the PKCS12 keystore that holds the key, and no other, in base64
+- `ANDROID_KEYSTORE_PASSWORD`: its password
+
+`pnpm build:android-release` builds the same app on your computer, in `tmp/android-release`, without a signature. To install it, sign it with a key of your own, in the same two environment variables: `node apps/mobile/scripts/android-release.mjs sign`.
+
 ## Dev catalog
 
 The repo comes with an optional catalog of free-licensed clips to try the app with: movies, TV shows and sports events in many codecs and formats, and a few public-domain ebooks. `pnpm catalog` downloads them from Git LFS (about 800 MB), and runs Radarr, Sonarr, Sportarr and Chaptarr with them, at `localhost:4103`, `4104`, `4105` and `4106`.
