@@ -7,6 +7,11 @@ import {test} from '../fixtures.ts';
 /** The TMDB ID of BBS: The Documentary, whose Episodes the dev catalog has */
 const TV_SHOW_TMDB_ID = '84836';
 
+/**
+ * The time a Content's page takes at most to open from Home: it opens in Browse, which loads first.
+ */
+const CONTENT_OPEN_TIMEOUT = 30_000;
+
 test('Home shows what another User watches, then that they finished it', async ({
   signedIn: _,
   contentTitle,
@@ -43,8 +48,8 @@ test('Home shows what another User watches, then that they finished it', async (
   const watchedShow = screen.getByRole(contentRole, /^BBS: The Documentary$/).last();
   await screen.scrollUntilVisible(watchedShow);
   await watchedShow.tap();
-  // It opens in Browse, which loads first: that can take longer than an assertion waits
-  await contentTitle('BBS: The Documentary').waitFor();
+
+  await expect(contentTitle('BBS: The Documentary')).toBeVisible({timeout: CONTENT_OPEN_TIMEOUT});
 });
 
 test('Home shows the User what they watch on a TV, as they start and stop', async ({
@@ -95,6 +100,5 @@ test('Home shows what is new in the Library, and opens it', async ({
   // In its corner, as Play is in its middle
   await newestMovie.tap({position: {x: 16, y: 16}});
 
-  // As above, it opens in Browse, which loads first
-  await contentTitle('White Zombie').waitFor();
+  await expect(contentTitle('White Zombie')).toBeVisible({timeout: CONTENT_OPEN_TIMEOUT});
 });

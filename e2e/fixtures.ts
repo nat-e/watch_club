@@ -54,13 +54,14 @@ interface AppFixtures {
   openAccountItem: (name: string) => Promise<void>;
   /**
    * Returns the title of the screen that shows: the page's heading on web, and the navigation bar's
-   * title on mobile. On Android, it's the first text that matches, which can be another one, such as a
-   * search result's: use `contentTitle` for a Content's page.
+   * title on mobile. When opening a Content's page, use `contentTitle` instead: the screen before can
+   * show the same title.
    */
   screenTitle: (title: string) => Locator;
   /**
    * Returns the title of a Content's page that just opened, even when the screen before it shows the
-   * same title. On Android, it's the heading at the top of the page, which scrolls away with it.
+   * same title. On web and Android, it's the heading at the top of the page, which scrolls away with
+   * it.
    */
   contentTitle: (title: string) => Locator;
   /**
@@ -194,10 +195,18 @@ export const test = base.extend<AppFixtures, object, typeof config>({
   },
 
   contentTitle: async ({platform, screen, screenTitle}, use) => {
-    await use(title =>
-      // Other screens show the title too, such as in Android's search field, but not as a heading
-      platform === 'android' ? screen.getByRole('heading', title) : screenTitle(title),
-    );
+    await use(title => {
+      switch (platform) {
+        // Home's Continue Watching shows the title too, as a level 2 heading
+        case 'web':
+          return screen.getByRole('heading', title, {level: 1});
+        case 'ios':
+          return screenTitle(title);
+        // Other screens show the title too, such as in the search field, but not as a heading
+        case 'android':
+          return screen.getByRole('heading', title);
+      }
+    });
   },
 
   revealPosterAction: async ({platform}, use) => {
