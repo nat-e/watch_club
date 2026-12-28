@@ -2,6 +2,7 @@ import {OutlinedTextField, Text, type TextFieldRef, useNativeState} from '@expo/
 import {fillMaxWidth, semantics} from '@expo/ui/jetpack-compose/modifiers';
 import {useImperativeHandle, useRef} from 'react';
 import type {TextFieldProps} from '@/components/forms/text-field';
+import {autofillHint, type TextFieldPurpose} from '@/components/forms/text-field-purpose';
 import {useAnnouncement} from '@/components/text';
 
 /**
@@ -33,6 +34,7 @@ export function TextField({
   useAnnouncement(error);
 
   const isPassword = purpose === 'current-password' || purpose === 'new-password';
+  const autofilled = autofillHint(purpose);
   const supportingText = error ?? hint;
   return (
     <OutlinedTextField
@@ -43,7 +45,7 @@ export function TextField({
       isError={error !== undefined}
       visualTransformation={isPassword ? 'password' : 'none'}
       keyboardOptions={{
-        keyboardType: isPassword ? 'password' : purpose === 'url' ? 'uri' : 'text',
+        keyboardType: keyboardType(purpose),
         capitalization: 'none',
         autoCorrectEnabled: false,
         imeAction: returnKeyType,
@@ -55,8 +57,11 @@ export function TextField({
           onBlur?.();
         }
       }}
-      // Autofill finds the field by its content type
-      modifiers={[fillMaxWidth(), semantics({contentType: purpose})]}
+      modifiers={[
+        fillMaxWidth(),
+        // Autofill finds the field by its content type
+        ...(autofilled === null ? [] : [semantics({contentType: autofilled})]),
+      ]}
     >
       <OutlinedTextField.Label>
         <Text>{label}</Text>
@@ -73,4 +78,20 @@ export function TextField({
       )}
     </OutlinedTextField>
   );
+}
+
+/** Returns Android's keyboard for a field with this purpose. */
+function keyboardType(purpose: TextFieldPurpose) {
+  switch (purpose) {
+    case 'url':
+      return 'uri';
+    case 'current-password':
+    case 'new-password':
+      return 'password';
+    case 'email':
+      return 'email';
+    case 'username':
+    case 'text':
+      return 'text';
+  }
 }

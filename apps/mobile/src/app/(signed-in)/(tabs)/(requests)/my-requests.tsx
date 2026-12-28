@@ -151,7 +151,7 @@ function OnTheWay({requests}: {requests: RequestOnTheWay[]}) {
 
 /**
  * The Content's offer over the poster at the start of a row of On the way: Play once what the User
- * watches next is in the Library, or Download once a Book is.
+ * watches next is in the Library, or Read once a Book is.
  */
 function OfferOverPoster({content}: {content: RequestedContent}) {
   const offer = useReadyOffer(content);

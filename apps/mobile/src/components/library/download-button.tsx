@@ -11,7 +11,7 @@ interface DownloadButtonProps {
 }
 
 /**
- * Whatever downloads a Media when pressed: `render` draws it, such as a round action or an icon. A
+ * Whatever downloads a video when pressed: `render` draws it, such as a round action or an icon. A
  * press downloads its file in the phone's browser or, when the Media has several, opens a sheet that
  * lists them. A TV shows nothing: it has no browser to download with.
  */

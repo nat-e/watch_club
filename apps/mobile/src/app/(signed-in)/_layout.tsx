@@ -40,6 +40,14 @@ export default function SignedInLayout() {
       <Stack.Screen name="settings/index" options={{title: settings}} />
       <Stack.Screen name="settings/language" options={{title: t($ => $.core.settings.language)}} />
       <Stack.Screen name="settings/audio" options={{title: t($ => $.core.settings.audio)}} />
+      <Stack.Screen
+        name="settings/kindles/add"
+        options={{title: t($ => $.core.kindles.connectTitle)}}
+      />
+      <Stack.Screen
+        name="settings/kindles/[id]"
+        options={{title: t($ => $.core.kindles.editTitle)}}
+      />
       <Stack.Screen name="settings/password" options={{title: t($ => $.core.user.password)}} />
       <Stack.Screen name="settings/about" options={{title: t($ => $.core.settings.about)}} />
       <Stack.Screen

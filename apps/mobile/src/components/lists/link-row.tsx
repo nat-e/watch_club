@@ -17,14 +17,14 @@ export function linkRow({
 }: {
   label: string;
   value?: string;
-  href: Href;
+  href: Href & string;
 }): ReactNode {
   const navigate = () => {
     router.navigate(href);
   };
   if (Platform.OS !== 'ios') {
     return (
-      <ListItem supportingText={value} onPress={navigate}>
+      <ListItem key={href} supportingText={value} onPress={navigate}>
         {label}
       </ListItem>
     );
@@ -32,6 +32,7 @@ export function linkRow({
   // The colors of the values and chevrons in iOS's Settings app
   return (
     <ListItem
+      key={href}
       trailing={
         <Row alignment="center" spacing={6}>
           {value !== undefined && (
