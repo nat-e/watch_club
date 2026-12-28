@@ -23,6 +23,11 @@
           "type": "json",
           "path": "packages/api/openapi.json",
           "jsonpath": "$.info.version"
+        },
+        {
+          "type": "json",
+          "path": "apps/mobile/app.json",
+          "jsonpath": "$.expo.version"
         }
       ]
     }

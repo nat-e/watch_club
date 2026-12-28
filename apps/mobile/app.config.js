@@ -1,10 +1,11 @@
 const {CAST_APP_IDS} = require('@watchclub/core/playback-sessions/cast-app');
 
-/** Lets the app look for the TVs around on iOS. */
+/** Numbers the Android app's versions, and lets the app look for the TVs around on iOS. */
 module.exports = function appConfig({config}) {
-  const {ios} = config;
+  const {android, ios, version} = config;
   return {
     ...config,
+    android: {...android, versionCode: androidVersionCode(version)},
     ios: {
       ...ios,
       infoPlist: {
@@ -19,3 +20,16 @@ module.exports = function appConfig({config}) {
     },
   };
 };
+
+/**
+ * Returns the number that Android compares to tell which of two versions is the later one: `0.3.1` gives
+ * `3001`. Throws when the version can't have one of its own.
+ */
+function androidVersionCode(version) {
+  const numbers = /^(\d+)\.(\d{1,3})\.(\d{1,3})$/.exec(version);
+  if (numbers === null) {
+    throw new Error(`The app's version must be major.minor.patch, up to 999 each: ${version}`);
+  }
+  const [major, minor, patch] = numbers.slice(1).map(Number);
+  return major * 1_000_000 + minor * 1_000 + patch;
+}

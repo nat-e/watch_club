@@ -3,8 +3,11 @@
     "name": "WatchClub",
     "slug": "watchclub",
     "scheme": "watchclub",
-    "version": "0.1.0",
-    "platforms": ["ios", "android"],
+    "version": "0.2.1",
+    "platforms": [
+      "ios",
+      "android"
+    ],
     "userInterfaceStyle": "dark",
     "backgroundColor": "#120e1b",
     "ios": {
@@ -32,7 +35,9 @@
       [
         "expo-font",
         {
-          "fonts": ["./assets/fonts/Oxanium-SemiBold.ttf"]
+          "fonts": [
+            "./assets/fonts/Oxanium-SemiBold.ttf"
+          ]
         }
       ],
       [

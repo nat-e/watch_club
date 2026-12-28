@@ -160,6 +160,14 @@
       }
     },
     {
+      "includes": ["apps/mobile/app.json"],
+      "json": {
+        "formatter": {
+          "expand": "always"
+        }
+      }
+    },
+    {
       "includes": ["apps/mobile/**"],
       "linter": {
         "domains": {
