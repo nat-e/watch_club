@@ -30,10 +30,7 @@ use tokio_util::sync::CancellationToken;
 use tracing::Level;
 use uuid::{Uuid, fmt::Hyphenated};
 
-use super::{
-    RETRY_UNREADABLE_AFTER, StreamError, StreamFile,
-    runs::{last_error_lines, read_if_present},
-};
+use super::{RETRY_UNREADABLE_AFTER, StreamError, StreamFile, runs::read_if_present};
 use crate::{
     db::Pool,
     domain::library::{
@@ -42,7 +39,7 @@ use crate::{
     },
     utils::{
         filesystem::{create_folder, delete_folder, subfolder_names},
-        processes::lowest_priority_command,
+        processes::{last_error_lines, lowest_priority_command},
     },
 };
 
