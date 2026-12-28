@@ -58,7 +58,7 @@ Android only installs an update signed with the same key as the app it replaces,
 - `ANDROID_KEYSTORE_BASE64`: the PKCS12 keystore that holds the key, and no other, in base64
 - `ANDROID_KEYSTORE_PASSWORD`: its password
 
-`pnpm build:android-release` builds the same app on your computer, in `tmp/android-release`, without a signature. To install it, sign it with a key of your own, in the same two environment variables: `node apps/mobile/scripts/android-release.mjs sign`.
+`turbo run build:android-release --filter=mobile` builds the same app on your computer, in `tmp/android-release`, without a signature. To install it, sign it with a key of your own, in the same two environment variables: `node apps/mobile/scripts/android-release.mjs sign`.
 
 ## Dev catalog
 

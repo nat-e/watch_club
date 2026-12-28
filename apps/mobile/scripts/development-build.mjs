@@ -5,7 +5,7 @@
 import {execFileSync} from 'node:child_process';
 import {existsSync} from 'node:fs';
 import path from 'node:path';
-import {createFingerprintAsync} from 'expo/fingerprint';
+import {createFingerprintAsync, DEFAULT_SOURCE_SKIPS, SourceSkips} from 'expo/fingerprint';
 import {buildNativeApp} from './native-build.mjs';
 
 const APP_ROOT = path.resolve(import.meta.dirname, '..');
@@ -67,7 +67,12 @@ async function developmentBuildPath(platform) {
     ['rev-parse', '--path-format=absolute', '--git-common-dir'],
     {cwd: APP_ROOT, encoding: 'utf8'},
   ).trim();
-  const {hash} = await createFingerprintAsync(APP_ROOT, {platforms: [platform], silent: true});
+  const {hash} = await createFingerprintAsync(APP_ROOT, {
+    platforms: [platform],
+    silent: true,
+    // The scripts of package.json don't change the native code
+    sourceSkips: DEFAULT_SOURCE_SKIPS | SourceSkips.PackageJsonScriptsAll,
+  });
   return path.join(
     path.dirname(gitFolder),
     'tmp/mobile-builds',

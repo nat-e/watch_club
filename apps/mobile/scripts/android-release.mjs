@@ -2,8 +2,7 @@
 // repository's tmp/android-release. They're two steps so that the key only reaches the second one,
 // which runs none of the app's dependencies.
 //
-// `pnpm build:android-release` runs the first step. It isn't a script of the app's package.json, as
-// those are part of the fingerprint of development builds, which everyone would have to make again.
+// `turbo run build:android-release --filter=mobile` runs the first step.
 // Usage: android-release.mjs build|sign
 import {execFileSync} from 'node:child_process';
 import {mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
