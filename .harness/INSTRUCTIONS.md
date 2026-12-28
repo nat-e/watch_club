@@ -41,6 +41,8 @@
 - Security threat model: WatchClub is self-hosted and reachable from the internet, but invite-only. Attackers are anyone without an account and signed-in Users accessing what is not theirs. Trust the Instance Administrator and whoever runs the server, and leave out denial of service.
 - When implementing client code, keep feature parity between web and mobile. Aim to share most business logic code in `packages/core` and keep the two client apps' files organized the same way, under the same folder names.
 - Business logic, such as fetching what a poster card shows and deciding what it shows, goes in `packages/core`, in its domain's folder. Each app only draws it
+- End-to-end tests only cover core user flows: one long test per feature, in `e2e/tests`. By default, don't add any. Test options, edge cases and fixed bugs in `packages/core` or the server
+- When a feature changes a core flow, update that flow's test. Only add a new one when the spec names it
 - Commit messages and PR titles follow Conventional Commits (`feat: …`, `fix(inbox): …`)
 
 ## Coding Style
