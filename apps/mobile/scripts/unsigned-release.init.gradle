@@ -1,0 +1,9 @@
+// Leaves release builds unsigned: Expo's template signs them with the debug key, which everyone has.
+// Android refuses to install the app until `android-release.mjs sign` signs it with our own key.
+allprojects {
+  pluginManager.withPlugin('com.android.application') {
+    androidComponents.finalizeDsl { android ->
+      android.buildTypes.release.signingConfig = null
+    }
+  }
+}
