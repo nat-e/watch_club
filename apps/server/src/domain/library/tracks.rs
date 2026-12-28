@@ -13,6 +13,7 @@ mod titles;
 
 use std::{
     fmt::{self, Display, Formatter},
+    iter,
     path::Path,
     str::FromStr,
     time::Duration,
@@ -189,6 +190,17 @@ pub enum Definition {
 }
 
 impl Definition {
+    /// Returns every Definition, from the lowest to the highest.
+    pub fn all() -> impl Iterator<Item = Self> {
+        // A match, so that the compiler asks for the place of a new Definition
+        iter::successors(Some(Self::Sd), |definition| match definition {
+            Self::Sd => Some(Self::Hd720),
+            Self::Hd720 => Some(Self::Hd1080),
+            Self::Hd1080 => Some(Self::Uhd4k),
+            Self::Uhd4k => None,
+        })
+    }
+
     /// Returns the Definition of pictures of this size, in pixels: a film's are often less high than
     /// their Definition's name says, as they leave out its black bars. Pictures taller than wide have
     /// the Definition they'd have on their side.

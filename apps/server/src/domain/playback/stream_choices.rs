@@ -51,7 +51,6 @@ pub struct QualityChoice {
     pub name: String,
     /// How sharp it is, which the apps show beside the Original, or null from a page of the web app
     /// opened before the server gave it
-    #[serde(default)]
     #[schema(required = true)]
     pub definition: Option<Definition>,
     /// The usual height of its Definition, such as 1080 for 1920 × 812 pictures. Only for the apps up to

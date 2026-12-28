@@ -16,6 +16,7 @@
 
 use std::{
     fmt::{self, Display, Formatter},
+    iter,
     path::{Path, PathBuf},
 };
 
@@ -259,15 +260,12 @@ impl StreamFileKind {
 }
 
 impl QualityName {
-    /// Reads a Quality's name, such as `original` or `720p`.
+    /// Reads a Quality's name as `Display` writes it, such as `original` or `720p`. A Media File may
+    /// not offer the Quality.
     pub(super) fn parse(name: &str) -> Option<Self> {
-        match name {
-            "original" => Some(Self::Original),
-            "1080p" => Some(Self::Encoded(Definition::Hd1080)),
-            "720p" => Some(Self::Encoded(Definition::Hd720)),
-            "480p" => Some(Self::Encoded(Definition::Sd)),
-            _ => None,
-        }
+        iter::once(Self::Original)
+            .chain(Definition::all().map(Self::Encoded))
+            .find(|quality| quality.to_string() == name)
     }
 }
 
@@ -295,24 +293,18 @@ mod tests {
 
     #[test]
     fn reads_the_paths_it_writes() {
-        let streams = [
-            StreamId::Video {
-                track: track(),
-                quality: QualityName::Original,
-            },
-            StreamId::Video {
-                track: track(),
-                quality: QualityName::Encoded(Definition::Hd720),
-            },
-            StreamId::Video {
-                track: track(),
-                quality: QualityName::Encoded(Definition::Sd),
-            },
+        let qualities =
+            iter::once(QualityName::Original).chain(Definition::all().map(QualityName::Encoded));
+        let video_streams = qualities.map(|quality| StreamId::Video {
+            track: track(),
+            quality,
+        });
+        let other_streams = [
             StreamId::Audio { track: track() },
             StreamId::Subtitles { track: track() },
         ];
 
-        for stream in streams {
+        for stream in video_streams.chain(other_streams) {
             let playlist = StreamPath::parse(&stream.playlist_path());
             assert_eq!(
                 playlist,
