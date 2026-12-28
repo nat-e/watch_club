@@ -1,0 +1,50 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT corrected_language, corrected_is_forced, corrected_is_sdh\n        FROM text_tracks\n        ORDER BY subtitle_file_id NULLS FIRST, stream_index\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "corrected_language",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "text_tracks",
+            "name": "corrected_language"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "corrected_is_forced",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "text_tracks",
+            "name": "corrected_is_forced"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "corrected_is_sdh",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "text_tracks",
+            "name": "corrected_is_sdh"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "05f1887cfa014b4dc1bfa0c6d758948588ee4d5ae87cab6fb61d67b29c78007d"
+}

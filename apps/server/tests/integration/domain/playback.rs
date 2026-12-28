@@ -16,7 +16,7 @@ use watch_club::{
     domain::{
         accounts::{preferences::Locale, users::CurrentUser},
         contents::{ContentId, ContentType, MediaId, MediaType},
-        library::media_files::{self, MediaFileId},
+        library::media_files::{self, MediaFileId, TextTrackCorrection},
         playback::{
             self, GetPlaybackError, LastPlaying, MarkerKind, MediaFileToOpen, NeighboringFile,
             Playback, PlayingTracks, RecordPositionError, StartFrom,
@@ -919,4 +919,90 @@ async fn goes_on_with_the_very_same_tracks_of_the_same_file(db: PgPool) {
     let moved = playback::get_playback(&db, &ada, opened).await.unwrap();
 
     assert_eq!(moved.starting_tracks, picked);
+}
+
+#[database_test]
+async fn starts_with_the_audio_corrected_to_the_original_language(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let ada = support::create_user(&db, "ada").await;
+    let (movie, _, media_file_id) = create_movie(&db).await;
+    sqlx::query!(
+        "UPDATE contents SET original_language = 'ko' WHERE id = $1",
+        movie as ContentId,
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    // The French dub, which the file marks default, then Korean with a wrong code
+    sqlx::query!("DELETE FROM audio_tracks")
+        .execute(&db)
+        .await
+        .unwrap();
+    support::create_tracks(&db, media_file_id, 1080, &["fr", "kr"], &[]).await;
+    let before = open(&db, &ada, media_file_id).await;
+    let [french, korean] = &before.audio_tracks[..] else {
+        panic!("two Audio Tracks were saved");
+    };
+    assert_eq!(before.starting_tracks.audio_track_id, Some(french.id));
+
+    media_files::correct_audio_track(&db, media_file_id, korean.id, Some("ko"))
+        .await
+        .unwrap();
+
+    let after = open(&db, &ada, media_file_id).await;
+    assert_eq!(after.starting_tracks.audio_track_id, Some(korean.id));
+    let name = &after.audio_tracks[1].name;
+    assert!(name.starts_with("Korean"), "{name}");
+}
+
+#[database_test]
+async fn offers_the_subtitles_as_corrected(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let ada = support::create_user(&db, "ada").await;
+    let mut grace = support::create_user(&db, "grace").await;
+    grace.preferences.prefers_sdh = true;
+    let (_, _, media_file_id) = create_movie(&db).await;
+    support::create_tracks(&db, media_file_id, 1080, &[], &["en", "en"]).await;
+    let saved = media_files::get_video(&db, media_file_id).await.unwrap();
+    let [first, second] = &saved.unwrap().text_tracks[..] else {
+        panic!("two Text Tracks were saved");
+    };
+    let correct = async |track_id, is_forced, is_sdh| {
+        let correction = TextTrackCorrection {
+            language: Some("en".to_owned()),
+            is_forced,
+            is_sdh,
+        };
+        media_files::correct_text_track(&db, media_file_id, track_id, &correction)
+            .await
+            .unwrap();
+    };
+    let offered = async |user| {
+        let playback = open(&db, user, media_file_id).await;
+        playback
+            .text_tracks
+            .into_iter()
+            .map(|track| (track.id, track.name))
+            .collect::<Vec<_>>()
+    };
+
+    correct(second.id, false, true).await;
+
+    let sdh = [(second.id, "English (SDH)".to_owned())];
+    let regular = [(first.id, "English".to_owned())];
+    assert_eq!(offered(&grace).await, sdh);
+    assert_eq!(offered(&ada).await, regular);
+
+    // A Forced Text Track leaves the menu, and shows while subtitles are off
+    correct(first.id, true, false).await;
+
+    assert_eq!(offered(&ada).await, sdh);
+    let playback = open(&db, &ada, media_file_id).await;
+    let forced = playback.audio_tracks[0].forced_text_track.as_ref();
+    assert_eq!(forced.map(|track| track.id), Some(first.id));
+
+    // It comes back once it's corrected again
+    correct(first.id, false, false).await;
+
+    assert_eq!(offered(&ada).await, regular);
 }

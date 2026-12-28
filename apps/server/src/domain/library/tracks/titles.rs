@@ -173,7 +173,7 @@ impl Title {
         let title_code = self.language_code();
         let tag = tag
             .and_then(canonical_tag)
-            .or_else(|| self.language_named().map(str::to_owned))
+            .or_else(|| self.language_named())
             .or_else(|| title_code.clone())?;
         let language = language_of(&tag);
 
@@ -197,14 +197,17 @@ impl Title {
         }
     }
 
-    /// Returns the two-letter code of the language the title names, such as `nb` for "Norwegian
+    /// Returns the canonical tag of the language the title names, such as `nb` for "Norwegian
     /// Bokmål", trying the names of several words first.
-    fn language_named(&self) -> Option<&'static str> {
-        (1..=LANGUAGE_NAME_MAX_WORDS).rev().find_map(|size| {
+    fn language_named(&self) -> Option<String> {
+        let code = (1..=LANGUAGE_NAME_MAX_WORDS).rev().find_map(|size| {
             self.words
                 .windows(size)
                 .find_map(|words| LANGUAGE_NAMES.get(&words.join(" ")).copied())
-        })
+        })?;
+
+        // Some languages' two-letter codes aren't canonical, such as `tl`, Tagalog, which is `fil`
+        canonical_tag(code)
     }
 
     /// Returns whether the title says the track is a commentary.
@@ -341,6 +344,17 @@ mod tests {
         assert_eq!(language(None, "Greek").as_deref(), Some("el"));
         assert_eq!(language(None, "Norwegian Bokmål").as_deref(), Some("nb"));
         assert_eq!(language(None, "Norwegian").as_deref(), Some("no"));
+    }
+
+    #[test]
+    fn makes_the_code_of_the_language_the_title_names_canonical() {
+        assert_eq!(language(None, "Tagalog").as_deref(), Some("fil"));
+        assert_eq!(language(None, "Serbo-Croatian").as_deref(), Some("sr-Latn"));
+
+        for code in LANGUAGE_NAMES.values() {
+            let tag = canonical_tag(code).unwrap();
+            assert_eq!(canonical_tag(&tag).as_ref(), Some(&tag), "{code}");
+        }
     }
 
     #[test]

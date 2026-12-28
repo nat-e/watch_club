@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT corrected_language FROM audio_tracks",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "corrected_language",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "audio_tracks",
+            "name": "corrected_language"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "acd668169faebfeb9a31bf9225e310012d9b0568b6cb44f5b192ddd8c4ad8d47"
+}

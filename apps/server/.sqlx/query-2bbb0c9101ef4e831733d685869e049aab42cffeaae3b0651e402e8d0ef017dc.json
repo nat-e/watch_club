@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT f.id AS \"id: MediaFileId\", f.source_id, f.path, f.size, f.bit_rate AS \"bit_rate!\",\n            v.width, v.height, v.hdr_format IS NOT NULL AS \"is_hdr!\",\n            ARRAY(\n                SELECT a.language\n                FROM audio_tracks a\n                WHERE a.media_file_id = f.id AND a.language IS NOT NULL\n                    AND NOT a.is_commentary AND NOT a.is_audio_description\n                GROUP BY a.language\n                ORDER BY min(a.stream_index)\n            ) AS \"audio_languages!\"\n        FROM media_files f\n        -- The Default Video Track, as `tracks::default_video_track` picks it\n        CROSS JOIN LATERAL (\n            SELECT width, height, hdr_format\n            FROM video_tracks\n            WHERE media_file_id = f.id\n            ORDER BY is_default DESC, stream_index\n            LIMIT 1\n        ) v\n        WHERE f.id = ANY($1) AND f.duration IS NOT NULL\n        ",
+  "query": "\n        SELECT f.id AS \"id: MediaFileId\", f.source_id, f.path, f.size, f.bit_rate AS \"bit_rate!\",\n            v.width, v.height, v.hdr_format IS NOT NULL AS \"is_hdr!\",\n            ARRAY(\n                SELECT spoken.language\n                FROM audio_tracks a\n                CROSS JOIN LATERAL (SELECT coalesce(a.corrected_language, a.language)) spoken (language)\n                WHERE a.media_file_id = f.id AND spoken.language IS NOT NULL\n                    AND NOT a.is_commentary AND NOT a.is_audio_description\n                GROUP BY spoken.language\n                ORDER BY min(a.stream_index)\n            ) AS \"audio_languages!\"\n        FROM media_files f\n        -- The Default Video Track, as `tracks::default_video_track` picks it\n        CROSS JOIN LATERAL (\n            SELECT width, height, hdr_format\n            FROM video_tracks\n            WHERE media_file_id = f.id\n            ORDER BY is_default DESC, stream_index\n            LIMIT 1\n        ) v\n        WHERE f.id = ANY($1) AND f.duration IS NOT NULL\n        ",
   "describe": {
     "columns": [
       {
@@ -110,5 +110,5 @@
       null
     ]
   },
-  "hash": "f3238d37f4267b39304c986cc44140e2155e4fba6a00248303dc2d35b46833c7"
+  "hash": "2bbb0c9101ef4e831733d685869e049aab42cffeaae3b0651e402e8d0ef017dc"
 }

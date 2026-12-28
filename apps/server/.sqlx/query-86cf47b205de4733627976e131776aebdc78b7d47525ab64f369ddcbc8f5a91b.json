@@ -1,16 +1,16 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT media_file_id AS \"media_file_id: MediaFileId\", stream_index, codec, language, title,\n            channels, is_default, is_commentary, is_audio_description\n        FROM audio_tracks\n        WHERE media_file_id = ANY($1)\n        ORDER BY stream_index\n        ",
+  "query": "\n        SELECT id, stream_index, codec, coalesce(corrected_language, language) AS language, title,\n            channels, is_default, is_commentary, is_audio_description\n        FROM audio_tracks\n        WHERE media_file_id = $1\n        ORDER BY stream_index\n        ",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "media_file_id: MediaFileId",
+        "name": "id",
         "type_info": "Uuid",
         "origin": {
           "Table": {
             "table": "audio_tracks",
-            "name": "media_file_id"
+            "name": "id"
           }
         }
       },
@@ -40,12 +40,7 @@
         "ordinal": 3,
         "name": "language",
         "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "audio_tracks",
-            "name": "language"
-          }
-        }
+        "origin": "Expression"
       },
       {
         "ordinal": 4,
@@ -105,14 +100,14 @@
     ],
     "parameters": {
       "Left": [
-        "UuidArray"
+        "Uuid"
       ]
     },
     "nullable": [
       false,
       false,
       false,
-      true,
+      null,
       true,
       true,
       false,
@@ -120,5 +115,5 @@
       false
     ]
   },
-  "hash": "48b270c5b987f5653b602e22e9a6a64ab0eeeb2c5c757b100f2a2e1ef6ffc6df"
+  "hash": "86cf47b205de4733627976e131776aebdc78b7d47525ab64f369ddcbc8f5a91b"
 }

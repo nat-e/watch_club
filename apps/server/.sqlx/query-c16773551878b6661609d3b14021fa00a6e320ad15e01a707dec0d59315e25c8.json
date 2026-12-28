@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE audio_tracks SET language = 'en', corrected_language = 'fr-CA' WHERE stream_index = 1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "c16773551878b6661609d3b14021fa00a6e320ad15e01a707dec0d59315e25c8"
+}

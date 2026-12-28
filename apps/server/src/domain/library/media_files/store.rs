@@ -389,11 +389,11 @@ pub(super) async fn save(
     .await
     .context("failed to lock the Source to save its Media Files")?;
 
-    let file_ids = save_files(&mut transaction, source_id, files).await?;
+    let saved_ids = save_files(&mut transaction, source_id, files).await?;
     // A file whose row is gone, as when its Source was deleted meanwhile, has nothing left to save
     let saved: Vec<SavedFile> = files
         .iter()
-        .filter_map(|file| Some((*file_ids.get(&file.path)?, file)))
+        .filter_map(|file| Some((*saved_ids.by_path.get(&file.path)?, file)))
         .collect();
     // A new file that another import of the Source saved meanwhile keeps the Parts it holds, which
     // the Instance Administrator may have matched by hand since
@@ -415,7 +415,7 @@ pub(super) async fn save(
         })
         .collect();
     let saved_parts = save_parts(&mut transaction, &new_parts).await?;
-    save_tracks(&mut transaction, &saved).await?;
+    save_tracks(&mut transaction, &saved, &saved_ids.same_version).await?;
     let subtitle_files_removed = save_subtitle_files(&mut transaction, &saved).await?;
 
     transaction
@@ -430,6 +430,14 @@ pub(super) async fn save(
 
 /// A file of the batch, with the ID of its Media File.
 type SavedFile<'a> = (Uuid, &'a MediaFileToSave);
+
+/// The IDs of the Media Files that a batch saved.
+struct SavedFileIds {
+    by_path: HashMap<String, Uuid>,
+    /// Those whose size and modification time didn't change: the version saved before, whose Track
+    /// Corrections stay, as opposed to a file that replaced it
+    same_version: Vec<Uuid>,
+}
 
 /// A Part that a Media File holds, with the ID of the Media File.
 type FilePart<'a> = (MediaFileId, &'a MatchedPart);
@@ -686,8 +694,7 @@ impl FileContents {
 }
 
 /// Inserts or updates the Media Files that were read, with their `FileStamp`, what they hold and
-/// a video's Keyframes, and returns the IDs of the batch's files by path. The others didn't
-/// change.
+/// a video's Keyframes, and returns the IDs of the batch's files. The others didn't change.
 ///
 /// The Keyframes of every video of the batch go in three arrays, one row each, which the statement
 /// gathers back into the two arrays a Media File holds: Postgres only takes an array of arrays
@@ -696,7 +703,7 @@ async fn save_files(
     transaction: &mut Transaction,
     source_id: SourceId,
     files: &[MediaFileToSave],
-) -> anyhow::Result<HashMap<String, Uuid>> {
+) -> anyhow::Result<SavedFileIds> {
     let mut paths = Vec::with_capacity(files.len());
     let mut sizes = Vec::with_capacity(files.len());
     let mut modified_at = Vec::with_capacity(files.len());
@@ -782,11 +789,14 @@ async fn save_files(
                 bit_rate = EXCLUDED.bit_rate,
                 keyframe_times = EXCLUDED.keyframe_times,
                 keyframe_bytes = EXCLUDED.keyframe_bytes
-            RETURNING id, path
+            -- A new file has no old size nor time, which are then null
+            RETURNING id, path,
+                (old.size, old.modified_at) IS NOT DISTINCT FROM (new.size, new.modified_at)
+                    AS is_same_version
         )
-        SELECT id AS "id!", path AS "path!" FROM read
+        SELECT id AS "id!", path AS "path!", is_same_version AS "is_same_version!" FROM read
         UNION ALL
-        SELECT id, path FROM media_files WHERE source_id = $1 AND path = ANY($12)
+        SELECT id, path, true FROM media_files WHERE source_id = $1 AND path = ANY($12)
         "#,
         source_id as SourceId,
         &paths as &[&str],
@@ -806,7 +816,14 @@ async fn save_files(
     .await
     .context("failed to save the Media Files")?;
 
-    Ok(saved.into_iter().map(|row| (row.path, row.id)).collect())
+    Ok(SavedFileIds {
+        same_version: saved
+            .iter()
+            .filter(|row| row.is_same_version)
+            .map(|row| row.id)
+            .collect(),
+        by_path: saved.into_iter().map(|row| (row.path, row.id)).collect(),
+    })
 }
 
 /// What saving the Parts the Media Files hold did: the Media it found, which leave out those
@@ -950,8 +967,12 @@ async fn save_parts(
 }
 
 /// Replaces the Video and Audio Tracks of the files whose video was read, and the Text Tracks in
-/// their video.
-async fn save_tracks(transaction: &mut Transaction, files: &[SavedFile<'_>]) -> anyhow::Result<()> {
+/// their video. The tracks of the `same_version_ids` files keep their Track Corrections.
+async fn save_tracks(
+    transaction: &mut Transaction,
+    files: &[SavedFile<'_>],
+    same_version_ids: &[Uuid],
+) -> anyhow::Result<()> {
     let read: Vec<(Uuid, &VideoContents)> = files
         .iter()
         .filter_map(|(file_id, file)| Some((*file_id, file.update.contents()?.video()?)))
@@ -969,25 +990,53 @@ async fn save_tracks(transaction: &mut Transaction, files: &[SavedFile<'_>]) -> 
     .execute(&mut *transaction)
     .await
     .context("failed to delete the former Video Tracks")?;
-    sqlx::query!(
-        "DELETE FROM audio_tracks WHERE media_file_id = ANY($1)",
+    let audio_corrections: HashMap<TrackPlace, String> = sqlx::query!(
+        r#"
+        WITH former AS (
+            DELETE FROM audio_tracks
+            WHERE media_file_id = ANY($1)
+            RETURNING media_file_id, stream_index, corrected_language
+        )
+        SELECT media_file_id AS "file_id!", stream_index AS "stream_index!",
+            corrected_language AS "language!"
+        FROM former
+        WHERE media_file_id = ANY($2) AND corrected_language IS NOT NULL
+        "#,
         &read_file_ids,
+        same_version_ids,
     )
     .with_operation("DELETE", "audio_tracks")
-    .execute(&mut *transaction)
+    .fetch_all(&mut *transaction)
     .await
-    .context("failed to delete the former Audio Tracks")?;
-    sqlx::query!(
-        "DELETE FROM text_tracks WHERE media_file_id = ANY($1) AND subtitle_file_id IS NULL",
+    .context("failed to delete the former Audio Tracks")?
+    .into_iter()
+    .map(|row| ((row.file_id, row.stream_index), row.language))
+    .collect();
+    let text_corrections = sqlx::query_as!(
+        FormerTextTrack,
+        r#"
+        WITH former AS (
+            DELETE FROM text_tracks
+            WHERE media_file_id = ANY($1) AND subtitle_file_id IS NULL
+            RETURNING media_file_id, stream_index, corrected_language, corrected_is_forced,
+                corrected_is_sdh
+        )
+        SELECT media_file_id AS "file_id!", stream_index AS "stream_index!", corrected_language,
+            corrected_is_forced, corrected_is_sdh
+        FROM former
+        WHERE media_file_id = ANY($2)
+            AND num_nonnulls(corrected_language, corrected_is_forced, corrected_is_sdh) > 0
+        "#,
         &read_file_ids,
+        same_version_ids,
     )
     .with_operation("DELETE", "text_tracks")
-    .execute(&mut *transaction)
+    .fetch_all(&mut *transaction)
     .await
     .context("failed to delete the former Text Tracks of the videos")?;
 
     insert_video_tracks(transaction, &read).await?;
-    insert_audio_tracks(transaction, &read).await?;
+    insert_audio_tracks(transaction, &read, &audio_corrections).await?;
     let text_tracks: Vec<TextTrackToInsert> = read
         .iter()
         .flat_map(|(file_id, contents)| {
@@ -997,7 +1046,22 @@ async fn save_tracks(transaction: &mut Transaction, files: &[SavedFile<'_>]) -> 
                 .map(move |track| (*file_id, None, track))
         })
         .collect();
-    insert_text_tracks(transaction, &text_tracks).await
+    insert_text_tracks(transaction, &text_tracks, text_corrections).await
+}
+
+/// A track's place, which stays when an import reads its file again, unlike its ID: the ID of its
+/// Media File, or of the Subtitle File it's in, and its place among that file's streams.
+type TrackPlace = (Uuid, i32);
+
+/// The Track Correction of a Text Track that an import deleted, with the track's place. A detail is
+/// None when it was as the file says.
+struct FormerTextTrack {
+    /// The Media File's, or the Subtitle File's when the track was in one
+    file_id: Uuid,
+    stream_index: i32,
+    corrected_language: Option<String>,
+    corrected_is_forced: Option<bool>,
+    corrected_is_sdh: Option<bool>,
 }
 
 /// Inserts the Video Tracks of the files read.
@@ -1072,10 +1136,12 @@ async fn insert_video_tracks(
     Ok(())
 }
 
-/// Inserts the Audio Tracks of the files read.
+/// Inserts the Audio Tracks of the files read, with the corrected languages of those that had one,
+/// unless their file now says the same.
 async fn insert_audio_tracks(
     transaction: &mut Transaction,
     read: &[(Uuid, &VideoContents)],
+    corrected_languages: &HashMap<TrackPlace, String>,
 ) -> anyhow::Result<()> {
     let tracks = read.iter().flat_map(|(file_id, contents)| {
         contents
@@ -1092,6 +1158,7 @@ async fn insert_audio_tracks(
     let mut defaults = Vec::new();
     let mut commentaries = Vec::new();
     let mut audio_descriptions = Vec::new();
+    let mut corrections = Vec::new();
     for (file_id, track) in tracks {
         file_ids.push(file_id);
         stream_indexes.push(track.stream_index);
@@ -1102,18 +1169,27 @@ async fn insert_audio_tracks(
         defaults.push(track.is_default);
         commentaries.push(track.is_commentary);
         audio_descriptions.push(track.is_audio_description);
+        corrections.push(
+            corrected_languages
+                .get(&(file_id, track.stream_index))
+                .map(String::as_str),
+        );
     }
 
     sqlx::query!(
         r#"
         INSERT INTO audio_tracks (
             media_file_id, stream_index, codec, language, title, channels, is_default,
-            is_commentary, is_audio_description
+            is_commentary, is_audio_description, corrected_language
         )
-        SELECT *
+        SELECT media_file_id, stream_index, codec, language, title, channels, is_default,
+            is_commentary, is_audio_description, nullif(corrected_language, language)
         FROM UNNEST(
             $1::uuid[], $2::integer[], $3::text[], $4::text[], $5::text[], $6::integer[],
-            $7::boolean[], $8::boolean[], $9::boolean[]
+            $7::boolean[], $8::boolean[], $9::boolean[], $10::text[]
+        ) AS track (
+            media_file_id, stream_index, codec, language, title, channels, is_default,
+            is_commentary, is_audio_description, corrected_language
         )
         "#,
         &file_ids,
@@ -1125,6 +1201,7 @@ async fn insert_audio_tracks(
         &defaults,
         &commentaries,
         &audio_descriptions,
+        &corrections as &[Option<&str>],
     )
     .with_operation("INSERT", "audio_tracks")
     .execute(&mut *transaction)
@@ -1136,7 +1213,8 @@ async fn insert_audio_tracks(
 
 /// Inserts or updates the Subtitle Files of the batch's files, keeping their IDs, deletes the others
 /// with their Text Tracks, as they're gone or can't be read, and replaces the Text Tracks of those
-/// read. Returns how many it deleted.
+/// read, which keep their Track Corrections unless another file replaced theirs. Returns how many
+/// Subtitle Files it deleted.
 async fn save_subtitle_files(
     transaction: &mut Transaction,
     files: &[SavedFile<'_>],
@@ -1166,7 +1244,10 @@ async fn save_subtitle_files(
         SET size = EXCLUDED.size,
             modified_at = EXCLUDED.modified_at,
             changed_at = EXCLUDED.changed_at
-        RETURNING id, media_file_id, path
+        -- A new Subtitle File has no old size nor time, which are then null
+        RETURNING id, media_file_id, path,
+            (old.size, old.modified_at) IS NOT DISTINCT FROM (new.size, new.modified_at)
+                AS "is_same_version!"
         "#,
         &media_file_ids,
         &paths as &[&str],
@@ -1181,6 +1262,11 @@ async fn save_subtitle_files(
     let subtitle_file_ids: HashMap<(Uuid, &str), Uuid> = saved
         .iter()
         .map(|row| ((row.media_file_id, row.path.as_str()), row.id))
+        .collect();
+    let same_version_ids: Vec<Uuid> = saved
+        .iter()
+        .filter(|row| row.is_same_version)
+        .map(|row| row.id)
         .collect();
 
     let removed = sqlx::query!(
@@ -1221,15 +1307,29 @@ async fn save_subtitle_files(
             );
         }
     }
-    sqlx::query!(
-        "DELETE FROM text_tracks WHERE subtitle_file_id = ANY($1)",
+    let corrections = sqlx::query_as!(
+        FormerTextTrack,
+        r#"
+        WITH former AS (
+            DELETE FROM text_tracks
+            WHERE subtitle_file_id = ANY($1)
+            RETURNING subtitle_file_id, stream_index, corrected_language, corrected_is_forced,
+                corrected_is_sdh
+        )
+        SELECT subtitle_file_id AS "file_id!", stream_index AS "stream_index!",
+            corrected_language, corrected_is_forced, corrected_is_sdh
+        FROM former
+        WHERE subtitle_file_id = ANY($2)
+            AND num_nonnulls(corrected_language, corrected_is_forced, corrected_is_sdh) > 0
+        "#,
         &read_subtitle_file_ids,
+        &same_version_ids,
     )
     .with_operation("DELETE", "text_tracks")
-    .execute(&mut *transaction)
+    .fetch_all(&mut *transaction)
     .await
     .context("failed to delete the former Text Tracks of the Subtitle Files")?;
-    insert_text_tracks(transaction, &text_tracks).await?;
+    insert_text_tracks(transaction, &text_tracks, corrections).await?;
 
     Ok(removed.rows_affected())
 }
@@ -1237,11 +1337,18 @@ async fn save_subtitle_files(
 /// A Text Track to insert, with the ID of its Media File, and of its Subtitle File when it's in one.
 type TextTrackToInsert<'a> = (Uuid, Option<Uuid>, &'a TextTrack);
 
-/// Inserts the Text Tracks.
+/// Inserts the Text Tracks, with the Track Corrections of the former tracks at their places, but for
+/// the details that their file now says too.
 async fn insert_text_tracks(
     transaction: &mut Transaction,
     tracks: &[TextTrackToInsert<'_>],
+    former_corrections: Vec<FormerTextTrack>,
 ) -> anyhow::Result<()> {
+    let corrections_by_place: HashMap<TrackPlace, FormerTextTrack> = former_corrections
+        .into_iter()
+        .map(|former| ((former.file_id, former.stream_index), former))
+        .collect();
+
     let mut media_file_ids = Vec::with_capacity(tracks.len());
     let mut subtitle_file_ids = Vec::with_capacity(tracks.len());
     let mut stream_indexes = Vec::with_capacity(tracks.len());
@@ -1251,6 +1358,9 @@ async fn insert_text_tracks(
     let mut defaults = Vec::with_capacity(tracks.len());
     let mut forced = Vec::with_capacity(tracks.len());
     let mut sdh = Vec::with_capacity(tracks.len());
+    let mut corrected_languages = Vec::with_capacity(tracks.len());
+    let mut corrected_forced = Vec::with_capacity(tracks.len());
+    let mut corrected_sdh = Vec::with_capacity(tracks.len());
     for (media_file_id, subtitle_file_id, track) in tracks {
         media_file_ids.push(*media_file_id);
         subtitle_file_ids.push(*subtitle_file_id);
@@ -1261,18 +1371,30 @@ async fn insert_text_tracks(
         defaults.push(track.is_default);
         forced.push(track.is_forced);
         sdh.push(track.is_sdh);
+
+        let file_id = subtitle_file_id.unwrap_or(*media_file_id);
+        let correction = corrections_by_place.get(&(file_id, track.stream_index));
+        corrected_languages.push(correction.and_then(|it| it.corrected_language.as_deref()));
+        corrected_forced.push(correction.and_then(|it| it.corrected_is_forced));
+        corrected_sdh.push(correction.and_then(|it| it.corrected_is_sdh));
     }
 
     sqlx::query!(
         r#"
         INSERT INTO text_tracks (
             media_file_id, subtitle_file_id, stream_index, codec, language, title, is_default,
-            is_forced, is_sdh
+            is_forced, is_sdh, corrected_language, corrected_is_forced, corrected_is_sdh
         )
-        SELECT *
+        SELECT media_file_id, subtitle_file_id, stream_index, codec, language, title, is_default,
+            is_forced, is_sdh, nullif(corrected_language, language),
+            nullif(corrected_is_forced, is_forced), nullif(corrected_is_sdh, is_sdh)
         FROM UNNEST(
             $1::uuid[], $2::uuid[], $3::integer[], $4::text[], $5::text[], $6::text[],
-            $7::boolean[], $8::boolean[], $9::boolean[]
+            $7::boolean[], $8::boolean[], $9::boolean[], $10::text[], $11::boolean[],
+            $12::boolean[]
+        ) AS track (
+            media_file_id, subtitle_file_id, stream_index, codec, language, title, is_default,
+            is_forced, is_sdh, corrected_language, corrected_is_forced, corrected_is_sdh
         )
         "#,
         &media_file_ids,
@@ -1284,6 +1406,9 @@ async fn insert_text_tracks(
         &defaults,
         &forced,
         &sdh,
+        &corrected_languages as &[Option<&str>],
+        &corrected_forced as &[Option<bool>],
+        &corrected_sdh as &[Option<bool>],
     )
     .with_operation("INSERT", "text_tracks")
     .execute(&mut *transaction)
@@ -1484,15 +1609,15 @@ async fn read_video_tracks(
         .collect())
 }
 
-/// Returns the Media File's Audio Tracks, in the order its file holds them.
+/// Returns the Media File's Audio Tracks, in the order its file holds them, as corrected by hand.
 async fn read_audio_tracks(
     transaction: &mut Transaction,
     media_file_id: MediaFileId,
 ) -> anyhow::Result<Vec<SavedAudioTrack>> {
     let rows = sqlx::query!(
         r#"
-        SELECT id, stream_index, codec, language, title, channels, is_default, is_commentary,
-            is_audio_description
+        SELECT id, stream_index, codec, coalesce(corrected_language, language) AS language, title,
+            channels, is_default, is_commentary, is_audio_description
         FROM audio_tracks
         WHERE media_file_id = $1
         ORDER BY stream_index
@@ -1523,8 +1648,8 @@ async fn read_audio_tracks(
 }
 
 /// Returns the Media File's Text Tracks, those in its video first, then those of its Subtitle
-/// Files, each with the file on disk it lives in: the video, or a Subtitle File under the Source's
-/// folder.
+/// Files, as corrected by hand, each with the file on disk it lives in: the video, or a Subtitle
+/// File under the Source's folder.
 async fn read_text_tracks(
     transaction: &mut Transaction,
     media_file_id: MediaFileId,
@@ -1533,8 +1658,9 @@ async fn read_text_tracks(
 ) -> anyhow::Result<Vec<SavedTextTrack>> {
     let rows = sqlx::query!(
         r#"
-        SELECT t.id, t.stream_index, t.codec, t.language, t.title, t.is_default, t.is_forced,
-            t.is_sdh, s.path AS "subtitle_file_path?"
+        SELECT t.id, t.stream_index, t.codec, coalesce(t.corrected_language, t.language) AS language,
+            t.title, t.is_default, coalesce(t.corrected_is_forced, t.is_forced) AS "is_forced!",
+            coalesce(t.corrected_is_sdh, t.is_sdh) AS "is_sdh!", s.path AS "subtitle_file_path?"
         FROM text_tracks t
         LEFT JOIN subtitle_files s ON s.id = t.subtitle_file_id
         WHERE t.media_file_id = $1

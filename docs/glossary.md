@@ -219,6 +219,9 @@ A **Text Track** that only translates what the audio's language doesn't cover, s
 **SDH Text Track**:
 A **Text Track** that also describes sounds and names who speaks, for deaf and hard of hearing viewers.
 
+**Track Correction**:
+What the **Instance Administrator** says a track really is, when its file marks it wrongly: the language of an **Audio Track** or a **Text Track**, and whether a **Text Track** is a **Forced Text Track** or an **SDH Text Track**.
+
 **Download**:
 A **User** saves a **Media File**, a video or an ebook, to their device, as it is on the server. The Downloading of a **Content Request** is a **Source** bringing a file to the server.
 
@@ -226,7 +229,7 @@ A **User** saves a **Media File**, a video or an ebook, to their device, as it i
 The WatchClub interface where a **User** looks through the **Library**, one **Content Type** at a time.
 
 **Media Browser**:
-The WatchClub interface where the **Instance Administrator** looks through every **Media File**, plays them, finds the **Unmatched** ones, and matches them by hand or removes them.
+The WatchClub interface where the **Instance Administrator** looks through every **Media File**, plays them, finds the **Unmatched** ones, matches them by hand, corrects their tracks, or removes them.
 
 ### Rules
 
@@ -251,6 +254,7 @@ The WatchClub interface where the **Instance Administrator** looks through every
 - A **Text Track** gets its language and region as an **Audio Track** does, from its **Subtitle File**'s name when it's in one, such as `fr` in `The Kid (1921).fr.srt`. It's an **SDH Text Track** when its file flags it, or its title or name says SDH, CC or HI, unless HI is its language, Hindi
 - A **Text Track** in a video is forced when its title says Forced or Signs, and full when it says Full or Complet. Otherwise, one its file flags forced is forced when it has fewer than 5 lines per minute of the video, a count mkvmerge writes in the file, and without a count, when an **Audio Track** is in its language
 - A **Subtitle File** is full when its name says Full or Complet. When its name says Forced, it's forced if it has fewer than 5 lines per minute of its video, and full otherwise
+- A **Track Correction** wins over all of these, for every **User**. It stays when an import reads the same file again, and goes when another file replaces it: its size or modification time changed
 
 ## Playback
 

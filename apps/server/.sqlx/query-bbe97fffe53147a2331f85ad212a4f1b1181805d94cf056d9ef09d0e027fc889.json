@@ -1,0 +1,53 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        WITH former AS (\n            DELETE FROM audio_tracks\n            WHERE media_file_id = ANY($1)\n            RETURNING media_file_id, stream_index, corrected_language\n        )\n        SELECT media_file_id AS \"file_id!\", stream_index AS \"stream_index!\",\n            corrected_language AS \"language!\"\n        FROM former\n        WHERE media_file_id = ANY($2) AND corrected_language IS NOT NULL\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "file_id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "audio_tracks",
+            "name": "media_file_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "stream_index!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "audio_tracks",
+            "name": "stream_index"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "language!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "audio_tracks",
+            "name": "corrected_language"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "bbe97fffe53147a2331f85ad212a4f1b1181805d94cf056d9ef09d0e027fc889"
+}

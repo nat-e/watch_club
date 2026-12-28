@@ -6493,6 +6493,235 @@
         ]
       }
     },
+    "/api/media-files/{id}/audio-tracks/{track_id}/correction": {
+      "put": {
+        "summary": "Corrects the language of an Audio Track that its file marks wrongly. Later imports of the same\nfile keep the correction.",
+        "operationId": "correct_audio_track",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The Media File's ID",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/MediaFileId"
+            }
+          },
+          {
+            "name": "track_id",
+            "in": "path",
+            "description": "The Audio Track's ID",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TrackId"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AudioTrackCorrection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Corrected"
+          },
+          "400": {
+            "description": "The request was malformed or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_request"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request was not authorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unauthorized"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Instance Administrator can do this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "forbidden"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The Media File has no such Audio Track, such as when an import read it again since",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody_CorrectTrackRequestError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The body is too large.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "payload_too_large"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The body isn't JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unsupported_media_type"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The language is unknown",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody_CorrectTrackRequestError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "instance_administrator"
+            ]
+          },
+          {
+            "session_token": [
+              "instance_administrator"
+            ]
+          }
+        ]
+      }
+    },
     "/api/media-files/{id}/media": {
       "put": {
         "summary": "Matches the Media File by hand: it holds the first Part of each Media in place of its Parts,\nand no Media leaves it Unmatched. Later imports keep them.",
@@ -6668,6 +6897,235 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorBody_MatchMediaFileRequestError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "instance_administrator"
+            ]
+          },
+          {
+            "session_token": [
+              "instance_administrator"
+            ]
+          }
+        ]
+      }
+    },
+    "/api/media-files/{id}/text-tracks/{track_id}/correction": {
+      "put": {
+        "summary": "Corrects the details of a Text Track that its file marks wrongly: its language, and whether it's\nforced or SDH. Later imports of the same file keep the correction.",
+        "operationId": "correct_text_track",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The Media File's ID",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/MediaFileId"
+            }
+          },
+          {
+            "name": "track_id",
+            "in": "path",
+            "description": "The Text Track's ID",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TrackId"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TextTrackCorrection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Corrected"
+          },
+          "400": {
+            "description": "The request was malformed or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_request"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request was not authorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unauthorized"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Instance Administrator can do this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "forbidden"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The Media File has no such Text Track, such as when an import read it again since",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody_CorrectTrackRequestError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The body is too large.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "payload_too_large"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The body isn't JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unsupported_media_type"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The language is unknown",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody_CorrectTrackRequestError"
                 }
               }
             }
@@ -12497,6 +12955,22 @@
           }
         }
       },
+      "AudioTrackCorrection": {
+        "type": "object",
+        "description": "What an Audio Track really is.",
+        "required": [
+          "language"
+        ],
+        "properties": {
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A BCP 47 tag, such as `da` or `fr-CA`, or null for what its file says"
+          }
+        }
+      },
       "Availability": {
         "oneOf": [
           {
@@ -13348,6 +13822,39 @@
           }
         }
       },
+      "CorrectTrackRequestError": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "not_found"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "unknown_language"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "The failures of a request to correct a track."
+      },
       "CreateInstanceAdministratorRequestError": {
         "oneOf": [
           {
@@ -13682,6 +14189,44 @@
           }
         ],
         "description": "The failures of a request to delete a User."
+      },
+      "DetectedAudioTrack": {
+        "type": "object",
+        "description": "The details detected in an Audio Track's file, which a Track Correction overrides.",
+        "required": [
+          "language"
+        ],
+        "properties": {
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "DetectedTextTrack": {
+        "type": "object",
+        "description": "The details detected in a Text Track's file, which a Track Correction overrides.",
+        "required": [
+          "language",
+          "is_forced",
+          "is_sdh"
+        ],
+        "properties": {
+          "is_forced": {
+            "type": "boolean"
+          },
+          "is_sdh": {
+            "type": "boolean"
+          },
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
       },
       "Download": {
         "allOf": [
@@ -14134,6 +14679,56 @@
               }
             ],
             "description": "The failures of a request to read a Conversation or to mark it read."
+          },
+          {
+            "type": "object",
+            "required": [
+              "message"
+            ],
+            "properties": {
+              "message": {
+                "type": "string",
+                "description": "The failure in English, for developers rather than users"
+              }
+            }
+          }
+        ],
+        "description": "The body of every error response: the error's `code` and details, and a message."
+      },
+      "ErrorBody_CorrectTrackRequestError": {
+        "allOf": [
+          {
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "not_found"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "unknown_language"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "The failures of a request to correct a track."
           },
           {
             "type": "object",
@@ -16851,7 +17446,7 @@
           "audio_tracks": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/AudioTrack"
+              "$ref": "#/components/schemas/MediaFileAudioTrack"
             }
           },
           "bit_rate": {
@@ -16936,6 +17531,29 @@
             }
           }
         }
+      },
+      "MediaFileAudioTrack": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/AudioTrack"
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "detected"
+            ],
+            "properties": {
+              "detected": {
+                "$ref": "#/components/schemas/DetectedAudioTrack"
+              },
+              "id": {
+                "$ref": "#/components/schemas/TrackId"
+              }
+            }
+          }
+        ],
+        "description": "An Audio Track of a Media File, with its Track Correction if it has one, and what was detected in\nits file."
       },
       "MediaFileContent": {
         "allOf": [
@@ -17059,9 +17677,17 @@
           {
             "type": "object",
             "required": [
+              "id",
+              "detected",
               "subtitle_file_path"
             ],
             "properties": {
+              "detected": {
+                "$ref": "#/components/schemas/DetectedTextTrack"
+              },
+              "id": {
+                "$ref": "#/components/schemas/TrackId"
+              },
               "subtitle_file_path": {
                 "type": [
                   "string",
@@ -17072,7 +17698,7 @@
             }
           }
         ],
-        "description": "A Text Track of a Media File, with the Subtitle File it's in."
+        "description": "A Text Track of a Media File, with its Track Correction if it has one, what was detected in its\nfile, and the Subtitle File it's in."
       },
       "MediaFileTitles": {
         "type": "object",
@@ -20545,6 +21171,32 @@
               "null"
             ],
             "description": "As the video names it, or what its Subtitle File's name adds to its video's, in lowercase,\nsuch as `fr.forced`"
+          }
+        }
+      },
+      "TextTrackCorrection": {
+        "type": "object",
+        "description": "What a Text Track really is.",
+        "required": [
+          "language",
+          "is_forced",
+          "is_sdh"
+        ],
+        "properties": {
+          "is_forced": {
+            "type": "boolean",
+            "description": "Whether it only translates what the audio's language doesn't cover"
+          },
+          "is_sdh": {
+            "type": "boolean",
+            "description": "Whether it also describes sounds, for deaf and hard of hearing viewers"
+          },
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A BCP 47 tag, such as `da` or `fr-CA`, or null for what its file says"
           }
         }
       },

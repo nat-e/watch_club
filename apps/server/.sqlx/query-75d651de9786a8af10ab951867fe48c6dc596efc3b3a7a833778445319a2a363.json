@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        WITH audio AS (UPDATE audio_tracks SET language = $2 WHERE media_file_id = $1)\n        UPDATE text_tracks SET language = $2 WHERE media_file_id = $1\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "75d651de9786a8af10ab951867fe48c6dc596efc3b3a7a833778445319a2a363"
+}

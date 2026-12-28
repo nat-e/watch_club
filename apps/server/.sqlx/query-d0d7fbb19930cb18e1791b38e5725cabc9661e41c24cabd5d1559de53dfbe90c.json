@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        INSERT INTO subtitle_files (media_file_id, path, size, modified_at, changed_at)\n        SELECT *\n        FROM UNNEST($1::uuid[], $2::text[], $3::bigint[], $4::timestamptz[], $5::timestamptz[])\n        ON CONFLICT (media_file_id, path) DO UPDATE\n        SET size = EXCLUDED.size,\n            modified_at = EXCLUDED.modified_at,\n            changed_at = EXCLUDED.changed_at\n        RETURNING id, media_file_id, path\n        ",
+  "query": "\n        INSERT INTO subtitle_files (media_file_id, path, size, modified_at, changed_at)\n        SELECT *\n        FROM UNNEST($1::uuid[], $2::text[], $3::bigint[], $4::timestamptz[], $5::timestamptz[])\n        ON CONFLICT (media_file_id, path) DO UPDATE\n        SET size = EXCLUDED.size,\n            modified_at = EXCLUDED.modified_at,\n            changed_at = EXCLUDED.changed_at\n        -- A new Subtitle File has no old size nor time, which are then null\n        RETURNING id, media_file_id, path,\n            (old.size, old.modified_at) IS NOT DISTINCT FROM (new.size, new.modified_at)\n                AS \"is_same_version!\"\n        ",
   "describe": {
     "columns": [
       {
@@ -35,6 +35,12 @@
             "name": "path"
           }
         }
+      },
+      {
+        "ordinal": 3,
+        "name": "is_same_version!",
+        "type_info": "Bool",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -49,8 +55,9 @@
     "nullable": [
       false,
       false,
-      false
+      false,
+      null
     ]
   },
-  "hash": "0231240520ab38273c20fdd32cddf33e00e40b20c53aaaf610dcc1e73026fdd0"
+  "hash": "d0d7fbb19930cb18e1791b38e5725cabc9661e41c24cabd5d1559de53dfbe90c"
 }

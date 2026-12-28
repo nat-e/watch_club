@@ -1,0 +1,77 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        WITH former AS (\n            DELETE FROM text_tracks\n            WHERE subtitle_file_id = ANY($1)\n            RETURNING subtitle_file_id, stream_index, corrected_language, corrected_is_forced,\n                corrected_is_sdh\n        )\n        SELECT subtitle_file_id AS \"file_id!\", stream_index AS \"stream_index!\",\n            corrected_language, corrected_is_forced, corrected_is_sdh\n        FROM former\n        WHERE subtitle_file_id = ANY($2)\n            AND num_nonnulls(corrected_language, corrected_is_forced, corrected_is_sdh) > 0\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "file_id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "text_tracks",
+            "name": "subtitle_file_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "stream_index!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "text_tracks",
+            "name": "stream_index"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "corrected_language",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "text_tracks",
+            "name": "corrected_language"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "corrected_is_forced",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "text_tracks",
+            "name": "corrected_is_forced"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "corrected_is_sdh",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "text_tracks",
+            "name": "corrected_is_sdh"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      true,
+      false,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "6bb758869e51dc6e0c70993bc0c87e9f8b6daebe78557b370fa6fb5a60000e0f"
+}

@@ -4,11 +4,14 @@ import type {MediaFile} from '@watchclub/api';
 import type {LanguageLabel} from '@watchclub/core/l10n';
 // Through the module, as the panel below has the same name as the details it shows
 import * as mediaFiles from '@watchclub/core/library/media-files';
+import type {CorrectableTrack} from '@watchclub/core/library/track-corrections';
 import {FileSearchIcon, PlayIcon, Trash2Icon, XIcon} from 'lucide-react';
 import {type ReactNode, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {MEDIA_TYPE_ICONS} from '@/components/contents/content-type-icons';
 import {DeleteDialog} from '@/components/delete-dialog';
+import {CorrectTrackDialog} from '@/components/library/correct-track-dialog';
+import {LanguageName} from '@/components/library/language-name';
 import {MatchMediaFileDialog} from '@/components/library/match-media-file-dialog';
 import {MediaFilePoster} from '@/components/library/media-file-poster';
 import {useMediaTypeNames} from '@/components/sources/texts';
@@ -17,7 +20,7 @@ import {Button, buttonVariants} from '@/components/ui/button';
 
 /**
  * The Media File selected beside the Media Browser's list: what it holds, the buttons that play it,
- * match it by hand or remove it, then a video's tracks, and its file.
+ * match it by hand or remove it, then a video's tracks, which can be corrected, and its file.
  */
 export function MediaFileDetails({
   mediaFile,
@@ -209,9 +212,12 @@ function AudioTracks({details}: {details: mediaFiles.MediaFileDetails}) {
         <p className="text-sm text-muted-foreground">{t($ => $.web.mediaBrowser.none)}</p>
       ) : (
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-2 text-sm">
-          {details.audioTracks.map((track, position) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: two tracks can share everything shown
-            <TrackRow key={position} language={track.language}>
+          {details.audioTracks.map(track => (
+            <TrackRow
+              key={track.correctable.id}
+              language={track.language}
+              correctable={track.correctable}
+            >
               <Badge variant="muted" size="sm">
                 {track.codec}
               </Badge>
@@ -239,9 +245,12 @@ function SubtitleTracks({details}: {details: mediaFiles.MediaFileDetails}) {
         <p className="text-sm text-muted-foreground">{t($ => $.web.mediaBrowser.none)}</p>
       ) : (
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-2 text-sm">
-          {details.subtitleTracks.map((track, position) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: two tracks can share everything shown
-            <TrackRow key={position} language={track.language}>
+          {details.subtitleTracks.map(track => (
+            <TrackRow
+              key={track.correctable.id}
+              language={track.language}
+              correctable={track.correctable}
+            >
               {track.isDefault && (
                 <Badge variant="muted" size="sm">
                   {t($ => $.web.mediaBrowser.default)}
@@ -265,29 +274,33 @@ function SubtitleTracks({details}: {details: mediaFiles.MediaFileDetails}) {
   );
 }
 
-/** A track: its language's flag and name, then what else shows of it. */
+/**
+ * A track: its language's flag and name, then what else shows of it, and the button that corrects
+ * it.
+ */
 function TrackRow({
   language,
+  correctable,
   children,
 }: {
-  /** Null when the file doesn't say */
+  /** Null when the file doesn't say, or for a tag without a name, such as `kr` */
   language: LanguageLabel | null;
+  correctable: CorrectableTrack;
   children: ReactNode;
 }) {
   const {t} = useTranslation('web');
+  // A tag without a name shows as it is
+  const name =
+    language?.name ?? correctable.details.language ?? t($ => $.web.mediaBrowser.unknownLanguage);
   return (
     <>
-      <dt className="flex min-w-0 items-center gap-2">
-        {language && (
-          <span aria-hidden="true" className="text-base leading-none">
-            {language.flag}
-          </span>
-        )}
-        <span className="truncate">
-          {language?.name ?? t($ => $.web.mediaBrowser.unknownLanguage)}
-        </span>
+      <dt className="min-w-0">
+        <LanguageName name={name} flag={language?.flag} />
       </dt>
-      <dd className="flex flex-wrap items-center gap-1">{children}</dd>
+      <dd className="flex items-center gap-2">
+        <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1">{children}</span>
+        <CorrectTrackDialog track={correctable} />
+      </dd>
     </>
   );
 }

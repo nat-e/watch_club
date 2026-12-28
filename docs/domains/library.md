@@ -63,7 +63,11 @@ sequenceDiagram
 
 ## Fix a Media File
 
-The Instance Administrator looks through every Media File in the Media Browser, 20 at a time, and matches an Unmatched or wrongly matched file by hand. The web app finds the Content with the search and opens it, which saves it, then sends the Media the file holds. The server replaces the file's Parts with the first Part of each, in one transaction that takes its turn with the Source's import batches. Imports only match new files, so they keep it. Removing a file deletes its Media File, and the next import brings it back, matched again.
+The Instance Administrator looks through every Media File in the Media Browser, 20 at a time, and matches an Unmatched or wrongly matched file by hand. The web app finds the Content with the search and opens it, which saves it, then sends the Media the file holds. The server replaces the file's Parts with the first Part of each, in one transaction that takes its turn with the Source's import batches. Imports only match new files, so they keep it.
+
+A [Track Correction](../glossary.md#library) is saved next to what the track's file says, which the dialog shows and can go back to. The Player, Versions and Downloads use the corrected details. An import that reads the file again replaces its tracks, and carries their corrections over, unless another file took its place.
+
+Removing a file deletes its Media File, and the next import brings it back, matched again.
 
 ```mermaid
 sequenceDiagram
@@ -85,6 +89,9 @@ sequenceDiagram
   Admin->>Web: ticks two Episodes, and matches
   Web->>Server: PUT /api/media-files/{id}/media
   Server->>Database: replaces the file's Parts with the first Part of each Episode, at once
+  Admin->>Web: corrects the language of its audio
+  Web->>Server: PUT /api/media-files/{id}/audio-tracks/{track_id}/correction
+  Server->>Database: saves the language, unless it's the one the file says
 ```
 
 ## Download a file

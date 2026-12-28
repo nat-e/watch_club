@@ -24,6 +24,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use self::ffprobe::Probe;
+pub(in crate::domain::library) use self::languages::canonical_tag;
 pub(crate) use self::{
     languages::{
         filter_by_language, language_of, region_of, same_language, spoken_language_of, tag_in_title,

@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM audio_tracks",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "e06b14b0bbc28941aaf3d5149e8a13473627fd3e5d44ca50c95a34f326ad828a"
+}

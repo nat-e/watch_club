@@ -1,7 +1,7 @@
 /**
  * The Media Browser: the Instance Administrator looks through every Media File, Unmatched ones
- * included, a page at a time, and plays one, matches it by hand or removes it. Only the web app shows
- * it.
+ * included, a page at a time, and plays one, matches it by hand, corrects its tracks or removes it.
+ * Only the web app shows it.
  */
 import {
   keepPreviousData,
@@ -21,6 +21,7 @@ import {formatTimeAgo, type LanguageLabel, languageLabel} from '../l10n';
 import {sourcesQuery} from '../sources/sources';
 import {reloadLibrary} from './browse';
 import {definitionName, eachLanguageOnce, formatSize} from './file-details';
+import type {CorrectableTrack} from './track-corrections';
 
 /** The Media Browser's search and filters. An empty one keeps every file. */
 export interface MediaFileFilters {
@@ -205,23 +206,25 @@ export interface MediaFileDetails {
 
 /** The details the Media Browser shows of an Audio Track. */
 interface AudioTrackDetails {
-  /** Null when the file doesn't say */
+  /** Null when the file doesn't say, or for a tag without a name, such as `kr` */
   language: LanguageLabel | null;
   /** Such as `eac3` */
   codec: string;
   /** Such as "5.1" */
   channels: string | null;
+  correctable: CorrectableTrack;
 }
 
 /** The details the Media Browser shows of a Text Track. */
 interface SubtitleTrackDetails {
-  /** Null when the file doesn't say */
+  /** Null when the file doesn't say, or for a tag without a name, such as `kr` */
   language: LanguageLabel | null;
   isDefault: boolean;
   /** Whether it only translates what the audio's language doesn't cover */
   isForced: boolean;
   /** Whether it also describes sounds, for deaf and hard of hearing viewers */
   isSdh: boolean;
+  correctable: CorrectableTrack;
 }
 
 /** Returns the details the Media Browser shows of a Media File, in `language`, such as `fr-FR`. */
@@ -235,12 +238,30 @@ export function mediaFileDetails(mediaFile: api.MediaFile, language: string): Me
     language: trackLanguage(track.language),
     codec: track.codec,
     channels: track.channels === null ? null : channelsName(track.channels),
+    correctable: {
+      id: track.id,
+      mediaFileId: mediaFile.id,
+      kind: 'audio',
+      details: {language: track.language, isForced: false, isSdh: false},
+      detected: {language: track.detected.language, isForced: false, isSdh: false},
+    },
   }));
   const subtitleTracks = mediaFile.text_tracks.map<SubtitleTrackDetails>(track => ({
     language: trackLanguage(track.language),
     isDefault: track.is_default,
     isForced: track.is_forced,
     isSdh: track.is_sdh,
+    correctable: {
+      id: track.id,
+      mediaFileId: mediaFile.id,
+      kind: 'text',
+      details: {language: track.language, isForced: track.is_forced, isSdh: track.is_sdh},
+      detected: {
+        language: track.detected.language,
+        isForced: track.detected.is_forced,
+        isSdh: track.detected.is_sdh,
+      },
+    },
   }));
   const content = mediaFile.content;
 
@@ -477,8 +498,13 @@ export const mediaFileRemovalMutation = mutationOptions({
 /** Reloads what shows a Media File: the Media Browser, the Sources' counts, and Browse. */
 async function reloadMediaFiles(queryClient: QueryClient): Promise<void> {
   await Promise.all([
-    queryClient.invalidateQueries({queryKey: api.listMediaFilesQueryKey()}),
+    reloadMediaBrowser(queryClient),
     queryClient.invalidateQueries({queryKey: sourcesQuery.queryKey}),
     reloadLibrary(queryClient),
   ]);
+}
+
+/** Reloads the Media Browser's list, whose Media Files hold their tracks. */
+export async function reloadMediaBrowser(queryClient: QueryClient): Promise<void> {
+  await queryClient.invalidateQueries({queryKey: api.listMediaFilesQueryKey()});
 }
