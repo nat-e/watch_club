@@ -136,6 +136,7 @@ pub async fn run(
             import.matched = counts.matched,
             import.unmatched = counts.unmatched,
             import.skipped = counts.skipped,
+            import.read_whole = counts.read_whole,
             import.removed = counts.media_files_removed,
             import.subtitle_files_read = counts.subtitle_files_read,
             import.subtitle_files_skipped = counts.subtitle_files_skipped,

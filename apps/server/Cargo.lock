@@ -2051,7 +2051,6 @@ dependencies = [
  "paste",
  "roxmltree",
  "thiserror",
- "tokio",
 ]
 
 [[package]]

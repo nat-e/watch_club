@@ -5,6 +5,11 @@
 //! file on disk, and a video's subtitle files, against what the last import saved: it reads the new
 //! and changed videos with ffprobe, matches the new files to the Media they hold, and saves them,
 //! 20 at a time. An ebook isn't read: its format is its extension.
+//!
+//! The rare video whose file has no index must be read whole, which can take minutes. An import does
+//! it last, one video at a time, so that no other file waits, and `whole_reads` says which ones are
+//! worth it now.
+//!
 //! Only what changed is read again, so an import every 15 minutes costs little once a Library is
 //! in. `import_some` brings in a few of a Source's files the same way, such as a requested Movie's
 //! that Radarr just downloaded.
@@ -28,21 +33,22 @@ mod downloads;
 mod listing;
 mod store;
 mod summaries;
+mod whole_reads;
 
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     fmt::{self, Display, Formatter},
+    io,
     path::Path,
+    time::Duration,
 };
 
 use serde::{Deserialize, Serialize};
+use tokio::time::Instant;
 use tracing::Level;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use self::store::{
-    FileContents, FileUpdate, MediaFileToSave, RemovedCounts, SavedMediaFile, SubtitleFileToSave,
-};
 pub use self::{
     corrections::{
         CorrectTrackError, TextTrackCorrection, correct_audio_track, correct_text_track,
@@ -61,8 +67,16 @@ pub use self::{
         get_video_version, list_video_versions, match_by_hand,
     },
     summaries::{VideoSummary, list_video_summaries},
+    whole_reads::WholeReads,
 };
-use super::tracks;
+use self::{
+    disk::{CheckedFile, FileStamp},
+    store::{
+        FileContents, FileUpdate, MediaFileToSave, RemovedCounts, SavedMediaFile,
+        SubtitleFileToSave,
+    },
+};
+use super::tracks::{self, UnindexedVideo, VideoReading};
 use crate::{
     AppContext,
     domain::{
@@ -78,6 +92,10 @@ use crate::{
 /// The number of files an import reads and matches before it saves them, in one transaction: an
 /// import that stops, such as when its job's hour runs out, loses at most this many reads
 const BATCH_SIZE: usize = 20;
+
+/// How long an import goes on starting whole reads of videos. With the 30 minutes one can take, it
+/// stays under the hour a job gets
+const WHOLE_READS_DURATION: Duration = Duration::from_mins(25);
 
 /// The extensions of the ebook files an import brings in
 const EBOOK_EXTENSIONS: &[&str] = &["azw", "azw3", "epub", "mobi", "pdf"];
@@ -168,6 +186,8 @@ pub struct ImportCounts {
     pub unmatched: u64,
     /// The files left for the next import, as WatchClub couldn't see, read or match them
     pub skipped: u64,
+    /// The videos read whole, as their file has no index
+    pub read_whole: u64,
     /// The Subtitle Files read and saved, new or changed
     pub subtitle_files_read: u64,
     /// The Subtitle Files left for the next import, as ffprobe couldn't read them
@@ -180,7 +200,8 @@ pub struct ImportCounts {
 
 /// Brings the candidates of the Source in as Media Files: deletes the Source's Media Files it no
 /// longer lists, then reads, matches and saves the new and changed ones, in batches of 20, by path.
-/// It reads each file as its Media Type says: a video with ffprobe, and an ebook not at all.
+/// It reads each file as its Media Type says: a video with ffprobe, and an ebook not at all. The
+/// videos without an index come last, as they're read whole.
 ///
 /// Paths are relative to the Source's folder. A Media File is deleted only when it's gone from
 /// disk, and none is when the Source lists no file, such as a Radarr that lost its library.
@@ -192,6 +213,7 @@ pub async fn import(
     scope: ImportScope,
     candidates: Vec<ImportCandidate>,
 ) -> anyhow::Result<ImportCounts> {
+    let started_at = Instant::now();
     let candidates = each_path_once(candidates);
     let saved_files = store::list_saved(&context.db, source_id, None).await?;
     let mut removed = RemovedCounts::default();
@@ -214,8 +236,11 @@ pub async fn import(
         }
     }
 
-    let mut counts =
-        save_candidates(context, folder, source_id, scope, &candidates, &saved_files).await?;
+    let mut import = Import::new(context, folder, source_id, scope, saved_files);
+    let unindexed_files = import.save_in_batches(&candidates).await?;
+    import.save_unindexed(unindexed_files, started_at).await?;
+
+    let mut counts = import.counts;
     counts.media_files_removed = removed.media_files;
     counts.subtitle_files_removed += removed.subtitle_files;
     Ok(counts)
@@ -223,7 +248,8 @@ pub async fn import(
 
 /// Brings some of the Source's files in as Media Files, the candidates, as `import` does: reads the
 /// new and changed ones, matches the new ones, and saves them, by path, with their Subtitle Files.
-/// It leaves the Source's other Media Files alone, even those gone from disk.
+/// It leaves the Source's other Media Files alone, even those gone from disk, and leaves the videos
+/// that must be read whole to the next `import`, as its caller waits for it.
 #[tracing::instrument(skip_all, fields(source.id = %source_id))]
 pub async fn import_some(
     context: &AppContext,
@@ -241,43 +267,304 @@ pub async fn import_some(
         .collect();
     let saved_files = store::list_saved(&context.db, source_id, Some(&paths)).await?;
 
-    save_candidates(
-        context,
-        folder,
-        source_id,
-        ImportScope::NewAndChanged,
-        &candidates,
-        &saved_files,
-    )
-    .await
+    let scope = ImportScope::NewAndChanged;
+    let mut import = Import::new(context, folder, source_id, scope, saved_files);
+    for file in import.save_in_batches(&candidates).await? {
+        import.skip(
+            file.candidate,
+            "left for the next Media Import",
+            file.video.reason(),
+        );
+    }
+    Ok(import.counts)
 }
 
-/// Reads, matches and saves the candidates in the scope, in batches of 20, against the Media Files
-/// saved at their paths, and returns what it did.
-async fn save_candidates(
-    context: &AppContext,
-    folder: &Path,
+/// An import in progress: the files of a Source it brings in, and what it did so far.
+struct Import<'a> {
+    context: &'a AppContext,
+    /// The Source's, which the files' paths are relative to
+    folder: &'a Path,
     source_id: SourceId,
     scope: ImportScope,
-    candidates: &[ImportCandidate],
-    saved_files: &HashMap<String, SavedMediaFile>,
-) -> anyhow::Result<ImportCounts> {
-    let mut counts = ImportCounts::default();
-    for batch in candidates.chunks(BATCH_SIZE) {
-        let mut files = Vec::with_capacity(batch.len());
-        for candidate in batch {
-            let saved_file = saved_files.get(&candidate.path);
-            let file =
-                identify_candidate(context, folder, scope, candidate, saved_file, &mut counts)
-                    .await;
-            files.extend(file);
-        }
+    /// The Media Files saved before it, by path
+    saved_files: HashMap<String, SavedMediaFile>,
+    counts: ImportCounts,
+}
 
-        if !files.is_empty() {
-            counts.subtitle_files_removed += store::save(context, source_id, &files).await?;
+/// What an import does with the file of a candidate, once it's checked and read.
+enum PreparedCandidate<'a> {
+    ToSave(MediaFileToSave),
+    /// To read whole, once every other file is saved
+    Unindexed(UnindexedFile<'a>),
+}
+
+/// The file of a candidate whose video must be read whole, as the import found it.
+struct UnindexedFile<'a> {
+    candidate: &'a ImportCandidate,
+    stamp: FileStamp,
+    video: UnindexedVideo,
+}
+
+impl<'a> Import<'a> {
+    fn new(
+        context: &'a AppContext,
+        folder: &'a Path,
+        source_id: SourceId,
+        scope: ImportScope,
+        saved_files: HashMap<String, SavedMediaFile>,
+    ) -> Self {
+        Self {
+            context,
+            folder,
+            source_id,
+            scope,
+            saved_files,
+            counts: ImportCounts::default(),
         }
     }
-    Ok(counts)
+
+    /// Reads, matches and saves the candidates in the scope, in batches of 20. Returns the files it
+    /// set aside, whose videos must be read whole.
+    async fn save_in_batches<'c>(
+        &mut self,
+        candidates: &'c [ImportCandidate],
+    ) -> anyhow::Result<Vec<UnindexedFile<'c>>> {
+        let mut unindexed_files = Vec::new();
+        for batch in candidates.chunks(BATCH_SIZE) {
+            let mut files = Vec::with_capacity(batch.len());
+            for candidate in batch {
+                match self.prepare_candidate(candidate).await {
+                    Some(PreparedCandidate::ToSave(file)) => files.push(file),
+                    Some(PreparedCandidate::Unindexed(file)) => unindexed_files.push(file),
+                    None => {}
+                }
+            }
+            self.save(&files).await?;
+        }
+        Ok(unindexed_files)
+    }
+
+    /// Reads the videos of these files whole, one at a time, and saves each as it's read. It stops
+    /// starting reads 25 minutes after the import started, and leaves the rest to the next one, with
+    /// the files that changed since it found them.
+    async fn save_unindexed(
+        &mut self,
+        files: Vec<UnindexedFile<'_>>,
+        started_at: Instant,
+    ) -> anyhow::Result<()> {
+        for UnindexedFile {
+            candidate,
+            stamp,
+            video,
+        } in files
+        {
+            if started_at.elapsed() >= WHOLE_READS_DURATION {
+                let error = "the import has run for 25 minutes";
+                self.skip(candidate, "file not read whole", &error);
+                continue;
+            }
+
+            // Minutes can pass before a file's turn, and what ffprobe said is about the file as it was
+            let checked = match self.check_on_disk(candidate).await {
+                Ok(checked) => checked,
+                Err(error) => {
+                    self.skip(candidate, "file not seen", &error);
+                    continue;
+                }
+            };
+            if checked.stamp != stamp {
+                let error = "the file changed since the import started";
+                self.skip(candidate, "file not read whole", &error);
+                continue;
+            }
+
+            let read_started_at = Instant::now();
+            let whole_reads = &self.context.whole_reads;
+            let contents = match whole_reads.read(&video, &checked.stamp).await {
+                Ok(contents) => contents,
+                Err(error) => {
+                    self.skip(candidate, "file not read whole", &error);
+                    continue;
+                }
+            };
+            self.counts.read_whole += 1;
+            tracing::event!(
+                name: "library.video.read_whole",
+                Level::INFO,
+                file.path = %candidate.path,
+                import.whole_read.reason = %format_args!("{:#}", video.reason()),
+                import.whole_read.duration = read_started_at.elapsed().as_secs_f64(),
+                "read a whole video, as its index wasn't enough",
+            );
+
+            let contents = FileContents::Video(contents);
+            if let Some(file) = self.prepare_contents(candidate, checked, contents).await {
+                self.save(&[file]).await?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Saves the files as Media Files, in one transaction.
+    async fn save(&mut self, files: &[MediaFileToSave]) -> anyhow::Result<()> {
+        if !files.is_empty() {
+            self.counts.subtitle_files_removed +=
+                store::save(self.context, self.source_id, files).await?;
+        }
+        Ok(())
+    }
+
+    /// Returns what the disk says of the candidate's file, and of a video's subtitle files.
+    async fn check_on_disk(&self, candidate: &ImportCandidate) -> io::Result<CheckedFile> {
+        match candidate.identity.media_type() {
+            MediaType::Movie | MediaType::TvShowEpisode | MediaType::SportsEvent => {
+                disk::check_video(self.folder, &candidate.path).await
+            }
+            MediaType::Ebook => disk::check_file(self.folder, &candidate.path).await,
+        }
+    }
+
+    /// Checks the candidate's file on disk, and a video's subtitle files, against the Media File
+    /// saved at its path, if any, and returns what to save, or the video to read whole. None when
+    /// nothing changed, or when the file is skipped.
+    ///
+    /// The file is read when it's new, changed or the scope is All.
+    async fn prepare_candidate<'c>(
+        &mut self,
+        candidate: &'c ImportCandidate,
+    ) -> Option<PreparedCandidate<'c>> {
+        let checked = match self.check_on_disk(candidate).await {
+            Ok(checked) => checked,
+            Err(error) => {
+                self.skip(candidate, "file not seen", &error);
+                return None;
+            }
+        };
+
+        if let Some(saved) = self.saved_files.get(&candidate.path)
+            && self.scope == ImportScope::NewAndChanged
+            && saved.stamp == checked.stamp
+        {
+            if saved.subtitle_files == checked.subtitle_files {
+                return None;
+            }
+            let video_duration = saved.duration;
+            let file = self
+                .add_subtitle_files(candidate, checked, FileUpdate::Unchanged, video_duration)
+                .await;
+            return Some(PreparedCandidate::ToSave(file));
+        }
+
+        let full_path = self.folder.join(&candidate.path);
+        let contents = match candidate.identity.media_type() {
+            MediaType::Movie | MediaType::TvShowEpisode | MediaType::SportsEvent => {
+                match tracks::read_video(&full_path).await {
+                    Ok(VideoReading::Read(contents)) => FileContents::Video(contents),
+                    Ok(VideoReading::NeedsWholeRead(video)) => {
+                        return Some(PreparedCandidate::Unindexed(UnindexedFile {
+                            candidate,
+                            stamp: checked.stamp,
+                            video,
+                        }));
+                    }
+                    Err(error) => {
+                        self.skip(candidate, "file not read", &error);
+                        return None;
+                    }
+                }
+            }
+            MediaType::Ebook => ebook_contents(&full_path),
+        };
+        self.prepare_contents(candidate, checked, contents)
+            .await
+            .map(PreparedCandidate::ToSave)
+    }
+
+    /// Returns what to save of the candidate's file, which holds these contents: the Parts it holds
+    /// when it's new, and a video's Subtitle Files. None when its matching failed.
+    ///
+    /// A changed file keeps its Parts: its path, which says its Media, didn't change, and a manual
+    /// match must survive it. A video that can't be read never gets here, which saves the TMDB calls.
+    async fn prepare_contents(
+        &mut self,
+        candidate: &ImportCandidate,
+        checked: CheckedFile,
+        contents: FileContents,
+    ) -> Option<MediaFileToSave> {
+        let video_duration = contents.video().map(|video| video.duration);
+        let update = if self.saved_files.contains_key(&candidate.path) {
+            FileUpdate::Changed(contents)
+        } else {
+            match matching::match_media(self.context, &candidate.identity).await {
+                Ok(parts) => FileUpdate::New { contents, parts },
+                Err(error) => {
+                    self.skip(candidate, "matching failed", &error);
+                    return None;
+                }
+            }
+        };
+        self.counts.count(&update);
+
+        let file = self
+            .add_subtitle_files(candidate, checked, update, video_duration)
+            .await;
+        Some(file)
+    }
+
+    /// Returns what to save of the candidate's file, with its Subtitle Files when it's a video, which
+    /// lasts this long: those that are new, changed or in the scope All are read.
+    ///
+    /// A Subtitle File that can't be read is left out, so that the next import tries it again.
+    async fn add_subtitle_files(
+        &mut self,
+        candidate: &ImportCandidate,
+        checked: CheckedFile,
+        update: FileUpdate,
+        video_duration: Option<Duration>,
+    ) -> MediaFileToSave {
+        let saved_file = self.saved_files.get(&candidate.path);
+
+        // Only a video has subtitle files, whose lines per minute its duration counts
+        let mut subtitle_files = BTreeMap::new();
+        if let Some(video_duration) = video_duration {
+            for (path, stamp) in checked.subtitle_files {
+                let saved_stamp = saved_file.and_then(|saved| saved.subtitle_files.get(&path));
+                let text_tracks =
+                    if self.scope == ImportScope::NewAndChanged && saved_stamp == Some(&stamp) {
+                        None
+                    } else {
+                        let label = disk::subtitle_label(&candidate.path, &path);
+                        let full_path = self.folder.join(&path);
+                        match tracks::read_subtitle_file(&full_path, &label, video_duration).await {
+                            Ok(text_tracks) => {
+                                self.counts.subtitle_files_read += 1;
+                                Some(text_tracks)
+                            }
+                            Err(error) => {
+                                self.counts.subtitle_files_skipped += 1;
+                                log_skipped(&path, "subtitle file not read", &error);
+                                continue;
+                            }
+                        }
+                    };
+                subtitle_files.insert(path, SubtitleFileToSave { stamp, text_tracks });
+            }
+        }
+
+        MediaFileToSave {
+            path: candidate.path.clone(),
+            stamp: checked.stamp,
+            subtitle_files,
+            update,
+        }
+    }
+
+    /// Counts the candidate's file as skipped, and logs why, such as "file not read": nothing of it is
+    /// saved.
+    fn skip(&mut self, candidate: &ImportCandidate, reason: &str, error: &dyn Display) {
+        self.counts.skipped += 1;
+        log_skipped(&candidate.path, reason, error);
+    }
 }
 
 impl ImportCounts {
@@ -298,130 +585,20 @@ impl ImportCounts {
     }
 }
 
-/// Checks the candidate's file on disk, and a video's subtitle files, against the Media File saved
-/// at its path, if any, and returns what to save: what the file holds when it's new, changed or the
-/// scope is All, the Parts it holds when it's new, and a video's Subtitle Files read on the same
-/// terms. None when nothing changed, or when the file is skipped. It counts what it saves and skips
-/// in `counts`.
-///
-/// A changed file keeps its Parts: its path, which says its Media, didn't change, and a manual
-/// match must survive it. A video that can't be read isn't matched, which saves the TMDB calls. A
-/// Subtitle File that can't be read is left out, so that the next import tries it again.
-async fn identify_candidate(
-    context: &AppContext,
-    folder: &Path,
-    scope: ImportScope,
-    candidate: &ImportCandidate,
-    saved_file: Option<&SavedMediaFile>,
-    counts: &mut ImportCounts,
-) -> Option<MediaFileToSave> {
-    let media_type = candidate.identity.media_type();
-    let checked = match media_type {
-        MediaType::Movie | MediaType::TvShowEpisode | MediaType::SportsEvent => {
-            disk::check_video(folder, &candidate.path).await
-        }
-        MediaType::Ebook => disk::check_file(folder, &candidate.path).await,
-    };
-    let checked = match checked {
-        Ok(checked) => checked,
-        Err(error) => return skip_file(counts, candidate, "file not seen", &error),
-    };
-    let unchanged_file = saved_file
-        .filter(|saved| scope == ImportScope::NewAndChanged && saved.stamp == checked.stamp);
-    let subtitle_files_changed =
-        saved_file.is_none_or(|saved| saved.subtitle_files != checked.subtitle_files);
-    if unchanged_file.is_some() && !subtitle_files_changed {
-        return None;
-    }
-
-    let (update, video_duration) = if let Some(saved) = unchanged_file {
-        (FileUpdate::Unchanged, saved.duration)
-    } else {
-        let contents = match read_file(&folder.join(&candidate.path), media_type).await {
-            Ok(contents) => contents,
-            Err(error) => return skip_file(counts, candidate, "file not read", &error),
-        };
-        let duration = contents.video().map(|video| video.duration);
-        if saved_file.is_some() {
-            (FileUpdate::Changed(contents), duration)
-        } else {
-            match matching::match_media(context, &candidate.identity).await {
-                Ok(parts) => (FileUpdate::New { contents, parts }, duration),
-                Err(error) => return skip_file(counts, candidate, "matching failed", &error),
-            }
-        }
-    };
-    counts.count(&update);
-
-    // Only a video has subtitle files, whose lines per minute its duration counts
-    let mut subtitle_files = BTreeMap::new();
-    if let Some(video_duration) = video_duration {
-        for (path, stamp) in checked.subtitle_files {
-            let saved_stamp = saved_file.and_then(|saved| saved.subtitle_files.get(&path));
-            let text_tracks = if scope == ImportScope::NewAndChanged && saved_stamp == Some(&stamp)
-            {
-                None
-            } else {
-                let label = disk::subtitle_label(&candidate.path, &path);
-                match tracks::read_subtitle_file(&folder.join(&path), &label, video_duration).await
-                {
-                    Ok(text_tracks) => {
-                        counts.subtitle_files_read += 1;
-                        Some(text_tracks)
-                    }
-                    Err(error) => {
-                        counts.subtitle_files_skipped += 1;
-                        log_skipped(&path, "subtitle file not read", &error);
-                        continue;
-                    }
-                }
-            };
-            subtitle_files.insert(path, SubtitleFileToSave { stamp, text_tracks });
-        }
-    }
-
-    Some(MediaFileToSave {
-        path: candidate.path.clone(),
-        stamp: checked.stamp,
-        subtitle_files,
-        update,
-    })
-}
-
-/// Returns what the file holds, as its Media Type says: a video, read with ffprobe, or an ebook,
-/// which isn't read, as nothing uses what reading it would give yet: its format is its extension.
-async fn read_file(path: &Path, media_type: MediaType) -> anyhow::Result<FileContents> {
-    match media_type {
-        MediaType::Movie | MediaType::TvShowEpisode | MediaType::SportsEvent => {
-            Ok(FileContents::Video(tracks::read_video(path).await?))
-        }
-        MediaType::Ebook => {
-            // The files a Filesystem Source of Ebooks lists all have an extension
-            let format = path
-                .file_name()
-                .and_then(|name| name.to_str())
-                .and_then(extension)
-                .unwrap_or_default();
-            Ok(FileContents::Ebook { format })
-        }
-    }
-}
-
-/// Counts the candidate's file as skipped, logs why, such as "file not read", and returns None:
-/// nothing of it is saved.
-fn skip_file(
-    counts: &mut ImportCounts,
-    candidate: &ImportCandidate,
-    reason: &str,
-    error: &dyn std::fmt::Display,
-) -> Option<MediaFileToSave> {
-    counts.skipped += 1;
-    log_skipped(&candidate.path, reason, error);
-    None
+/// Returns what an ebook holds, which isn't read, as nothing uses what reading it would give yet:
+/// its format is its extension.
+fn ebook_contents(path: &Path) -> FileContents {
+    // The files a Filesystem Source of Ebooks lists all have an extension
+    let format = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .and_then(extension)
+        .unwrap_or_default();
+    FileContents::Ebook { format }
 }
 
 /// Logs why the file at the path is left for the next import, such as "file not read".
-fn log_skipped(path: &str, reason: &str, error: &dyn std::fmt::Display) {
+fn log_skipped(path: &str, reason: &str, error: &dyn Display) {
     tracing::event!(
         name: "library.import.skipped",
         Level::WARN,
