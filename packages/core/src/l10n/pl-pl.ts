@@ -262,7 +262,7 @@ export default {
     alreadyConnected: 'Masz już połączony Kindle z tym adresem',
     approve:
       'Na stronie Amazona otwórz <b>Preferences</b>, a potem <b>Personal Document Settings</b>. Dodaj ten adres do listy zatwierdzonych:',
-    approveTitle: 'Pozwól nam wysyłać na Twój Kindle',
+    approveTitle: 'Pozwól nam wysyłać książki na Twój Kindle',
     connect: 'Połącz',
     connectAndSend: 'Połącz i wyślij',
     connectTitle: 'Połącz swój Kindle',
@@ -272,7 +272,7 @@ export default {
     edit: 'Edytuj',
     editTitle: 'Edytuj swój Kindle',
     formatRefused: 'Plików {{format}} nie można wysłać na Kindle.',
-    giveAddressTitle: 'Powiedz nam, dokąd wysyłać',
+    giveAddressTitle: 'Powiedz nam, dokąd je wysyłać',
     name: 'Nazwa',
     nameEmpty: 'Nadaj nazwę swojemu Kindle',
     namePlaceholder: 'Kindle',
