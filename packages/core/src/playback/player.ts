@@ -3,16 +3,15 @@
  * draw it and leave the rules here.
  */
 import {useQueryClient} from '@tanstack/react-query';
-import {
-  type AudioTrackChoice,
-  apiUrl,
-  type Marker,
-  type NeighboringFile,
-  type Playback,
-  type PlayingTracks,
-  type QualityChoice,
-  type Screen,
-  type TrackChoice,
+import type {
+  AudioTrackChoice,
+  Marker,
+  NeighboringFile,
+  Playback,
+  PlayingTracks,
+  QualityChoice,
+  Screen,
+  TrackChoice,
 } from '@watchclub/api';
 import {useCallback, useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
@@ -177,7 +176,7 @@ export function usePlayerPlayback(
     status: 'ready',
     stream: {
       mediaFileId,
-      url: apiUrl(playback.stream_url),
+      url: new URL(playback.stream_url, played.screen.credentials.instanceUrl).toString(),
       startAt: played.startAt,
       markers: playback.markers,
       audioTracks: playback.audio_tracks,
@@ -254,7 +253,7 @@ export function useStreamPlayback({
   const [reporter] = useState(() =>
     createPositionReporter(
       {
-        screenToken: screen.token,
+        credentials: screen.credentials,
         mediaFileId,
         startAt,
         markers,

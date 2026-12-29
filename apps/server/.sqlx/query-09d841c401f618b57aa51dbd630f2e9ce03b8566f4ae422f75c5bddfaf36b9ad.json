@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT u.username\n        FROM app_sign_in_links l\n        JOIN users u ON u.id = l.user_id\n        WHERE l.token_hash = $1 AND l.expires_at > now()\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "username",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "username"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "09d841c401f618b57aa51dbd630f2e9ce03b8566f4ae422f75c5bddfaf36b9ad"
+}

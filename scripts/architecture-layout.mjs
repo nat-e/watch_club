@@ -283,6 +283,11 @@ function containers() {
         [right(server) - 64, server.y],
         'right',
       ),
+      'watchclub.web->watchclub.mobile': arrow(
+        [web.x, web.y + HEIGHT / 2],
+        [right(mobile), mobile.y + HEIGHT / 2],
+        'above',
+      ),
       'watchclub.web->watchclub.tv': arrow(
         [right(web), web.y + HEIGHT / 2],
         [tv.x, tv.y + HEIGHT / 2],

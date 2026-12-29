@@ -2,13 +2,7 @@
  * The Chromecast's video as its Screen drives it: Google's framework (CAF), which draws the titles, the
  * picture and the loading.
  */
-import {
-  apiUrl,
-  type Locale,
-  type Playback,
-  type PlayingTracks,
-  type TrackChoice,
-} from '@watchclub/api';
+import type {Locale, Playback, PlayingTracks, TrackChoice} from '@watchclub/api';
 import {mediaSubtitle} from '@watchclub/core/playback/titles';
 import type {ScreenPlayer} from '@watchclub/core/playback-sessions/screen';
 import type {PlayerManager} from 'chromecast-caf-receiver/cast.framework';
@@ -66,9 +60,10 @@ interface Video {
   status: 'loading' | 'starting' | 'playing' | 'failed' | 'ended';
 }
 
-/** Returns the player of the Chromecast. */
+/** Returns the player of the Chromecast, which plays the streams of the Instance at this address. */
 export function createCafPlayer(
   manager: PlayerManager,
+  instanceUrl: string,
   {onEnded, onFailed}: CafListener,
 ): CafPlayer {
   const {DetailedErrorCode, EndedReason, ErrorSeverity, EventType} = cast.framework.events;
@@ -87,7 +82,7 @@ export function createCafPlayer(
   async function loadVideo(loaded: Video) {
     video = loaded;
     try {
-      await manager.load(loadRequest(loaded, playingQuality(loaded)));
+      await manager.load(loadRequest(instanceUrl, loaded, playingQuality(loaded)));
     } catch {
       // It failed, which CAF's error event says, or another load replaced it
       return;
@@ -377,8 +372,12 @@ function serverTrackId(
   return serverTracks[index]?.id ?? null;
 }
 
-/** Returns CAF's request to load the video in this Quality, with what it shows meanwhile. */
-function loadRequest({playback, start}: Video, quality: string | null): LoadRequestData {
+/** Returns CAF's request to load the Instance's video in this Quality, with what it shows meanwhile. */
+function loadRequest(
+  instanceUrl: string,
+  {playback, start}: Video,
+  quality: string | null,
+): LoadRequestData {
   const {messages} = cast.framework;
   const numberedPart = (number: number) => `${PART_BY_LOCALE[playback.locale]} ${number}`;
 
@@ -388,7 +387,7 @@ function loadRequest({playback, start}: Video, quality: string | null): LoadRequ
   // The widest, for a TV's screen
   metadata.images = (playback.image ?? []).slice(-1).map(source => new messages.Image(source.url));
 
-  const url = new URL(apiUrl(playback.stream_url));
+  const url = new URL(playback.stream_url, instanceUrl);
   if (quality !== null) {
     url.searchParams.set('quality', quality);
   }

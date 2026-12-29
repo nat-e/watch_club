@@ -15,7 +15,10 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 use crate::{
     AppContext,
     auth::SessionCookie,
-    domain::accounts::sessions::{self, SessionToken, SignInError},
+    domain::accounts::{
+        sessions::{self, SessionToken, SignInError},
+        users::CurrentUser,
+    },
     error::{self, ApiError, ErrorBody},
     routes::{Json, me::CurrentUserResponse},
 };
@@ -92,30 +95,38 @@ impl IntoResponse for LoginRequestError {
     path = "/auth/login/token",
     request_body = LoginRequest,
     responses(
-        (status = CREATED, body = LoginTokenResponse),
+        (status = CREATED, body = AppSessionResponse),
         (status = UNPROCESSABLE_ENTITY, body = ErrorBody<LoginRequestError>, description = "Wrong username or password"),
     ),
 )]
 async fn login_token(
     State(context): State<AppContext>,
     Json(credentials): Json<LoginRequest>,
-) -> Result<(StatusCode, Json<LoginTokenResponse>), LoginRequestError> {
+) -> Result<(StatusCode, Json<AppSessionResponse>), LoginRequestError> {
     let (user, token) =
         sessions::sign_in(&context, &credentials.username, credentials.password).await?;
-    let session = LoginTokenResponse {
-        token: token.encode(),
-        user: user.into(),
-    };
-    Ok((StatusCode::CREATED, Json(session)))
+    Ok((
+        StatusCode::CREATED,
+        Json(AppSessionResponse::new(user, &token)),
+    ))
 }
 
 /// The session token a mobile app signed in with, and its User.
 #[derive(Serialize, ToSchema)]
 #[schema(as = AppSession)]
-struct LoginTokenResponse {
+pub(super) struct AppSessionResponse {
     /// The token to send as `Authorization: Bearer <token>`
     token: String,
     user: CurrentUserResponse,
+}
+
+impl AppSessionResponse {
+    pub(super) fn new(user: CurrentUser, token: &SessionToken) -> Self {
+        Self {
+            token: token.encode(),
+            user: user.into(),
+        }
+    }
 }
 
 /// Signs out the browser or app the request comes from. Succeeds when it's signed out already.

@@ -6,6 +6,7 @@ import {client} from './generated/client.gen';
 
 export * from './generated';
 export * from './generated/@tanstack/react-query.gen';
+export type {Auth} from './generated/client';
 export {client};
 
 declare module './generated/core/types.gen' {

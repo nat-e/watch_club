@@ -1,4 +1,5 @@
 import {expect} from 'e2e';
+import {createAppSignInLink} from '../api.ts';
 import {test} from '../fixtures.ts';
 
 /** The sections of the mobile app, in the order of its tab bar */
@@ -8,8 +9,10 @@ test('A User signs in, changes their language, then signs out', async ({
   signedOut: _,
   app,
   button,
+  closePopup,
   device,
   openAccountItem,
+  openAppSignInLink,
   openSection,
   platform,
   screen,
@@ -36,7 +39,15 @@ test('A User signs in, changes their language, then signs out', async ({
     await expect(screenTitle('Home')).toBeVisible({timeout: 30_000});
   });
 
-  if (platform !== 'web') {
+  if (platform === 'web') {
+    await test.step('Get the app shows the QR code that a phone scans', async () => {
+      await openAccountItem('Get the app');
+      await expect(
+        screen.getByRole('img', 'QR code to install WatchClub and sign in on your phone or tablet'),
+      ).toBeVisible();
+      await closePopup();
+    });
+  } else {
     await test.step('The avatar of each tab opens You over the tabs', async () => {
       for (const section of SECTIONS) {
         await openSection(section);
@@ -110,6 +121,20 @@ test('A User signs in, changes their language, then signs out', async ({
       // The link can open the sign-in screen again, which shows two buttons while it slides in
       await expect(button('Sign in')).toHaveCount(1);
       await expect(screenTitle('Language')).not.toBeVisible();
+    });
+
+    await test.step('An App Sign-In Link signs in once the User agrees', async () => {
+      await openAppSignInLink(await createAppSignInLink(user));
+      await expect(screen.getByText('Sign in to WatchClub?')).toBeVisible();
+      // iOS reads a detail as one element, with its label
+      await expect(
+        screen.getByText(user.username).or(screen.getByLabel(`Username, ${user.username}`)),
+      ).toBeVisible();
+      // The sign-in screen's button is still there while this screen slides in
+      await expect(button('Sign in')).toHaveCount(1);
+      await button('Sign in').tap();
+      // In the User's language
+      await expect(screenTitle('Accueil')).toBeVisible();
     });
   }
 });

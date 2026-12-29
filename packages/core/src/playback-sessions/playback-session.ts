@@ -16,13 +16,19 @@ import {
   type LastPlaying,
   openMediaFile,
   type Playback,
-  type PlayOutcome,
   play,
   type Screen,
   type StartFrom,
 } from '@watchclub/api';
 import {useCallback, useEffect, useEffectEvent, useRef, useState} from 'react';
-import {connectScreen, lastPlaying, type OpenCommand, type ScreenLink} from './screen';
+import {currentInstanceUrl} from '../instance';
+import {
+  connectScreen,
+  lastPlaying,
+  type OpenCommand,
+  type ScreenCredentials,
+  type ScreenLink,
+} from './screen';
 
 /**
  * The query of the User's connected Screen and what it plays, or null without one. The changes stream
@@ -81,19 +87,24 @@ interface Destination {
 /** A move of the Screen to another Media File, by itself, or as a command told it to. */
 interface Move extends Destination {
   kind: 'moves';
-  screenToken: string;
+  credentials: ScreenCredentials;
   /** The Media File that the Screen played before, or null when it didn't load */
   lastPlaying: LastPlaying | null;
 }
+
+/** The Screen that plays a Media File: this one, or the one that's already connected. */
+type PlayOutcome =
+  {kind: 'here'; playback: Playback; credentials: ScreenCredentials} | {kind: 'onActiveScreen'};
 
 /** The mutation that plays a Media File on this Screen, or on the one that's already connected. */
 const playMediaFileMutation = mutationOptions({
   mutationFn: async (toPlay: PressedPlay | Move): Promise<PlayOutcome> => {
     // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
     if (toPlay.kind === 'moves') {
-      const {mediaFileId, screenToken, startFrom} = toPlay;
+      const {mediaFileId, credentials, startFrom} = toPlay;
       const {data: playback} = await openMediaFile({
-        auth: screenToken,
+        baseUrl: credentials.instanceUrl,
+        auth: credentials.token,
         body: {
           media_file_id: mediaFileId,
           start_from: startFrom,
@@ -101,21 +112,30 @@ const playMediaFileMutation = mutationOptions({
         },
         throwOnError: true,
       });
-      return {kind: 'here', playback, screen_token: screenToken};
+      return {kind: 'here', playback, credentials};
     }
 
     const {mediaFileId, screen, takesOver} = toPlay;
-    const {data: outcome} = await play({
+    // Before the answer, as the app can sign in to another Instance meanwhile
+    const instanceUrl = currentInstanceUrl();
+    const {data: answer} = await play({
+      baseUrl: instanceUrl,
       body: {screen, media_file_id: mediaFileId, take_over: takesOver},
       throwOnError: true,
     });
-    return outcome;
+    return answer.kind === 'here'
+      ? {
+          kind: 'here',
+          playback: answer.playback,
+          credentials: {instanceUrl, token: answer.screen_token},
+        }
+      : {kind: 'onActiveScreen'};
     // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
   },
   // Fails at once when the device is offline, rather than play once it's back
   networkMode: 'always',
   onSuccess: async ({kind}, _toPlay, _onMutateResult, {client}) => {
-    if (kind === 'on_active_screen') {
+    if (kind === 'onActiveScreen') {
       // First, so that the Remote opens on that Screen
       await reloadPlaybackSession(client);
     }
@@ -125,8 +145,7 @@ const playMediaFileMutation = mutationOptions({
 /** The Playback Session of a Player that has it, whose Screen is this one. */
 export interface PlayingScreen {
   id: string;
-  /** Signs what the Screen asks: see `createPositionReporter` */
-  token: string;
+  credentials: ScreenCredentials;
   link: ScreenLink;
   /** Stops the Player for good, as another Screen has the session: call it when the API says so */
   loseSession: () => void;
@@ -185,7 +204,7 @@ export function usePlayMediaFile(
   const queryClient = useQueryClient();
   const {id: screenId} = opening.screen;
   const {mutate, ...play} = useMutation(playMediaFileMutation);
-  const [screenToken, setScreenToken] = useState<string | null>(null);
+  const [credentials, setCredentials] = useState<ScreenCredentials | null>(null);
   const [link, setLink] = useState<ScreenLink | null>(null);
   const [lostStatus, setLostStatus] = useState<'onActiveScreen' | 'playingElsewhere' | null>(null);
   const isCasting = useRef(false);
@@ -207,12 +226,12 @@ export function usePlayMediaFile(
   }, []);
 
   const moveTo = (destination: Destination) => {
-    // It has one since the first Media File plays, and nothing moves it before
-    if (screenToken !== null) {
+    // It has them since the first Media File plays, and nothing moves it before
+    if (credentials !== null) {
       nextMove.current = {
         ...destination,
         kind: 'moves',
-        screenToken,
+        credentials,
         lastPlaying: readLastPlaying(),
       };
       opening.openMediaFile(destination.mediaFileId);
@@ -244,9 +263,9 @@ export function usePlayMediaFile(
       mutate(
         {kind: 'pressedPlay', mediaFileId, startAt, screen, takesOver},
         {
-          onSuccess: answer => {
-            if (answer.kind === 'here') {
-              setScreenToken(answer.screen_token);
+          onSuccess: played => {
+            if (played.kind === 'here') {
+              setCredentials(played.credentials);
             }
           },
         },
@@ -296,11 +315,11 @@ export function usePlayMediaFile(
     opening.close();
   });
   useEffect(() => {
-    if (screenToken === null) {
+    if (credentials === null) {
       return;
     }
     const openedLink = connectScreen({
-      token: screenToken,
+      credentials,
       onOpen: command => {
         openCommanded(command);
       },
@@ -317,7 +336,7 @@ export function usePlayMediaFile(
         forgetClosedScreen(queryClient, screenId);
       }
     };
-  }, [screenToken, loseSession, queryClient, screenId]);
+  }, [credentials, loseSession, queryClient, screenId]);
 
   // A request can say it first, when the socket is blocked
   const isLost = lostStatus !== null;
@@ -334,10 +353,10 @@ export function usePlayMediaFile(
     if (isAboutThisFile && play.isError) {
       return {status: 'failed', error: play.error};
     }
-    if (outcome?.kind === 'on_active_screen') {
+    if (outcome?.kind === 'onActiveScreen') {
       return {status: 'onActiveScreen'};
     }
-    if (outcome === undefined || screenToken === null || link === null) {
+    if (outcome === undefined || credentials === null || link === null) {
       return {status: 'loading'};
     }
     const {playback} = outcome;
@@ -345,7 +364,7 @@ export function usePlayMediaFile(
       status: 'playing',
       playback,
       startAt: play.variables?.startAt ?? playback.start_seconds,
-      screen: {id: screenId, token: screenToken, link, loseSession, setIsCasting},
+      screen: {id: screenId, credentials, link, loseSession, setIsCasting},
     };
   };
 

@@ -21,6 +21,7 @@ import { Route as ShellPlaylistsRouteImport } from './routes/_shell/playlists'
 import { Route as ShellRemoteRouteImport } from './routes/_shell/remote'
 import { Route as ShellSearchRouteImport } from './routes/_shell/search'
 import { Route as ShellSettingsRouteImport } from './routes/_shell/settings'
+import { Route as SignedOutGetAppRouteImport } from './routes/_signed-out/get-app'
 import { Route as SignedOutJoinRouteImport } from './routes/_signed-out/join'
 import { Route as SignedOutResetPasswordRouteImport } from './routes/_signed-out/reset-password'
 import { Route as SignedOutSetupRouteImport } from './routes/_signed-out/setup'
@@ -99,6 +100,11 @@ const ShellSettingsRoute = ShellSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
   getParentRoute: () => ShellRoute,
+} as any)
+const SignedOutGetAppRoute = SignedOutGetAppRouteImport.update({
+  id: '/get-app',
+  path: '/get-app',
+  getParentRoute: () => SignedOutRoute,
 } as any)
 const SignedOutJoinRoute = SignedOutJoinRouteImport.update({
   id: '/join',
@@ -225,6 +231,7 @@ export interface FileRoutesByFullPath {
   '/remote': typeof ShellRemoteRoute
   '/search': typeof ShellSearchRoute
   '/settings': typeof ShellSettingsRoute
+  '/get-app': typeof SignedOutGetAppRoute
   '/join': typeof SignedOutJoinRoute
   '/reset-password': typeof SignedOutResetPasswordRoute
   '/setup': typeof SignedOutSetupRoute
@@ -255,6 +262,7 @@ export interface FileRoutesByTo {
   '/remote': typeof ShellRemoteRoute
   '/search': typeof ShellSearchRoute
   '/settings': typeof ShellSettingsRoute
+  '/get-app': typeof SignedOutGetAppRoute
   '/join': typeof SignedOutJoinRoute
   '/reset-password': typeof SignedOutResetPasswordRoute
   '/setup': typeof SignedOutSetupRoute
@@ -290,6 +298,7 @@ export interface FileRoutesById {
   '/_shell/remote': typeof ShellRemoteRoute
   '/_shell/search': typeof ShellSearchRoute
   '/_shell/settings': typeof ShellSettingsRoute
+  '/_signed-out/get-app': typeof SignedOutGetAppRoute
   '/_signed-out/join': typeof SignedOutJoinRoute
   '/_signed-out/reset-password': typeof SignedOutResetPasswordRoute
   '/_signed-out/setup': typeof SignedOutSetupRoute
@@ -325,6 +334,7 @@ export interface FileRouteTypes {
     | '/remote'
     | '/search'
     | '/settings'
+    | '/get-app'
     | '/join'
     | '/reset-password'
     | '/setup'
@@ -355,6 +365,7 @@ export interface FileRouteTypes {
     | '/remote'
     | '/search'
     | '/settings'
+    | '/get-app'
     | '/join'
     | '/reset-password'
     | '/setup'
@@ -389,6 +400,7 @@ export interface FileRouteTypes {
     | '/_shell/remote'
     | '/_shell/search'
     | '/_shell/settings'
+    | '/_signed-out/get-app'
     | '/_signed-out/join'
     | '/_signed-out/reset-password'
     | '/_signed-out/setup'
@@ -506,6 +518,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/settings'
       preLoaderRoute: typeof ShellSettingsRouteImport
       parentRoute: typeof ShellRoute
+    }
+    '/_signed-out/get-app': {
+      id: '/_signed-out/get-app'
+      path: '/get-app'
+      fullPath: '/get-app'
+      preLoaderRoute: typeof SignedOutGetAppRouteImport
+      parentRoute: typeof SignedOutRoute
     }
     '/_signed-out/join': {
       id: '/_signed-out/join'
@@ -777,6 +796,7 @@ const ShellRouteChildren: ShellRouteChildren = {
 const ShellRouteWithChildren = ShellRoute._addFileChildren(ShellRouteChildren)
 
 interface SignedOutRouteChildren {
+  SignedOutGetAppRoute: typeof SignedOutGetAppRoute
   SignedOutJoinRoute: typeof SignedOutJoinRoute
   SignedOutResetPasswordRoute: typeof SignedOutResetPasswordRoute
   SignedOutSetupRoute: typeof SignedOutSetupRoute
@@ -784,6 +804,7 @@ interface SignedOutRouteChildren {
 }
 
 const SignedOutRouteChildren: SignedOutRouteChildren = {
+  SignedOutGetAppRoute: SignedOutGetAppRoute,
   SignedOutJoinRoute: SignedOutJoinRoute,
   SignedOutResetPasswordRoute: SignedOutResetPasswordRoute,
   SignedOutSetupRoute: SignedOutSetupRoute,

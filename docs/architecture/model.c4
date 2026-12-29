@@ -24,7 +24,7 @@ model {
 
     mobile = container 'Mobile app' {
       technology 'Expo, React Native'
-      description 'Released binary, the User enters the Instance URL. User interface only'
+      description 'Released binary, on GitHub Releases for Android. A link of the web app connects it to the Instance, or the User enters its URL. User interface only'
       icon tech:expo
       style {
         shape mobile
@@ -151,6 +151,11 @@ model {
   watchclub.mobile -> watchclub.server.api 'says what its Player shows to, and follows the Remote through' {
     technology 'WebSocket'
     description 'While a Player is open, in front of the User. Screen token'
+  }
+
+  watchclub.web -> watchclub.mobile 'opens' {
+    technology 'Link to the app'
+    description 'Gives it the address of the Instance and an App Sign-In Link, on a phone'
   }
 
   watchclub.web -> watchclub.tv 'casts to' {

@@ -54,6 +54,27 @@ async fn sets_the_password_and_signs_the_user_out_everywhere(db: PgPool) {
 }
 
 #[database_test]
+async fn stops_the_app_sign_in_link(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let user = support::create_user(&db, "ada").await;
+    let app_sign_in_token = support::create_app_sign_in_link(&db, user.id).await;
+    let token = support::create_password_reset_link(&db, user.id).await;
+    let mut browser = Client::new(&db).await;
+
+    browser
+        .post(
+            "/api/password-reset",
+            password_reset(&token, "new password"),
+        )
+        .await;
+
+    let signed_in = browser
+        .post("/api/app-sign-in", json!({ "token": app_sign_in_token }))
+        .await;
+    assert_eq!(signed_in.body["code"], "link_no_longer_works");
+}
+
+#[database_test]
 async fn works_once(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;

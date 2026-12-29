@@ -29,7 +29,8 @@ import {playbackSessionQuery} from '../../src/playback-sessions/playback-session
 import {createQueryClient} from '../../src/query-client';
 import {FakeSocket} from '../playback-sessions/fake-socket';
 
-client.setConfig({baseUrl: 'https://watchclub.example.com'});
+const INSTANCE_URL = 'https://watchclub.example.com';
+const OTHER_INSTANCE_URL = 'https://other.example.com';
 
 // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
 
@@ -77,6 +78,8 @@ function playbackOf(mediaFileId: string): Playback {
 let played: MediaFileToPlay[];
 let opened: MediaFileToOpen[];
 let positions: ScreenPosition[];
+/** The URLs of those that it signed with its Screen token, in order */
+let signedUrls: string[];
 /** Whether another Screen has the Playback Session, as the API sees it */
 let isPlayingElsewhere: boolean;
 /** Whether the Media Files that the Player moves to are gone from the Library */
@@ -186,6 +189,7 @@ async function answer(request: Request): Promise<Response> {
   }
 
   expect(request.headers.get('Authorization')).toBe('Bearer screen-token');
+  signedUrls.push(request.url);
   const body = await request.json();
   if (isPlayingElsewhere) {
     return Response.json({code: 'playing_elsewhere', message: 'elsewhere'}, {status: 409});
@@ -212,9 +216,11 @@ async function openPlayer(player = <TestPlayer />) {
 }
 
 beforeEach(() => {
+  client.setConfig({baseUrl: INSTANCE_URL});
   played = [];
   opened = [];
   positions = [];
+  signedUrls = [];
   isPlayingElsewhere = false;
   areOthersGone = false;
   session = null;
@@ -247,6 +253,20 @@ describe('playing', () => {
     expect(stream.startAt).toBe(1800);
     expect(socket.url).toBe('wss://watchclub.example.com/api/screen?token=screen-token');
     expect(socket.reports).toMatchObject([{kind: 'shown'}]);
+  });
+
+  it('stays on the Instance that it asked, when the app signs in to another one meanwhile', async () => {
+    vi.stubGlobal('fetch', async (request: Request) => {
+      client.setConfig({baseUrl: OTHER_INSTANCE_URL});
+      return await answer(request);
+    });
+
+    await openPlayer();
+    const {stream} = await readyPlayback('first');
+    const socket = await connectedSocket();
+
+    expect(stream.url).toBe(`${INSTANCE_URL}/api/media-files/first/stream/main.m3u8?token=t`);
+    expect(socket.url).toBe('wss://watchclub.example.com/api/screen?token=screen-token');
   });
 
   it('starts where it is asked to, in place of the Screen that plays', async () => {
@@ -331,6 +351,25 @@ describe('moving on', () => {
         start_from: 'beginning',
         last_playing: firstInFrench,
       },
+    ]);
+  });
+
+  it('stays on its own Instance once the app signed in to another one', async () => {
+    await openPlayer();
+    const {next} = await readyPlayback('first');
+
+    client.setConfig({baseUrl: OTHER_INSTANCE_URL});
+    await act(() => {
+      next?.play?.();
+    });
+    const {stream} = await readyPlayback('next');
+    streamPlayback.handleTimeUpdate(60);
+    await vi.waitUntil(() => positions.length > 0);
+
+    expect(stream.url).toBe(`${INSTANCE_URL}/api/media-files/next/stream/main.m3u8?token=t`);
+    expect(signedUrls).toEqual([
+      `${INSTANCE_URL}/api/screen/media-file`,
+      `${INSTANCE_URL}/api/screen/position`,
     ]);
   });
 

@@ -5,6 +5,7 @@
  */
 import {hasCode, type Marker, recordPosition, type ScreenPosition} from '@watchclub/api';
 import {creditsStartOf} from '../playback/credits';
+import type {ScreenCredentials} from '../playback-sessions/screen';
 
 /** The seconds the video moves between two reports: at most what a crash loses. */
 const REPORT_EVERY_SECONDS = 10;
@@ -32,8 +33,8 @@ export interface PositionReporter {
 
 /** The video whose position a reporter saves. */
 interface ReportedVideo {
-  /** The token of the Screen that plays it, whose reports the API refuses once the User plays elsewhere */
-  screenToken: string;
+  /** Those of the Screen that plays it, whose reports the API refuses once the User plays elsewhere */
+  credentials: ScreenCredentials;
   mediaFileId: string;
   /** The second it starts at */
   startAt: number;
@@ -51,7 +52,7 @@ interface ReportedVideo {
  * refuses a report because the User plays on another Screen, and then reports nothing more.
  */
 export function createPositionReporter(
-  {screenToken, mediaFileId, startAt, markers, keepalive}: ReportedVideo,
+  {credentials, mediaFileId, startAt, markers, keepalive}: ReportedVideo,
   onPlayingElsewhere: () => void,
 ): PositionReporter {
   const creditsStart = creditsStartOf(markers) ?? Infinity;
@@ -88,7 +89,12 @@ export function createPositionReporter(
         // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
       };
       // Resolves when it fails too: other failures stay silent, as the next report replaces it
-      const {error} = await recordPosition({auth: screenToken, body, keepalive});
+      const {error} = await recordPosition({
+        baseUrl: credentials.instanceUrl,
+        auth: credentials.token,
+        body,
+        keepalive,
+      });
       if (hasCode(error, 'playing_elsewhere')) {
         isRefused = true;
         onPlayingElsewhere();

@@ -10,6 +10,7 @@ import * as icons from 'lucide-react';
 import {type ReactNode, useEffect} from 'react';
 import {useTranslation} from 'react-i18next';
 import {toast} from 'sonner';
+import {useGetApp} from '@/components/accounts/get-app-dialog';
 import {UserAvatar} from '@/components/accounts/user-avatar';
 import {ScreenBar} from '@/components/playback-sessions/screen-bar';
 import {
@@ -206,13 +207,14 @@ function SectionLink({
 }
 
 /**
- * The button that opens the User's menu, with their settings, the administration pages for the
- * Instance Administrator, and signing out.
+ * The button that opens the User's menu, with their settings, the mobile app, the administration pages
+ * for the Instance Administrator, and signing out.
  */
 function UserMenu({user}: {user: CurrentUser}) {
   const {t} = useTranslation(['web', 'core']);
   const {mode} = useSidebar();
   const queryClient = useQueryClient();
+  const {getApp, dialog} = useGetApp();
   const signOut = useMutation({
     ...logoutMutation(),
     // Fails at once when the device is offline, rather than waiting for the network unseen
@@ -226,65 +228,72 @@ function UserMenu({user}: {user: CurrentUser}) {
   });
 
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger render={<SidebarMenuButton size="lg" tooltip={user.username} />}>
-        {/* The button's tooltip already shows the name */}
-        <UserAvatar user={user} showsNameOnHover={false} />
-        <SidebarMenuLabel className="flex flex-col">
-          <span className="truncate font-medium">{user.username}</span>
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger render={<SidebarMenuButton size="lg" tooltip={user.username} />}>
+          {/* The button's tooltip already shows the name */}
+          <UserAvatar user={user} showsNameOnHover={false} />
+          <SidebarMenuLabel className="flex flex-col">
+            <span className="truncate font-medium">{user.username}</span>
+            {user.is_instance_administrator && (
+              <span className="truncate text-xs text-muted-foreground">
+                {t($ => $.core.user.instanceAdministrator)}
+              </span>
+            )}
+          </SidebarMenuLabel>
+          {mode !== 'strip' && <icons.ChevronsUpDownIcon />}
+        </DropdownMenuTrigger>
+        {/* At least as wide as the full sidebar's button, as the strip's is only as wide as its icon */}
+        <DropdownMenuContent side="top" className="min-w-60">
+          <DropdownMenuItem render={<Link to="/settings" />}>
+            <icons.SettingsIcon />
+            {t($ => $.core.settings.title)}
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={getApp}>
+            <icons.SmartphoneIcon />
+            {t($ => $.web.getApp.title)}
+          </DropdownMenuItem>
           {user.is_instance_administrator && (
-            <span className="truncate text-xs text-muted-foreground">
-              {t($ => $.core.user.instanceAdministrator)}
-            </span>
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>{t($ => $.web.shell.administration)}</DropdownMenuLabel>
+                <DropdownMenuItem render={<Link to="/admin/users" />}>
+                  <icons.UsersIcon />
+                  {t($ => $.web.users.title)}
+                </DropdownMenuItem>
+                <DropdownMenuItem render={<Link to="/admin/media" />}>
+                  <icons.FilmIcon />
+                  {t($ => $.web.mediaBrowser.title)}
+                </DropdownMenuItem>
+                <DropdownMenuItem render={<Link to="/admin/sources" />}>
+                  <icons.FolderInputIcon />
+                  {t($ => $.web.sources.title)}
+                </DropdownMenuItem>
+                <DropdownMenuItem render={<Link to="/admin/problem-reports" />}>
+                  <icons.FlagIcon />
+                  {t($ => $.web.problemReports.title)}
+                </DropdownMenuItem>
+                <DropdownMenuItem render={<Link to="/admin/settings" />}>
+                  <icons.Settings2Icon />
+                  {t($ => $.web.instanceSettings.title)}
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
+            </>
           )}
-        </SidebarMenuLabel>
-        {mode !== 'strip' && <icons.ChevronsUpDownIcon />}
-      </DropdownMenuTrigger>
-      {/* At least as wide as the full sidebar's button, as the strip's is only as wide as its icon */}
-      <DropdownMenuContent side="top" className="min-w-60">
-        <DropdownMenuItem render={<Link to="/settings" />}>
-          <icons.SettingsIcon />
-          {t($ => $.core.settings.title)}
-        </DropdownMenuItem>
-        {user.is_instance_administrator && (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuGroup>
-              <DropdownMenuLabel>{t($ => $.web.shell.administration)}</DropdownMenuLabel>
-              <DropdownMenuItem render={<Link to="/admin/users" />}>
-                <icons.UsersIcon />
-                {t($ => $.web.users.title)}
-              </DropdownMenuItem>
-              <DropdownMenuItem render={<Link to="/admin/media" />}>
-                <icons.FilmIcon />
-                {t($ => $.web.mediaBrowser.title)}
-              </DropdownMenuItem>
-              <DropdownMenuItem render={<Link to="/admin/sources" />}>
-                <icons.FolderInputIcon />
-                {t($ => $.web.sources.title)}
-              </DropdownMenuItem>
-              <DropdownMenuItem render={<Link to="/admin/problem-reports" />}>
-                <icons.FlagIcon />
-                {t($ => $.web.problemReports.title)}
-              </DropdownMenuItem>
-              <DropdownMenuItem render={<Link to="/admin/settings" />}>
-                <icons.Settings2Icon />
-                {t($ => $.web.instanceSettings.title)}
-              </DropdownMenuItem>
-            </DropdownMenuGroup>
-          </>
-        )}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          disabled={signOut.isPending}
-          onClick={() => {
-            signOut.mutate({});
-          }}
-        >
-          <icons.LogOutIcon />
-          {t($ => $.core.user.signOut)}
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            disabled={signOut.isPending}
+            onClick={() => {
+              signOut.mutate({});
+            }}
+          >
+            <icons.LogOutIcon />
+            {t($ => $.core.user.signOut)}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {dialog}
+    </>
   );
 }

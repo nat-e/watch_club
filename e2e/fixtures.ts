@@ -51,6 +51,11 @@ interface AppFixtures {
   fill: (label: string, value: string) => Promise<void>;
   /** Signs in on the sign-in screen with the credentials. */
   signIn: (credentials: {username: string; password: string}) => Promise<void>;
+  /**
+   * Opens the mobile app with an App Sign-In Link that has this token, as the web app's Get the app page
+   * does. It signs in to the Instance that the app already talks to.
+   */
+  openAppSignInLink: (token: string) => Promise<void>;
   /** Opens a section of the app, such as Browse: a link of the main navigation on web, a tab on mobile. */
   openSection: (name: string) => Promise<void>;
   /** Opens the page of a Content of the Library, which it searches for from Browse, among its Content Type. */
@@ -138,6 +143,17 @@ export const test = base.extend<AppFixtures, object, typeof config>({
       await fill('Username', username);
       await fill('Password', password);
       await button('Sign in').tap();
+    });
+  },
+
+  openAppSignInLink: async ({device, platform}, use) => {
+    await use(async token => {
+      if (platform === 'web') {
+        throw new Error('only the mobile app opens App Sign-In Links');
+      }
+      const instanceUrl = platform === 'android' ? androidMetroUrl() : WORKTREE.metroUrl;
+      const params = new URLSearchParams({address: instanceUrl, token});
+      await device.openLink(`watchclub://open?${params.toString()}`);
     });
   },
 

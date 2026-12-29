@@ -2,8 +2,9 @@
 //! User who forgot their password choose a new one.
 //!
 //! Rare races are accepted rather than prevented with row locks: a device that signs in with the
-//! old password while it changes, in the moment the server checks it, keeps its session, and a
-//! change of a password can fail at the same instant as another update of it, such as its reset.
+//! old password or an App Sign-In Link while the password changes, in the moment the server checks
+//! it, keeps its session, and a change of a password can fail at the same instant as another update
+//! of it, such as its reset.
 
 use std::fmt;
 
@@ -432,7 +433,7 @@ pub enum ChangePasswordError {
 }
 
 /// Changes the User's password when `current_password` is theirs, and signs them out on every
-/// device but the current session's. Their Password Reset Link stops working.
+/// device but the current session's. Their Password Reset Link and App Sign-In Link stop working.
 #[tracing::instrument(skip_all, fields(user.id = %user_id))]
 pub async fn change_password(
     context: &AppContext,
@@ -473,8 +474,11 @@ pub async fn change_password(
             DELETE FROM sessions
             WHERE user_id IN (SELECT id FROM changed) AND token_hash <> $4
         ),
-        cancelled AS (
+        cancelled_reset AS (
             DELETE FROM password_reset_links WHERE user_id IN (SELECT id FROM changed)
+        ),
+        cancelled_app_sign_in AS (
+            DELETE FROM app_sign_in_links WHERE user_id IN (SELECT id FROM changed)
         )
         SELECT EXISTS (SELECT FROM changed) AS "changed!"
         "#,
@@ -583,7 +587,8 @@ pub enum ResetPasswordError {
 }
 
 /// Sets the password of the User whose Password Reset Link has this token, and signs them out on
-/// every device: they then sign in with the new password. The link stops working.
+/// every device: they then sign in with the new password. The link stops working, and so does their
+/// App Sign-In Link.
 #[tracing::instrument(skip_all)]
 pub async fn reset_password(
     context: &AppContext,
@@ -611,6 +616,9 @@ pub async fn reset_password(
         ),
         signed_out AS (
             DELETE FROM sessions WHERE user_id IN (SELECT id FROM changed)
+        ),
+        cancelled_app_sign_in AS (
+            DELETE FROM app_sign_in_links WHERE user_id IN (SELECT id FROM changed)
         )
         SELECT id, username FROM changed
         "#,

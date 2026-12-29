@@ -1,5 +1,5 @@
 import {useSignInFormOptions} from '@watchclub/core/accounts/sign-in';
-import {Stack} from 'expo-router';
+import {Stack, useLocalSearchParams} from 'expo-router';
 import {useRef} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useAppForm} from '@/components/forms/form';
@@ -8,10 +8,25 @@ import {FormScreen} from '@/components/layouts/form-screen';
 import {checkInstance, type InstanceError} from '@/instance-url';
 import {useSession, useSessionStore} from '@/session';
 
-/** The form that signs the User in to their WatchClub: its address, username and password. */
+/**
+ * The screen that signs the User in to their WatchClub. An App Sign-In Link that no longer works opens it
+ * with the link's address.
+ */
 export default function SignIn() {
-  const {t} = useTranslation(['mobile', 'core']);
   const {session} = useSession();
+  const params = useLocalSearchParams();
+  // An array when a link repeats the parameter
+  const address = typeof params.address === 'string' ? params.address : session.instanceUrl;
+  // Another form for another address, as a form's fields only start with it
+  return <SignInForm key={address} address={address} />;
+}
+
+/**
+ * The form with the address of the User's WatchClub, which starts with `address`, their username and
+ * their password.
+ */
+function SignInForm({address}: {address: string | null}) {
+  const {t} = useTranslation(['mobile', 'core']);
   const sessionStore = useSessionStore();
   // The keyboard's next key moves from one field to the next
   const usernameInput = useRef<FocusableField>(null);
@@ -27,7 +42,7 @@ export default function SignIn() {
     }),
   );
   // The address first, so the credentials only go where a check found a WatchClub
-  const instanceForm = useInstanceForm(session.instanceUrl, async instanceUrl => {
+  const instanceForm = useInstanceForm(address, async instanceUrl => {
     destination.current = instanceUrl;
     await signInForm.handleSubmit();
   });
@@ -35,16 +50,14 @@ export default function SignIn() {
   return (
     <>
       <Stack.Screen options={{headerShown: true, title: t($ => $.core.signIn.title)}} />
-      <FormScreen
-        description={session.instanceUrl === null ? t($ => $.mobile.signIn.description) : undefined}
-      >
+      <FormScreen description={address === null ? t($ => $.mobile.signIn.description) : undefined}>
         <instanceForm.Field name="address">
           {field => (
             <field.TextField
               label={t($ => $.mobile.signIn.address)}
               purpose="url"
               placeholder={t($ => $.mobile.signIn.addressPlaceholder)}
-              autoFocus={session.instanceUrl === null}
+              autoFocus={address === null}
               returnKeyType="next"
               onSubmitEditing={() => {
                 usernameInput.current?.focus();
@@ -58,7 +71,7 @@ export default function SignIn() {
               ref={usernameInput}
               label={t($ => $.core.user.username)}
               purpose="username"
-              autoFocus={session.instanceUrl !== null}
+              autoFocus={address !== null}
               returnKeyType="next"
               onSubmitEditing={() => {
                 passwordInput.current?.focus();
@@ -91,12 +104,12 @@ export default function SignIn() {
 }
 
 /**
- * Returns the form with the Instance's address, which starts with the last Instance's. It checks
+ * Returns the form with the Instance's address, which starts with `initialAddress`. It checks
  * that a WatchClub that's set up answers there once the User leaves the field, and on submit, which
  * then gives the Instance's URL to `signIn`.
  */
 function useInstanceForm(
-  lastInstanceUrl: string | null,
+  initialAddress: string | null,
   signIn: (instanceUrl: string) => Promise<void>,
 ) {
   const {t} = useTranslation('mobile');
@@ -106,7 +119,7 @@ function useInstanceForm(
     needsSetup: t($ => $.mobile.signIn.needsSetup),
   };
   return useAppForm({
-    defaultValues: {address: lastInstanceUrl ?? ''},
+    defaultValues: {address: initialAddress ?? ''},
     validators: [
       {
         triggers: ['blur'],

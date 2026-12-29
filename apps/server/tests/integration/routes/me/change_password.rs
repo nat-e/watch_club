@@ -158,6 +158,27 @@ async fn stops_the_password_reset_link(db: PgPool) {
 }
 
 #[database_test]
+async fn stops_the_app_sign_in_link(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let user = support::create_user(&db, "ada").await;
+    let token = support::create_app_sign_in_link(&db, user.id).await;
+    let mut browser = Client::new(&db).await;
+    browser.sign_in(&user).await;
+
+    browser
+        .put(
+            "/api/me/password",
+            password_change(PASSWORD, "new password"),
+        )
+        .await;
+
+    let signed_in = browser
+        .post("/api/app-sign-in", json!({ "token": token }))
+        .await;
+    assert_eq!(signed_in.body["code"], "link_no_longer_works");
+}
+
+#[database_test]
 async fn refuses_visitors_who_are_not_signed_in(db: PgPool) {
     let db = watch_club::db::instrument(db);
     support::create_user(&db, "ada").await;

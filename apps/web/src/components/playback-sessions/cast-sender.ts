@@ -44,8 +44,8 @@ export const CHROME_CAST_SENDER: CastSender = {
 function tvLink(session: cast.framework.CastSession): TvLink {
   return {
     tvName: session.getCastDevice().friendlyName,
-    sendToken: async token => {
-      const message: CastMessage = {origin: window.location.origin, token};
+    sendCredentials: async ({instanceUrl, token}) => {
+      const message: CastMessage = {origin: instanceUrl, token};
       await session.sendMessage(CAST_NAMESPACE, message);
     },
     end: () => {

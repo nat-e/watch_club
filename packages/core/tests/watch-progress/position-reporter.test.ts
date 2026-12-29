@@ -1,14 +1,17 @@
-import {client, type Marker, type ScreenPosition} from '@watchclub/api';
+import type {Marker, ScreenPosition} from '@watchclub/api';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {
   createPositionReporter,
   type PositionReporter,
 } from '../../src/watch-progress/position-reporter';
 
-client.setConfig({baseUrl: 'https://watchclub.example.com'});
+const INSTANCE = 'https://watchclub.example.com';
 
 /** The positions the API received, in order */
 let received: number[];
+
+/** The URL of each request, in order */
+let requestedUrls: string[];
 
 /** Answers a report. Tests replace it to fail, or to take their time */
 let answer: () => Promise<Response>;
@@ -18,11 +21,13 @@ const handlePlayingElsewhere = vi.fn<() => void>();
 
 beforeEach(() => {
   received = [];
+  requestedUrls = [];
   handlePlayingElsewhere.mockClear();
   answer = async () => new Response(null, {status: 204});
   vi.stubGlobal('fetch', async (request: Request) => {
     const body: ScreenPosition = await request.json();
     received.push(body.position_seconds);
+    requestedUrls.push(request.url);
     return await answer();
   });
 });
@@ -42,7 +47,7 @@ function reporterFrom(startAt: number, creditsStart?: number): PositionReporter 
   });
   return createPositionReporter(
     {
-      screenToken: 'screen-token',
+      credentials: {instanceUrl: INSTANCE, token: 'screen-token'},
       mediaFileId: 'file',
       startAt,
       markers: creditsStart === undefined ? [] : [credits(creditsStart)],
@@ -77,6 +82,15 @@ describe('createPositionReporter', () => {
     }
 
     expect(received).toEqual([10, 20, 600, 30]);
+  });
+
+  it("saves the position on the Screen's Instance", async () => {
+    const reporter = reporterFrom(0);
+    reporter.handleTimeUpdate(4);
+
+    await reporter.savePosition();
+
+    expect(requestedUrls).toEqual([`${INSTANCE}/api/screen/position`]);
   });
 
   it('saves a pause once, however often the app reports it', async () => {

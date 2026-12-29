@@ -8,6 +8,31 @@ export default {
   copyText: {
     failed: "We couldn't copy it. Select it below to copy it yourself.",
   },
+  getApp: {
+    address: 'Address of your WatchClub',
+    code: 'QR code to install WatchClub and sign in on your phone or tablet',
+    codeLifetime: 'It works once, for 30 minutes.',
+    description:
+      'Scan this code with your phone or tablet to install WatchClub and sign in, without typing anything.',
+    download: 'Download for Android',
+    failed: "We couldn't make a code for you. Try again in a moment.",
+    install: 'Install the app',
+    installDescription:
+      'Download it, then open the file. Your phone asks if your browser can install apps: allow it.',
+    linkFailed: "We couldn't create a sign-in link. Try again in a moment.",
+    notAvailable: 'Not on iPhone and iPad yet',
+    notAvailableDescription:
+      "We're still working on the app for iPhone and iPad. Until it's ready, use WatchClub in your browser.",
+    notInstalled: "WatchClub isn't on this device yet. Install it first, then come back here.",
+    openApp: 'Open WatchClub',
+    openOnPhone: "WatchClub's app is for phones and tablets. Open this page on yours:",
+    signIn: 'Sign in',
+    signInDescription: "The app opens with your account: there's nothing to type.",
+    title: 'Get the app',
+    typeAddress: 'Open WatchClub, then sign in with this address:',
+    typeAddressInstead: "If the app doesn't open, open it yourself and sign in with this address:",
+    useBrowser: 'Go to WatchClub',
+  },
   instanceSettings: {
     description: 'Choose how your instance presents itself, and how it sends emails.',
     general: 'General',

@@ -281,6 +281,11 @@ async function signIn(credentials: {username: string; password: string}): Promis
   return tokenOf(await call('POST', '/api/auth/login/token', credentials));
 }
 
+/** Creates an App Sign-In Link for the User, and returns its token. */
+export async function createAppSignInLink(user: TestUser): Promise<string> {
+  return tokenOf(await call('POST', '/api/me/app-sign-in-link', undefined, user.token));
+}
+
 /** Returns the token that the API answered. */
 function tokenOf(value: unknown): string {
   if (!hasProperty(value, 'token') || typeof value.token !== 'string') {

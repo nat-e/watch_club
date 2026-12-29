@@ -4,7 +4,18 @@
  * them.
  */
 import type {QueryClient} from '@tanstack/react-query';
-import {type Credentials, client, getInstanceOptions, loginToken, logout} from '@watchclub/api';
+import {
+  type AppSession,
+  type Auth,
+  type Credentials,
+  client,
+  getInstanceOptions,
+  hasCode,
+  loginToken,
+  logout,
+  signInWithLink,
+  UnexpectedError,
+} from '@watchclub/api';
 import {forgetCurrentUser, setCurrentUser} from '@watchclub/core/accounts/current-user';
 import {getBundleOrigin} from 'expo/internal/bundle-origin';
 import * as secureStore from 'expo-secure-store';
@@ -69,28 +80,66 @@ export class SessionStore {
     this.update(instanceUrl, token);
   }
 
-  /**
-   * Signs in to the Instance with the credentials, and keeps the User signed in on this device. The
-   * app keeps one token: signing in to another Instance forgets the last one's.
-   */
+  /** Signs in to the Instance with the credentials, and keeps the User signed in on this device. */
   async signIn(instanceUrl: string, credentials: Credentials): Promise<void> {
     const {data} = await loginToken({baseUrl: instanceUrl, body: credentials, throwOnError: true});
-    const lastInstanceUrl = this.session?.instanceUrl ?? null;
-    if (lastInstanceUrl !== null && lastInstanceUrl !== instanceUrl) {
-      await secureStore.deleteItemAsync(tokenKey(lastInstanceUrl));
+    await this.replaceSession(instanceUrl, data);
+  }
+
+  /**
+   * Signs in to the Instance with the token of an App Sign-In Link, which then stops working, and keeps
+   * the User signed in on this device.
+   */
+  async signInWithLink(
+    instanceUrl: string,
+    linkToken: string,
+  ): Promise<'signedIn' | 'linkNoLongerWorks'> {
+    const {data, error, response} = await signInWithLink({
+      baseUrl: instanceUrl,
+      body: {token: linkToken},
+    });
+    if (hasCode(error, 'link_no_longer_works')) {
+      return 'linkNoLongerWorks';
     }
+    if (error !== undefined) {
+      // Without the API's code: `unauthorized` would sign the User out of the Instance they're on, which
+      // may not be the link's
+      throw new UnexpectedError({cause: error}, response?.status);
+    }
+    await this.replaceSession(instanceUrl, data);
+    return 'signedIn';
+  }
+
+  /**
+   * Keeps the new session on this device, in place of the last one, if any, which ends. The app keeps one
+   * token.
+   */
+  private async replaceSession(instanceUrl: string, {token, user}: AppSession) {
+    const last = this.session;
+    // The new one first, so that the app stays signed in wherever it stops
+    await secureStore.setItemAsync(tokenKey(instanceUrl), token);
     await secureStore.setItemAsync(INSTANCE_URL_KEY, instanceUrl);
-    await secureStore.setItemAsync(tokenKey(instanceUrl), data.token);
+    if (last?.instanceUrl && last.instanceUrl !== instanceUrl) {
+      // The new session is saved: a token left behind matters less than signing in
+      await secureStore.deleteItemAsync(tokenKey(last.instanceUrl)).catch(() => undefined);
+    }
+    if (last?.instanceUrl && last.token !== null) {
+      // In the background, as that Instance may be down, and to it, whatever the client's settings are
+      void logout({baseUrl: last.instanceUrl, auth: bearerAuth(last.token)});
+      // Signed out in between, so that the screens of the last User close, with what they show
+      this.update(instanceUrl, null);
+    }
+
     // The client before the User, as the screens that show the User ask the API again with its
     // token, and the User and the Instance before the listeners, so the app doesn't wait for the
     // API. Tried once, as the app says at once when it can't reach the Instance
-    configureClient(instanceUrl, data.token);
+    configureClient(instanceUrl, token);
     // Without the answers and requests the last session left, which may be another Instance's: a
     // refused token leaves some, and so does a request sent as the session ended
     await forgetCurrentUser(this.queryClient);
-    await setCurrentUser(this.queryClient, data.user);
+    await setCurrentUser(this.queryClient, user);
     await this.queryClient.prefetchQuery({...getInstanceOptions(), retry: false});
-    this.update(instanceUrl, data.token);
+    this.update(instanceUrl, token);
   }
 
   /** Ends the session, on this device even when the server can't be reached. */
@@ -145,8 +194,13 @@ async function readItem(key: string): Promise<string | null> {
 function configureClient(instanceUrl: string | null, token: string | null) {
   client.setConfig({
     baseUrl: instanceUrl ?? undefined,
-    auth: scheme => (scheme.scheme === 'bearer' ? (token ?? undefined) : undefined),
+    auth: bearerAuth(token),
   });
+}
+
+/** Returns the API client's `auth` setting that sends the session token, as the app has no cookie. */
+function bearerAuth(token: string | null) {
+  return ({scheme}: Auth) => (scheme === 'bearer' ? (token ?? undefined) : undefined);
 }
 
 /**

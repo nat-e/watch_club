@@ -49,6 +49,19 @@ Casting from the mobile app itself needs a real Chromecast, as Google's SDKs for
 
 The mobile app runs in a development build made with `expo-dev-client`, not in Expo Go: Expo Go ships its own, older native libraries, so the app would behave differently. One build serves every worktree: it lists their dev servers, and you can switch between them. To build it for Android, install Android Studio, and set `JAVA_HOME` to its Java (`/Applications/Android Studio.app/Contents/jbr/Contents/Home` on macOS) and `ANDROID_HOME` to its SDK (`~/Library/Android/sdk`). Then connect a phone or start an emulator, and run `turbo run android --filter=mobile`: it starts the server and Expo's dev server first. To use a build that's already installed, run `pnpm dev on expo`. Rebuild it only when native code changes, such as `modules/google-cast`, which casts to TVs.
 
+To sign in as a phone that scans the QR code of Get the app does, open the link in the running app, with a token from `POST /api/me/app-sign-in-link`:
+
+```sh
+link='watchclub://open?address=http%3A%2F%2Flocalhost%3A<web port>&token=<token>'
+# The simulator
+xcrun simctl openurl booted "$link"
+# The emulator, which reaches the web app once adb forwards its port
+adb reverse tcp:<web port> tcp:<web port>
+adb shell am start -a android.intent.action.VIEW -d "'$link'"
+```
+
+In the emulator's Chrome, `http://localhost:<web port>/get-app#token=<token>` shows the Get the app page, whose Open WatchClub opens the app too. A link that starts the app first asks which dev server to load. The app goes back to its dev server's Instance once it restarts.
+
 ## Dev catalog
 
 The repo comes with an optional catalog of free-licensed clips to try the app with: movies, TV shows and sports events in many codecs and formats, and a few public-domain ebooks. `pnpm catalog` downloads them from Git LFS (about 800 MB), and runs Radarr, Sonarr, Sportarr and Chaptarr with them, at `localhost:4103`, `4104`, `4105` and `4106`.

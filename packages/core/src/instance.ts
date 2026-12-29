@@ -1,12 +1,17 @@
 /**
- * The Instance the app talks to: its name, which every User sees and the Instance Administrator
- * changes.
+ * The Instance the app talks to: its address, and its name, which every User sees and the Instance
+ * Administrator changes.
  */
 import {mutationOptions, useSuspenseQuery} from '@tanstack/react-query';
-import {getInstanceOptions, hasCode, renameInstance} from '@watchclub/api';
+import {client, getInstanceOptions, hasCode, renameInstance} from '@watchclub/api';
 
 /** The most characters an Instance Name has, which the server checks too. */
 export const INSTANCE_NAME_MAX_LENGTH = 30;
+
+/** Returns the address of the Instance that the app is signed in to now: in the web app, its own. */
+export function currentInstanceUrl(): string {
+  return client.getConfig().baseUrl ?? window.location.origin;
+}
 
 /**
  * Returns the Instance Name, which texts such as "On {{name}}" show. Both apps load the Instance
