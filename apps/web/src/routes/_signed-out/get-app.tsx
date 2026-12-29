@@ -6,7 +6,7 @@ import {
   type MobilePlatform,
   openAppUrl,
 } from '@watchclub/core/mobile-app/mobile-app';
-import {DownloadIcon} from 'lucide-react';
+import {DownloadIcon, ExternalLinkIcon} from 'lucide-react';
 import type {ReactNode} from 'react';
 import {useTranslation} from 'react-i18next';
 import {buttonVariants} from '@/components/ui/button';
@@ -34,21 +34,17 @@ export const Route = createFileRoute('/_signed-out/get-app')({
 });
 
 function GetApp() {
-  const {data: instance} = useSuspenseQuery(getInstanceOptions());
   const platform = thisMobilePlatform();
-  return platform === null ? (
-    <OpenOnPhone />
-  ) : (
-    <InstallSteps platform={platform} downloadUrl={appDownloadUrl(platform, instance.version)} />
-  );
+  return platform === null ? <OpenOnPhone /> : <InstallSteps platform={platform} />;
 }
 
 /**
  * The two steps on a phone or a tablet: installing the app, then opening it, or typing the Instance's
  * address in it.
  */
-function InstallSteps({platform, downloadUrl}: {platform: MobilePlatform; downloadUrl: string}) {
+function InstallSteps({platform}: {platform: MobilePlatform}) {
   const {t} = useTranslation('web');
+  const {data: instance} = useSuspenseQuery(getInstanceOptions());
   const texts = usePlatformTexts(platform);
   const {not_installed: isNotInstalled = false} = Route.useSearch();
   const hash = useLocation({select: location => location.hash});
@@ -71,10 +67,7 @@ function InstallSteps({platform, downloadUrl}: {platform: MobilePlatform; downlo
         <ol className="flex flex-col gap-8">
           <Step number={1} title={t($ => $.web.getApp.install)}>
             <p className="text-muted-foreground">{texts.installDescription}</p>
-            <a href={downloadUrl} className={cn(buttonVariants({size: 'lg'}), 'w-full')}>
-              <DownloadIcon />
-              {texts.download}
-            </a>
+            <InstallLink platform={platform} url={appDownloadUrl(platform, instance.version)} />
           </Step>
           <Step number={2} title={t($ => $.web.getApp.signIn)}>
             {token === null ? (
@@ -109,13 +102,11 @@ function usePlatformTexts(platform: MobilePlatform) {
     case 'android':
       return {
         installDescription: t($ => $.web.getApp.installDescription, {context: 'android'}),
-        download: t($ => $.web.getApp.download, {context: 'android'}),
         signInDescription: t($ => $.web.getApp.signInDescription, {context: 'android'}),
       };
     case 'ios':
       return {
         installDescription: t($ => $.web.getApp.installDescription, {context: 'ios'}),
-        download: t($ => $.web.getApp.download, {context: 'ios'}),
         signInDescription: t($ => $.web.getApp.signInDescription, {context: 'ios'}),
       };
   }
@@ -137,6 +128,29 @@ function Step({number, title, children}: {number: number; title: string; childre
       {children}
     </li>
   );
+}
+
+/** The link that downloads the Android app, or opens Apple's page, where iPhones and iPads get theirs. */
+function InstallLink({platform, url}: {platform: MobilePlatform; url: string}) {
+  const {t} = useTranslation('web');
+  const className = cn(buttonVariants({size: 'lg'}), 'w-full');
+  switch (platform) {
+    case 'android':
+      return (
+        <a href={url} className={className}>
+          <DownloadIcon />
+          {t($ => $.web.getApp.download, {context: 'android'})}
+        </a>
+      );
+    case 'ios':
+      // In a new tab, so that this page stays open for the User to come back to
+      return (
+        <a href={url} target="_blank" rel="noopener noreferrer" className={className}>
+          {t($ => $.web.getApp.download, {context: 'ios'})}
+          <ExternalLinkIcon />
+        </a>
+      );
+  }
 }
 
 /** The link that opens the app, to sign in with the token of the User's App Sign-In Link. */
