@@ -10,8 +10,19 @@ import {useTranslation} from 'react-i18next';
 import {type DownloadOption, downloadOption, downloadsQuery} from '../library/downloads';
 import {kindlesQuery} from './kindles';
 
-/** What the pop-up of Read shows. */
+/** The content of the pop-up of Read: the Book's files, or how to connect a Kindle first. */
 export type ReadBook =
+  | BookFilesView
+  /** The User has no Kindle yet: the pressed file leaves once they connect one */
+  | {
+      status: 'connecting';
+      senderAddress: string;
+      sendTo: (kindle: api.Kindle) => void;
+      goBack: () => void;
+    };
+
+/** The Book's files, once they load. */
+export type BookFilesView =
   | {status: 'loading'}
   | {status: 'failed'; message: string; retry: () => void}
   | {
@@ -19,13 +30,6 @@ export type ReadBook =
       files: BookFile[];
       /** The Sender Address once a file was sent, for the User to check on Amazon, else null */
       sentFrom: string | null;
-    }
-  /** The User has no Kindle yet: the pressed file leaves once they connect one */
-  | {
-      status: 'connecting';
-      senderAddress: string;
-      sendTo: (kindle: api.Kindle) => void;
-      goBack: () => void;
     };
 
 /** A file of a Book: Send to Kindle is its main action, or Download when it can't be sent. */
@@ -47,7 +51,7 @@ export interface KindleAction {
   failure: string | null;
 }
 
-/** What a press on Send to Kindle does. */
+/** The effect of a press on Send to Kindle. */
 export type KindlePress =
   | {kind: 'send'; send: () => void}
   /** The User has several Kindles: a menu asks which one */
@@ -60,7 +64,7 @@ export interface KindleChoice {
   send: () => void;
 }
 
-/** How far the sending of a file got: Amazon never tells whether it then arrived. */
+/** The progress of the sending of a file: Amazon never tells whether it then arrived. */
 type SendingStatus = 'ready' | 'sending' | 'sent';
 
 /** The last sending of a file. */
@@ -84,7 +88,7 @@ export function useReadBook(mediaId: string): ReadBook {
   const kindles = useQuery(kindlesQuery);
   const sendBook = useMutation(sendBookMutation);
   const [sendingByFile, setSendingByFile] = useState<ReadonlyMap<string, Sending>>(new Map());
-  /** The file to send once the User connected a Kindle */
+  // The file to send once the User connected a Kindle
   const [waitingFileId, setWaitingFileId] = useState<string | null>(null);
 
   if (downloads.data === undefined || kindles.data === undefined) {
@@ -109,10 +113,11 @@ export function useReadBook(mediaId: string): ReadBook {
     try {
       // Awaits its own result: the mutation's callbacks would only run for the last of two files
       await sendBook.mutateAsync({mediaFileId, kindleId});
-      setSending({status: 'sent', failure: null});
     } catch (error) {
       setSending({status: 'ready', failure: sendFailureMessage(error, t)});
+      return;
     }
+    setSending({status: 'sent', failure: null});
   };
 
   const {sender_address: senderAddress, kindles: ownKindles} = kindles.data;

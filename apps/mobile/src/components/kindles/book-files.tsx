@@ -1,14 +1,22 @@
 import {MenuView} from '@expo/ui/community/menu';
 import type {
   BookFile,
+  BookFilesView,
   KindleAction,
   KindleChoice,
-  ReadBook,
 } from '@watchclub/core/kindles/read-book';
 import {type AndroidSymbol, type SFSymbol, SymbolView} from 'expo-symbols';
 import {type ReactNode, useState} from 'react';
 import {Trans, useTranslation} from 'react-i18next';
-import {ActivityIndicator, Linking, Pressable, ScrollView, Text, View} from 'react-native';
+import {
+  ActivityIndicator,
+  Linking,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import {useCSSVariable} from 'uniwind';
 import {deviceAmazonStore} from '@/amazon-store';
 import {SenderAddress} from '@/components/kindles/sender-address';
@@ -17,10 +25,13 @@ import {useOpenDownload} from '@/components/library/download-button';
 import {FileSummary} from '@/components/library/file-summary';
 import {useAnnouncement} from '@/components/text';
 
+/** The size of the symbols, in points */
+const SYMBOL_SIZE = 18;
+
 /** The files of a Book, once they load, each to send to a Kindle or to download. */
-export function BookFiles({readBook}: {readBook: Exclude<ReadBook, {status: 'connecting'}>}) {
+export function BookFiles({view}: {view: BookFilesView}) {
   const {t} = useTranslation('core');
-  switch (readBook.status) {
+  switch (view.status) {
     case 'loading':
       return (
         <View className="flex-1 items-center justify-center">
@@ -30,8 +41,8 @@ export function BookFiles({readBook}: {readBook: Exclude<ReadBook, {status: 'con
     case 'failed':
       return (
         <StatusScreen
-          description={readBook.message}
-          actions={[{label: t($ => $.core.controls.tryAgain), onPress: readBook.retry}]}
+          description={view.message}
+          actions={[{label: t($ => $.core.controls.tryAgain), onPress: view.retry}]}
         />
       );
     case 'files':
@@ -42,10 +53,10 @@ export function BookFiles({readBook}: {readBook: Exclude<ReadBook, {status: 'con
           // As wide as a phone at most, in the middle of a tablet
           contentContainerClassName="mx-auto w-full max-w-xl gap-related p-4"
         >
-          {readBook.files.map(file => (
+          {view.files.map(file => (
             <BookFileCard key={file.mediaFileId} file={file} />
           ))}
-          {readBook.sentFrom !== null && <SentNote senderAddress={readBook.sentFrom} />}
+          {view.sentFrom !== null && <SentNote senderAddress={view.sentFrom} />}
         </ScrollView>
       );
   }
@@ -65,14 +76,15 @@ function BookFileCard({file}: {file: BookFile}) {
       <View className="flex-row">
         <FileSummary details={file} partNames={file.partNames} />
       </View>
-      <View className="flex-row gap-2">
+      {/* The actions stack when their labels don't fit side by side */}
+      <View className="flex-row flex-wrap gap-2">
         {kindleAction !== null && <SendButton action={kindleAction} />}
         <Pressable
           accessibilityRole="link"
           onPress={() => {
             openDownload(file.url);
           }}
-          className="flex-1 active:opacity-70"
+          className="grow active:opacity-70"
         >
           <ActionLook
             isMain={kindleAction === null}
@@ -109,7 +121,7 @@ function SendButton({action}: {action: KindleAction}) {
       accessibilityRole="button"
       accessibilityState={{busy: action.status === 'sending'}}
       onPress={press?.send}
-      className="flex-1 active:opacity-70"
+      className="grow active:opacity-70"
     >
       {look}
     </Pressable>
@@ -124,28 +136,32 @@ function KindleMenu({
 }: {
   kindles: readonly KindleChoice[];
   label: string;
-  /** The button, which the menu draws as it is */
+  /** The button's drawing */
   look: ReactNode;
 }) {
-  // The menu takes the size of what opens it, rather than give it its own
-  const [width, setWidth] = useState<number>();
+  // The menu takes the size of what opens it, rather than give it its own: it lies over the button's
+  // drawing, whose size the row decides
+  const [size, setSize] = useState<{width: number; height: number}>();
   return (
     <View
-      className="flex-1"
+      className="grow"
       onLayout={({nativeEvent}) => {
-        setWidth(nativeEvent.layout.width);
+        const {width, height} = nativeEvent.layout;
+        setSize({width, height});
       }}
     >
+      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        {look}
+      </View>
       <MenuView
+        style={StyleSheet.absoluteFill}
         colorScheme="dark"
         actions={kindles.map(({id, name}) => ({id, title: name}))}
         onPressAction={({nativeEvent}) => {
           kindles.find(({id}) => id === nativeEvent.event)?.send();
         }}
       >
-        <View accessible accessibilityRole="button" accessibilityLabel={label} style={{width}}>
-          {look}
-        </View>
+        <View accessible accessibilityRole="button" accessibilityLabel={label} style={size} />
       </MenuView>
     </View>
   );
@@ -162,9 +178,6 @@ function SendingSymbol({status, color}: {status: KindleAction['status']; color: 
   }
 }
 
-/** The size of the symbols, in points */
-const SYMBOL_SIZE = 18;
-
 /** An action of a file as a button draws it: its symbol and its label, on pink for the main one. */
 function ActionLook({
   isMain,
@@ -176,10 +189,9 @@ function ActionLook({
   renderSymbol: (color: string) => ReactNode;
   label: string;
 }) {
-  const [primaryForeground, foreground] = useCSSVariable([
-    '--color-primary-foreground',
-    '--color-foreground',
-  ]).map(value => String(value));
+  const color = String(
+    useCSSVariable(isMain ? '--color-primary-foreground' : '--color-foreground'),
+  );
   return (
     <View
       className={`min-h-11 flex-row items-center justify-center gap-related rounded-control border px-2 ${
@@ -188,7 +200,7 @@ function ActionLook({
     >
       {/* An iPhone's screen reader would start the button with the symbol's name */}
       <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        {renderSymbol(String(isMain ? primaryForeground : foreground))}
+        {renderSymbol(color)}
       </View>
       <Text
         className={`shrink text-sm font-semibold ${isMain ? 'text-primary-foreground' : 'text-foreground'}`}
@@ -209,7 +221,7 @@ function ActionSymbol({
   return <SymbolView name={name} tintColor={color} size={SYMBOL_SIZE} />;
 }
 
-/** What to expect once a Book is sent. Amazon never tells, so it says what to check when nothing comes. */
+/** The note once a Book is sent. Amazon never tells, so it says what to check when nothing comes. */
 function SentNote({senderAddress}: {senderAddress: string}) {
   const {t} = useTranslation('core');
   return (

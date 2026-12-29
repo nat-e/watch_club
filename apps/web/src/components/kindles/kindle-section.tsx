@@ -101,10 +101,11 @@ function KindleMenu({kindle}: {kindle: Kindle}) {
   const remove = async () => {
     try {
       await removeKindle.mutateAsync(kindle.id);
-      toast.success(t($ => $.core.kindles.removed));
     } catch {
       toast.error(t($ => $.core.errors.somethingWentWrong));
+      return;
     }
+    toast.success(t($ => $.core.kindles.removed));
   };
 
   return (

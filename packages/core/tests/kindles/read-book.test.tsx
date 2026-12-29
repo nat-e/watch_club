@@ -46,7 +46,7 @@ interface SendingRequest {
 let downloads: Download[];
 let kindles: Kindles;
 let sendingRequests: SendingRequest[];
-/** What the pop-up shows */
+/** The content of the pop-up */
 let readBook: ReadBook;
 
 let queryClient: QueryClient;
@@ -122,7 +122,12 @@ async function answerSending(response: Response) {
     });
     sendingRequests.shift()?.answer(response);
   });
-  await act(() => new Promise(resolve => setTimeout(resolve)));
+  await act(
+    () =>
+      new Promise<void>(resolve => {
+        setTimeout(resolve);
+      }),
+  );
 }
 
 function failure(status: number, code: string): Response {

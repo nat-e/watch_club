@@ -46,7 +46,7 @@ export default function ReadBook() {
           onPress={goBackOrHome}
         />
       </Stack.Toolbar>
-      <BookFiles readBook={readBook} />
+      <BookFiles view={readBook} />
     </>
   );
 }

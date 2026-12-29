@@ -1,4 +1,4 @@
-import type {BookFile, KindleAction, ReadBook} from '@watchclub/core/kindles/read-book';
+import type {BookFile, BookFilesView, KindleAction} from '@watchclub/core/kindles/read-book';
 import {CheckIcon, FileDownIcon, LoaderCircleIcon, SendIcon, TabletIcon} from 'lucide-react';
 import {Trans, useTranslation} from 'react-i18next';
 import {SenderAddress} from '@/components/kindles/sender-address';
@@ -13,9 +13,9 @@ import {
 import {browserAmazonStore} from '@/lib/amazon-store';
 
 /** The files of a Book, once they load, each to send to a Kindle or to download. */
-export function BookFiles({readBook}: {readBook: Exclude<ReadBook, {status: 'connecting'}>}) {
+export function BookFiles({view}: {view: BookFilesView}) {
   const {t} = useTranslation('core');
-  switch (readBook.status) {
+  switch (view.status) {
     case 'loading':
       return (
         <LoaderCircleIcon
@@ -27,8 +27,8 @@ export function BookFiles({readBook}: {readBook: Exclude<ReadBook, {status: 'con
     case 'failed':
       return (
         <div role="alert" className="flex flex-col items-start gap-4">
-          <p>{readBook.message}</p>
-          <Button variant="secondary" onClick={readBook.retry}>
+          <p>{view.message}</p>
+          <Button variant="secondary" onClick={view.retry}>
             {t($ => $.core.controls.tryAgain)}
           </Button>
         </div>
@@ -37,11 +37,11 @@ export function BookFiles({readBook}: {readBook: Exclude<ReadBook, {status: 'con
       return (
         <>
           <ul className="flex flex-col gap-related">
-            {readBook.files.map(file => (
+            {view.files.map(file => (
               <BookFileItem key={file.mediaFileId} file={file} />
             ))}
           </ul>
-          {readBook.sentFrom !== null && <SentNote senderAddress={readBook.sentFrom} />}
+          {view.sentFrom !== null && <SentNote senderAddress={view.sentFrom} />}
         </>
       );
   }
@@ -120,7 +120,7 @@ function SendingIcon({status}: {status: KindleAction['status']}) {
   }
 }
 
-/** What to expect once a Book is sent. Amazon never tells, so it says what to check when nothing comes. */
+/** The note once a Book is sent. Amazon never tells, so it says what to check when nothing comes. */
 function SentNote({senderAddress}: {senderAddress: string}) {
   const {t} = useTranslation('core');
   return (

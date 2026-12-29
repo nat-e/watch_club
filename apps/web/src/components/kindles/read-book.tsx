@@ -44,7 +44,7 @@ export function ReadBook({mediaId, title}: {mediaId: string; title: string}) {
       <DialogHeader className="pr-8">
         <DialogTitle className="leading-snug">{title}</DialogTitle>
       </DialogHeader>
-      <BookFiles readBook={readBook} />
+      <BookFiles view={readBook} />
     </>
   );
 }

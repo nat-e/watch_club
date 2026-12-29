@@ -60,7 +60,7 @@ async function receiveEmails(
   };
   let from = '';
   let to = '';
-  /** The lines of the email being received, or null between two */
+  // The lines of the email being received, or null between two
   let textLines: string[] | null = null;
 
   reply('220 mail.example ready');
