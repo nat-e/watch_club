@@ -148,19 +148,6 @@ export async function turnOffMailServer(): Promise<void> {
   await call('DELETE', '/api/instance/mail-server', undefined, await signIn(ADMIN));
 }
 
-/** Removes every Kindle of the Instance Administrator. */
-export async function removeAdminKindles(): Promise<void> {
-  const token = await signIn(ADMIN);
-  const answer = await call('GET', '/api/me/kindles', undefined, token);
-  if (!hasProperty(answer, 'kindles') || !Array.isArray(answer.kindles)) {
-    throw new Error('the API answered without the Kindles');
-  }
-  const kindles: unknown[] = answer.kindles;
-  for (const kindle of kindles) {
-    await call('DELETE', `/api/me/kindles/${idOf(kindle)}`, undefined, token);
-  }
-}
-
 /** A Problem Report, as the Instance Administrator reads it. */
 export interface ProblemReport {
   category: unknown;

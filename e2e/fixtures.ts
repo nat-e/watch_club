@@ -3,13 +3,7 @@
  * and that reach the same controls on every target, however each platform shows them.
  */
 import {test as base, expect, type Locator, type Screen} from 'e2e';
-import {
-  createUser,
-  removeAdminKindles,
-  setUpMailServer,
-  type TestUser,
-  turnOffMailServer,
-} from './api.ts';
+import {createUser, setUpMailServer, type TestUser, turnOffMailServer} from './api.ts';
 import type config from './e2e.config.ts';
 import {type FakeMailServer, startFakeMailServer} from './fake-mail-server.ts';
 import {type FakeScreen, playOnFakeScreen, type ScreenPlay} from './fake-screen.ts';
@@ -105,11 +99,8 @@ interface AppFixtures {
   reportProblem: (category: string, details: string) => Promise<void>;
   /** Plays on another Screen of the test's User, or of this one. Every Screen leaves as the test ends. */
   playOnScreen: (play: ScreenPlay, user?: TestUser) => Promise<FakeScreen>;
-  /**
-   * A Mail Server that the test stack sends its emails through until the test ends. The Instance
-   * Administrator starts and ends without a Kindle.
-   */
-  mailServer: FakeMailServer;
+  /** Starts a Mail Server that the test stack sends its emails through, until the test ends. */
+  startMailServer: () => Promise<FakeMailServer>;
   /** Opens the app signed in as the test's User, on Home. */
   signedIn: undefined;
   /** Opens the app signed out, on the sign-in screen. */
@@ -281,14 +272,17 @@ export const test = base.extend<AppFixtures, object, typeof config>({
   },
 
   // biome-ignore lint/correctness/noEmptyPattern: e2e reads the fixtures it needs from the pattern
-  mailServer: async ({}, use) => {
-    const mailServer = await startFakeMailServer();
-    await setUpMailServer(mailServer.port);
-    await removeAdminKindles();
-    await use(mailServer);
-    await removeAdminKindles();
-    await turnOffMailServer();
-    mailServer.stop();
+  startMailServer: async ({}, use) => {
+    let mailServer: FakeMailServer | undefined;
+    await use(async () => {
+      mailServer = await startFakeMailServer();
+      await setUpMailServer(mailServer.port);
+      return mailServer;
+    });
+    if (mailServer !== undefined) {
+      await turnOffMailServer();
+      mailServer.stop();
+    }
   },
 
   reportProblem: async ({button, platform, screen}, use) => {
