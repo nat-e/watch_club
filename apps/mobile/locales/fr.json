@@ -1,7 +1,7 @@
 {
   "ios": {
-    "NSCameraUsageDescription": "On n'utilise pas l'appareil photo.",
-    "NSFaceIDUsageDescription": "On n'utilise pas Face ID.",
+    "NSCameraUsageDescription": "On n'utilise pas ton appareil photo : on ouvre seulement tes photos quand tu choisis une photo de profil.",
+    "NSFaceIDUsageDescription": "On n'utilise pas Face ID : on garde ta session sur cet appareil sans te le demander.",
     "NSLocalNetworkUsageDescription": "On utilise ton réseau local pour lire des vidéos sur ta TV, ou pour joindre WatchClub sur le même réseau.",
     "NSPhotoLibraryUsageDescription": "On utilise tes photos pour que tu puisses choisir une photo de profil."
   }
