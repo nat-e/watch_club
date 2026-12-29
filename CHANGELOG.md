@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.1](https://github.com/nat-e/watch_club/compare/v0.3.0...v0.3.1) (2026-12-29)
+
+
+### Features
+
+* **accounts:** connect the mobile app from the web app ([#332](https://github.com/nat-e/watch_club/issues/332)) ([5e3af35](https://github.com/nat-e/watch_club/commit/5e3af35ee7b6e491741aaebe5ea93b9dd398c930))
+* **mobile:** offer an update when the app is older than its Instance ([#334](https://github.com/nat-e/watch_club/issues/334)) ([d6c70cf](https://github.com/nat-e/watch_club/commit/d6c70cfe33c5501707a9c31ab824ba4d97d02d34))
+
 ## [0.3.0](https://github.com/nat-e/watch_club/compare/v0.2.1...v0.3.0) (2026-12-29)
 
 
