@@ -94,11 +94,11 @@ A failed test leaves a trace, a screenshot and a video under `e2e/.e2e/results/`
 
 ## Release the apps
 
-Merging release-please's pull request releases the mobile app and the server, with the same version. When a job fails, run it again.
+Merging release-please's pull request releases the mobile app and the server, with the same version.
 
 ### Android
 
-CI builds the Android app, signs it and attaches it to the GitHub release as `watchclub-{version}.apk`, then publishes the server's image, which waits for the app.
+CI builds the Android app, signs it and attaches it to the GitHub release as `watchclub-{version}.apk`, then publishes the server's image. When a job fails, run it again: the image waits for the app.
 
 Android only installs an update signed with the same key as the app it replaces, so losing the key means that nobody can update. CI reads it from two secrets of the `android-release` GitHub environment. Before a release, that environment must exist, with a rule that only lets `v*` tags use it: otherwise, GitHub creates it, open to every branch. Its secrets are:
 
@@ -109,7 +109,7 @@ Android only installs an update signed with the same key as the app it replaces,
 
 ### iPhone and iPad
 
-The iPhone release workflow builds the app, signs it and uploads it to TestFlight. The server's image doesn't wait for it. If the upload fails, run the whole workflow again rather than its failed job, as Apple refuses a build number it already got. TestFlight's builds stop working after 90 days, so the TestFlight renewal workflow runs the latest release's own workflow again every two months.
+The iPhone release workflow builds the app, signs it and uploads it to TestFlight. The server's image doesn't wait for it. If the upload fails, run the whole workflow again rather than its failed job, as Apple refuses a build number it already got. TestFlight's builds stop working after 90 days, so the TestFlight renewal workflow runs the latest release's own workflow again every two months. GitHub stops scheduled workflows after 60 days without activity in the repository.
 
 Apple keeps the certificate that signs the app, and CI only needs a key to its account. It reads it from the `ios-release` GitHub environment, which must exist before a release, with a rule that only lets `v*` tags use it. Its secrets are:
 
