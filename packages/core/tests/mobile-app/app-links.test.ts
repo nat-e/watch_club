@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {androidDownloadUrl, openAppUrl} from '../../src/mobile-app/app-links';
+import {androidDownloadUrl, appDownloadUrl, openAppUrl} from '../../src/mobile-app/app-links';
 
 const DESTINATION = {
   instanceUrl: 'https://watchclub.example.com:8443',
@@ -12,6 +12,13 @@ describe('androidDownloadUrl', () => {
     expect(androidDownloadUrl('0.3.0')).toBe(
       'https://github.com/nat-e/watch_club/releases/download/v0.3.0/watchclub-0.3.0.apk',
     );
+  });
+});
+
+describe('appDownloadUrl', () => {
+  it("downloads the platform's app, which iPhones and iPads don't have yet", () => {
+    expect(appDownloadUrl('android', '0.3.0')).toBe(androidDownloadUrl('0.3.0'));
+    expect(appDownloadUrl('ios', '0.3.0')).toBeNull();
   });
 });
 

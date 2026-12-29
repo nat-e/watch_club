@@ -1,6 +1,6 @@
 /**
- * The links of the Get the app page: the one that downloads the mobile app, and the one that opens it
- * to sign in to the Instance.
+ * The links that download the mobile app, from the Get the app page and from the app itself, and the one
+ * that opens it to sign in to the Instance.
  */
 
 /** A system the mobile app is made for. iPads run the iPhone's app. */
@@ -10,6 +10,19 @@ export type MobilePlatform = 'android' | 'ios';
 export function androidDownloadUrl(version: string): string {
   // GitHub's "latest" address would skip our releases, which are marked as pre-releases
   return `https://github.com/nat-e/watch_club/releases/download/v${version}/watchclub-${version}.apk`;
+}
+
+/**
+ * Returns the URL that downloads the platform's app, in this version, which is the Instance's, or null for
+ * iPhones and iPads, whose app isn't available yet.
+ */
+export function appDownloadUrl(platform: MobilePlatform, version: string): string | null {
+  switch (platform) {
+    case 'android':
+      return androidDownloadUrl(version);
+    case 'ios':
+      return null;
+  }
 }
 
 /** The Instance that the app signs in to once it opens, and the page for when it can't open. */
