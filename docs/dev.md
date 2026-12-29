@@ -60,7 +60,7 @@ adb reverse tcp:<web port> tcp:<web port>
 adb shell am start -a android.intent.action.VIEW -d "'$link'"
 ```
 
-In the emulator's Chrome, `http://localhost:<web port>/get-app#token=<token>` shows the Get the app page, whose Open WatchClub opens the app too. A link that starts the app first asks which dev server to load. The app goes back to its dev server's Instance once it restarts.
+In the simulator's Safari or the emulator's Chrome, `http://localhost:<web port>/get-app#token=<token>` shows the Get the app page, whose Open WatchClub opens the app too. A link that starts the app first asks which dev server to load. The app goes back to its dev server's Instance once it restarts.
 
 ## Logo
 
