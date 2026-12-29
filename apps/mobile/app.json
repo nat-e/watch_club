@@ -10,6 +10,7 @@
     ],
     "userInterfaceStyle": "dark",
     "backgroundColor": "#120e1b",
+    "icon": "./assets/icon.png",
     "ios": {
       "bundleIdentifier": "club.watch.app",
       "supportsTablet": true,
@@ -21,7 +22,12 @@
       }
     },
     "android": {
-      "package": "club.watch.app"
+      "package": "club.watch.app",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon-foreground.png",
+        "monochromeImage": "./assets/icon-monochrome.png",
+        "backgroundColor": "#120e1b"
+      }
     },
     "locales": {
       "fr": "./locales/fr.json",
@@ -76,7 +82,9 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#120e1b"
+          "backgroundColor": "#120e1b",
+          "image": "./assets/icon-foreground.png",
+          "imageWidth": 288
         }
       ]
     ],
