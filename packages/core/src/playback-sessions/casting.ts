@@ -7,8 +7,9 @@ import {cast, type PlayerSnapshot} from '@watchclub/api';
 import {useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useCurrentUser} from '../accounts/current-user';
+import {currentInstanceUrl} from '../instance';
 import type {ReadyStream, StreamPlayback} from '../playback/player';
-import {currentInstanceUrl} from './playback-session';
+import type {PlayingScreen} from './playback-session';
 import type {ScreenCredentials, ScreenPlayer} from './screen';
 
 /** The time a TV has to take over once the User picked it: it may not reach the Instance */
@@ -154,7 +155,7 @@ export function createCaster(sender: CastSender, {onConnecting, onFailed}: Caste
  * once the app signed in to another Instance.
  */
 async function requestTvCredentials(
-  screen: CastingPlayer['stream']['screen'],
+  screen: PlayingScreen,
   tvName: string,
   shown: PlayerSnapshot,
 ): Promise<ScreenCredentials> {

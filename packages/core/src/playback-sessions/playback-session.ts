@@ -11,7 +11,6 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import {
-  client,
   getPlaybackSessionOptions,
   hasCode,
   type LastPlaying,
@@ -22,6 +21,7 @@ import {
   type StartFrom,
 } from '@watchclub/api';
 import {useCallback, useEffect, useEffectEvent, useRef, useState} from 'react';
+import {currentInstanceUrl} from '../instance';
 import {
   connectScreen,
   lastPlaying,
@@ -141,11 +141,6 @@ const playMediaFileMutation = mutationOptions({
     }
   },
 });
-
-/** Returns the address of the Instance that the app is signed in to now: in the web app, its own. */
-export function currentInstanceUrl(): string {
-  return client.getConfig().baseUrl ?? window.location.origin;
-}
 
 /** The Playback Session of a Player that has it, whose Screen is this one. */
 export interface PlayingScreen {
