@@ -14,7 +14,9 @@ import {useSession, useSessionStore} from '@/session';
  */
 export default function SignIn() {
   const {session} = useSession();
-  const {address = session.instanceUrl} = useLocalSearchParams<{address?: string}>();
+  const params = useLocalSearchParams();
+  // An array when a link repeats the parameter
+  const address = typeof params.address === 'string' ? params.address : session.instanceUrl;
   // Another form for another address, as a form's fields only start with it
   return <SignInForm key={address} address={address} />;
 }

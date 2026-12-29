@@ -6,12 +6,15 @@
 import type {QueryClient} from '@tanstack/react-query';
 import {
   type AppSession,
+  type Auth,
   type Credentials,
   client,
   getInstanceOptions,
+  hasCode,
   loginToken,
   logout,
   signInWithLink,
+  UnexpectedError,
 } from '@watchclub/api';
 import {forgetCurrentUser, setCurrentUser} from '@watchclub/core/accounts/current-user';
 import {getBundleOrigin} from 'expo/internal/bundle-origin';
@@ -85,15 +88,23 @@ export class SessionStore {
 
   /**
    * Signs in to the Instance with the token of an App Sign-In Link, which then stops working, and keeps
-   * the User signed in on this device.
+   * the User signed in on this device. Returns whether it did: false when the link no longer works.
    */
-  async signInWithLink(instanceUrl: string, linkToken: string): Promise<void> {
-    const {data} = await signInWithLink({
+  async signInWithLink(instanceUrl: string, linkToken: string): Promise<boolean> {
+    const {data, error, response} = await signInWithLink({
       baseUrl: instanceUrl,
       body: {token: linkToken},
-      throwOnError: true,
     });
+    if (hasCode(error, 'link_no_longer_works')) {
+      return false;
+    }
+    if (error !== undefined) {
+      // Without the API's code: `unauthorized` would sign the User out of the Instance they're on, which
+      // may not be the link's
+      throw new UnexpectedError({cause: error}, response?.status);
+    }
     await this.replaceSession(instanceUrl, data);
+    return true;
   }
 
   /**
@@ -106,7 +117,8 @@ export class SessionStore {
     await secureStore.setItemAsync(tokenKey(instanceUrl), token);
     await secureStore.setItemAsync(INSTANCE_URL_KEY, instanceUrl);
     if (last?.instanceUrl && last.instanceUrl !== instanceUrl) {
-      await secureStore.deleteItemAsync(tokenKey(last.instanceUrl));
+      // The new session is saved: a token left behind matters less than signing in
+      await secureStore.deleteItemAsync(tokenKey(last.instanceUrl)).catch(() => undefined);
     }
     if (last?.instanceUrl && last.token !== null) {
       // In the background, as that Instance may be down, and to it, whatever the client's settings are
@@ -185,7 +197,7 @@ function configureClient(instanceUrl: string | null, token: string | null) {
 
 /** Returns the API client's `auth` setting that sends the session token, as the app has no cookie. */
 function bearerAuth(token: string | null) {
-  return ({scheme}: {scheme?: string}) => (scheme === 'bearer' ? (token ?? undefined) : undefined);
+  return ({scheme}: Auth) => (scheme === 'bearer' ? (token ?? undefined) : undefined);
 }
 
 /**

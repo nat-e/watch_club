@@ -3,11 +3,14 @@ import {
   type CurrentUser,
   getInstance,
   getInstanceOptions,
+  hasCode,
   type Instance,
   sendBookToKindle,
+  UnexpectedError,
 } from '@watchclub/api';
 import {currentUserQuery} from '@watchclub/core/accounts/current-user';
 import {myRequestsQuery} from '@watchclub/core/requests/requests';
+import * as secureStore from 'expo-secure-store';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {SessionStore} from '@/session-store';
 
@@ -151,6 +154,7 @@ afterEach(() => {
   storage.clear();
   bundle.origin = null;
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe('SessionStore', () => {
@@ -309,7 +313,7 @@ describe('SessionStore', () => {
     const queryClient = new QueryClient();
     const store = await startApp(queryClient);
 
-    await store.signInWithLink(INSTANCE, LINK_TOKEN);
+    await expect(store.signInWithLink(INSTANCE, LINK_TOKEN)).resolves.toBe(true);
 
     expect(store.getSession()).toEqual({instanceUrl: INSTANCE, token: 'token-1'});
     expect(queryClient.getQueryData(currentUserQuery.queryKey)).toEqual(BOB);
@@ -333,7 +337,9 @@ describe('SessionStore', () => {
     fakeApi();
     const store = await signedIn();
     const sessions: unknown[] = [];
-    store.subscribe(() => sessions.push(store.getSession()));
+    store.subscribe(() => {
+      sessions.push(store.getSession());
+    });
 
     await store.signInWithLink(INSTANCE, LINK_TOKEN);
 
@@ -362,13 +368,40 @@ describe('SessionStore', () => {
     const received = fakeApi();
     const store = await signedIn();
 
-    await expect(store.signInWithLink(OTHER_INSTANCE, 'used')).rejects.toMatchObject({
-      code: 'link_no_longer_works',
-    });
+    await expect(store.signInWithLink(OTHER_INSTANCE, 'used')).resolves.toBe(false);
 
     expect(store.getSession()).toEqual({instanceUrl: INSTANCE, token: 'token-1'});
     // Without the current session's token, which is another Instance's
     expect(received.at(-1)).toEqual({url: `${OTHER_INSTANCE}/api/app-sign-in`, token: undefined});
+  });
+
+  it("doesn't take the refusal of a link's Instance for the end of the current session", async () => {
+    fakeApi();
+    const store = await signedIn();
+    vi.stubGlobal('fetch', () =>
+      Promise.resolve(Response.json({code: 'unauthorized', message: 'Signed out'}, {status: 401})),
+    );
+
+    const error = await store.signInWithLink(OTHER_INSTANCE, LINK_TOKEN).catch(e => e);
+
+    expect(error).toBeInstanceOf(UnexpectedError);
+    // The query client signs the User out for any error with this code
+    expect(hasCode(error, 'unauthorized')).toBe(false);
+    expect(store.getSession()).toEqual({instanceUrl: INSTANCE, token: 'token-1'});
+  });
+
+  it("signs in even when the device can't delete the last Instance's token", async () => {
+    fakeApi();
+    const store = await signedIn();
+    vi.spyOn(secureStore, 'deleteItemAsync').mockRejectedValueOnce(new Error('the storage failed'));
+
+    await store.signInWithLink(OTHER_INSTANCE, LINK_TOKEN);
+
+    expect(store.getSession()).toEqual({instanceUrl: OTHER_INSTANCE, token: 'token-2'});
+    expect((await startApp()).getSession()).toEqual({
+      instanceUrl: OTHER_INSTANCE,
+      token: 'token-2',
+    });
   });
 
   it('tells its listeners about each change until they unsubscribe', async () => {

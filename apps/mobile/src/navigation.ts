@@ -9,14 +9,6 @@ export function goBackOrHome(): void {
   }
 }
 
-/** Goes to Home and closes every other screen, such as those of a session that just ended. */
-export function goToHome(): void {
-  if (router.canDismiss()) {
-    router.dismissAll();
-  }
-  router.replace('/');
-}
-
 /**
  * Returns the name of the route below this one in a stack, which it's over or is about to open over,
  * or undefined for the stack's first screen.
