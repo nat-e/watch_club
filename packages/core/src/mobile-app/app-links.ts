@@ -6,21 +6,13 @@
 /** A system the mobile app is made for. iPads run the iPhone's app. */
 export type MobilePlatform = 'android' | 'ios';
 
-/**
- * Returns the URL that downloads the platform's app, in the version that matches the Instance's, or
- * null for iPhones and iPads, whose app isn't available yet.
- */
-export function appDownloadUrl(platform: MobilePlatform, version: string): string | null {
-  switch (platform) {
-    // GitHub's "latest" address would skip our releases, which are marked as pre-releases
-    case 'android':
-      return `https://github.com/nat-e/watch_club/releases/download/v${version}/watchclub-${version}.apk`;
-    case 'ios':
-      return null;
-  }
+/** Returns the URL that downloads the Android app, in this version, which is the Instance's. */
+export function androidDownloadUrl(version: string): string {
+  // GitHub's "latest" address would skip our releases, which are marked as pre-releases
+  return `https://github.com/nat-e/watch_club/releases/download/v${version}/watchclub-${version}.apk`;
 }
 
-/** Where the app signs in once it opens, and where the browser goes when it can't open it. */
+/** The Instance that the app signs in to once it opens, and the page for when it can't open. */
 interface AppSignInDestination {
   /** The Instance's address, such as `https://watchclub.example.com` */
   instanceUrl: string;

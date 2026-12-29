@@ -3,7 +3,6 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./accounts/app-sign-in-links": "./src/accounts/app-sign-in-links.ts",
     "./accounts/avatars": "./src/accounts/avatars.ts",
     "./accounts/preferences": "./src/accounts/preferences.ts",
     "./accounts/current-user": "./src/accounts/current-user.ts",

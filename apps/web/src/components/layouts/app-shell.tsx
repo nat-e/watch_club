@@ -10,7 +10,7 @@ import * as icons from 'lucide-react';
 import {type ReactNode, useEffect} from 'react';
 import {useTranslation} from 'react-i18next';
 import {toast} from 'sonner';
-import {GetAppDialog, useGetApp} from '@/components/accounts/get-app-dialog';
+import {useGetApp} from '@/components/accounts/get-app-dialog';
 import {UserAvatar} from '@/components/accounts/user-avatar';
 import {ScreenBar} from '@/components/playback-sessions/screen-bar';
 import {
@@ -293,7 +293,7 @@ function UserMenu({user}: {user: CurrentUser}) {
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      <GetAppDialog {...dialog} />
+      {dialog}
     </>
   );
 }
