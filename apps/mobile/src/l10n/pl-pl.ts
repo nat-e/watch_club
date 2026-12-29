@@ -46,6 +46,15 @@ export default {
     title: 'Nie możemy połączyć się z twoim klubem WatchClub',
     tryAgain: 'Spróbuj ponownie',
   },
+  update: {
+    description:
+      'Twój klub WatchClub działa już w wersji {{version}}. Zaktualizuj aplikację, aby mieć tę samą.',
+    later: 'Później',
+    title: 'Dostępna aktualizacja',
+    update: 'Zaktualizuj',
+    updateApp: 'Zaktualizuj aplikację',
+    version: 'Wersja {{version}}',
+  },
   you: {
     photosRefused:
       'Nie możemy otworzyć twoich zdjęć. Zezwól aplikacji WatchClub na dostęp do nich w ustawieniach telefonu.',

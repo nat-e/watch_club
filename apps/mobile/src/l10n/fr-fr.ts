@@ -45,6 +45,15 @@ export default {
     title: "On n'arrive pas à joindre ton WatchClub",
     tryAgain: 'Réessayer',
   },
+  update: {
+    description:
+      "Ton WatchClub est passé à la version {{version}}. Mets l'application à jour pour avoir la même.",
+    later: 'Plus tard',
+    title: 'Mise à jour disponible',
+    update: 'Mettre à jour',
+    updateApp: "Mettre l'application à jour",
+    version: 'Version {{version}}',
+  },
   you: {
     photosRefused:
       "On n'arrive pas à ouvrir tes photos. Autorise WatchClub à y accéder dans les réglages de ton téléphone.",
