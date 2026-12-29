@@ -89,7 +89,10 @@ test('A User signs in, changes their language, then signs out', async ({
         // The toast of the saved language covers the avatar for 4 seconds and takes the taps, but UI
         // Automator doesn't see toasts: the test can't wait until it leaves
         await expect(async () => {
-          await frenchAvatar.tap();
+          // You can still be opening from the last tap, over the avatar
+          if (await frenchAvatar.isVisible()) {
+            await frenchAvatar.tap({timeout: 2_000});
+          }
           await expect(signOut).toBeVisible({timeout: 5_000});
         }).toPass({timeout: 30_000});
       } else {
@@ -104,7 +107,8 @@ test('A User signs in, changes their language, then signs out', async ({
   if (platform !== 'web') {
     await test.step('The link asks to sign in first', async () => {
       await device.openLink('watchclub://settings/language');
-      await expect(button('Sign in')).toBeVisible();
+      // The link can open the sign-in screen again, which shows two buttons while it slides in
+      await expect(button('Sign in')).toHaveCount(1);
       await expect(screenTitle('Language')).not.toBeVisible();
     });
   }

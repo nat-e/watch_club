@@ -273,15 +273,20 @@ export const test = base.extend<AppFixtures, object, typeof config>({
 
   // biome-ignore lint/correctness/noEmptyPattern: e2e reads the fixtures it needs from the pattern
   startMailServer: async ({}, use) => {
+    // The whole test stack shares the setting, which a test whose clean-up failed leaves on
+    await turnOffMailServer();
+
     let mailServer: FakeMailServer | undefined;
     await use(async () => {
       mailServer = await startFakeMailServer();
       await setUpMailServer(mailServer.port);
       return mailServer;
     });
-    if (mailServer !== undefined) {
+
+    try {
       await turnOffMailServer();
-      mailServer.stop();
+    } finally {
+      mailServer?.stop();
     }
   },
 

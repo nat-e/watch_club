@@ -42,23 +42,27 @@ test('Home follows what everyone watches, and shows what is new', {timeout: 300_
   });
 
   await test.step("Watching Now shows the User's own TV, until it stops", async () => {
+    const screenBar = screen.getByRole(contentRole, new RegExp(`${TV_SHOW.title}.*Living Room`));
     const tv = await playOnScreen(PLAY);
     // An Emulator that just started is slow to show changes. Scrolling before the Screen bar shows
     // would go past the row
-    await expect(
-      screen.getByRole(contentRole, new RegExp(`${TV_SHOW.title}.*Living Room`)),
-    ).toBeVisible({timeout: 30_000});
+    await expect(screenBar).toBeVisible({timeout: 30_000});
     await screen.scrollTo('top');
     await screen.scrollUntilVisible(watchingNow('You'));
 
     tv.disconnect();
     await expect(watchingNow('You')).not.toBeVisible({timeout: 30_000});
+    // It moves the tab bar as it leaves
+    await expect(screenBar).not.toBeVisible();
   });
 
   await test.step('Continue Watching asks which version to play', async () => {
-    await finishEpisode(user, tvShowEpisode(1));
+    // Before the row shows: a list that still bounces takes the tap for itself
     await screen.scrollTo('top');
-    await button('Play S01E02').tap();
+    await finishEpisode(user, tvShowEpisode(1));
+    const playButton = button('Play S01E02');
+    await expect(playButton).toBeVisible();
+    await playButton.tap();
     await expect(screen.getByRole('radio')).toHaveCount(2);
     await closePopup();
   });
