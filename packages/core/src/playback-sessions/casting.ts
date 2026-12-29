@@ -8,7 +8,8 @@ import {useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useCurrentUser} from '../accounts/current-user';
 import type {ReadyStream, StreamPlayback} from '../playback/player';
-import type {ScreenPlayer} from './screen';
+import {currentInstanceUrl} from './playback-session';
+import type {ScreenCredentials, ScreenPlayer} from './screen';
 
 /** The time a TV has to take over once the User picked it: it may not reach the Instance */
 const CONNECT_TIMEOUT_MS = 20_000;
@@ -28,8 +29,8 @@ export interface CastSender {
 export interface TvLink {
   /** As Google Cast names it, such as Living Room */
   tvName: string;
-  /** Sends the TV this Instance's address, with the token that connects it */
-  sendToken: (token: string) => Promise<void>;
+  /** Sends the TV the token that connects it, with the address of the Instance that gave it */
+  sendCredentials: (credentials: ScreenCredentials) => Promise<void>;
   /** Closes the receiver page */
   end: () => void;
 }
@@ -116,13 +117,9 @@ export function createCaster(sender: CastSender, {onConnecting, onFailed}: Caste
         }
       }, CONNECT_TIMEOUT_MS);
 
-      const {data} = await cast({
-        // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
-        body: {screen_id: stream.screen.id, tv_name: tv.tvName, ...shown},
-        throwOnError: true,
-      });
+      const tvCredentials = await requestTvCredentials(stream.screen, tv.tvName, shown);
       if (isCurrent()) {
-        await tv.sendToken(data.token);
+        await tv.sendCredentials(tvCredentials);
       }
     } catch {
       if (isCurrent()) {
@@ -150,6 +147,30 @@ export function createCaster(sender: CastSender, {onConnecting, onFailed}: Caste
       currentAttempt = null;
     },
   };
+}
+
+/**
+ * Asks the Player's Instance for the credentials of the TV, to go on with what the Player shows. Throws
+ * once the app signed in to another Instance.
+ */
+async function requestTvCredentials(
+  screen: CastingPlayer['stream']['screen'],
+  tvName: string,
+  shown: PlayerSnapshot,
+): Promise<ScreenCredentials> {
+  const {instanceUrl} = screen.credentials;
+  // The app's session token signs this request, and must not reach another Instance than its own
+  if (currentInstanceUrl() !== instanceUrl) {
+    throw new Error('The app signed in to another Instance than the Player');
+  }
+
+  const {data} = await cast({
+    baseUrl: instanceUrl,
+    // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+    body: {screen_id: screen.id, tv_name: tvName, ...shown},
+    throwOnError: true,
+  });
+  return {instanceUrl, token: data.token};
 }
 
 /** Returns what the Player shows, or what it's about to while its video loads. */

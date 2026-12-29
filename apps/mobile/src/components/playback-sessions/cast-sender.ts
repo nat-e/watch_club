@@ -13,7 +13,8 @@ import {googleCast} from '@/modules/google-cast';
 export const NATIVE_CAST_SENDER: CastSender = {
   isAvailable: async () => {
     // The TV loads WatchClub from this address, and only accepts HTTPS
-    const canTvLoadInstance = __DEV__ || instanceUrl().startsWith('https://');
+    const instanceUrl = client.getConfig().baseUrl ?? '';
+    const canTvLoadInstance = __DEV__ || instanceUrl.startsWith('https://');
     // An app on a TV has no other TV to cast to
     return (
       googleCast !== null && !Platform.isTV && canTvLoadInstance && (await googleCast.isAvailable())
@@ -30,8 +31,8 @@ export const NATIVE_CAST_SENDER: CastSender = {
 
     return {
       tvName,
-      sendToken: token => {
-        const message: CastMessage = {origin: instanceUrl(), token};
+      sendCredentials: ({instanceUrl, token}) => {
+        const message: CastMessage = {origin: instanceUrl, token};
         return sdk.sendMessage(CAST_NAMESPACE, JSON.stringify(message));
       },
       end: () => {
@@ -40,8 +41,3 @@ export const NATIVE_CAST_SENDER: CastSender = {
     };
   },
 };
-
-/** Returns the address of the Instance the User is signed in to. */
-function instanceUrl(): string {
-  return client.getConfig().baseUrl ?? '';
-}

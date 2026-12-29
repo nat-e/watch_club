@@ -143,7 +143,7 @@ const playMediaFileMutation = mutationOptions({
 });
 
 /** Returns the address of the Instance that the app is signed in to now: in the web app, its own. */
-function currentInstanceUrl(): string {
+export function currentInstanceUrl(): string {
   return client.getConfig().baseUrl ?? window.location.origin;
 }
 

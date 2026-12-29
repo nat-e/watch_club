@@ -8,7 +8,8 @@ import {
   type TvLink,
 } from '../../src/playback-sessions/casting';
 
-client.setConfig({baseUrl: 'https://watchclub.example.com'});
+const INSTANCE_URL = 'https://watchclub.example.com';
+const OTHER_INSTANCE_URL = 'https://other.example.com';
 
 /** The casts the API received */
 let received: PlayerCast[];
@@ -18,7 +19,7 @@ let answer: () => Promise<Response>;
 
 const tv = {
   tvName: 'Living Room',
-  sendToken: vi.fn<TvLink['sendToken']>(async () => undefined),
+  sendCredentials: vi.fn<TvLink['sendCredentials']>(async () => undefined),
   end: vi.fn<TvLink['end']>(),
 };
 const connect = vi.fn<CastSender['connect']>();
@@ -37,7 +38,7 @@ const CASTING: CastingPlayer = {
     startingTracks: {audio_track_id: 'starting-audio', text_track_id: 'starting-text'},
     screen: {
       id: 'this-player',
-      credentials: {instanceUrl: 'https://watchclub.example.com', token: 'token'},
+      credentials: {instanceUrl: INSTANCE_URL, token: 'token'},
       link: {
         control: () => () => undefined,
         shown: () => null,
@@ -61,6 +62,7 @@ let caster: Caster;
 beforeEach(() => {
   vi.useFakeTimers();
   vi.clearAllMocks();
+  client.setConfig({baseUrl: INSTANCE_URL});
   received = [];
   answer = async () => Response.json({token: 'tv-token'});
   hasSession.mockResolvedValue(true);
@@ -116,7 +118,10 @@ describe('createCaster', () => {
         // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
       },
     ]);
-    expect(tv.sendToken).toHaveBeenCalledExactlyOnceWith('tv-token');
+    expect(tv.sendCredentials).toHaveBeenCalledExactlyOnceWith({
+      instanceUrl: INSTANCE_URL,
+      token: 'tv-token',
+    });
     expect(setIsCasting.mock.calls).toEqual([[true]]);
   });
 
@@ -231,7 +236,7 @@ describe('createCaster', () => {
 
     await caster.cast(CASTING);
 
-    expect(tv.sendToken).toHaveBeenCalledOnce();
+    expect(tv.sendCredentials).toHaveBeenCalledOnce();
   });
 
   it('goes on in the Player when the User cancels, without an error', async () => {
@@ -274,8 +279,37 @@ describe('createCaster', () => {
     answerNow();
     await casting;
 
-    expect(tv.sendToken).not.toHaveBeenCalled();
+    expect(tv.sendCredentials).not.toHaveBeenCalled();
     expect(onFailed).not.toHaveBeenCalled();
+  });
+
+  it('keeps the token with its Instance when the app signs in to another one meanwhile', async () => {
+    answer = async () => {
+      client.setConfig({baseUrl: OTHER_INSTANCE_URL});
+      return Response.json({token: 'tv-token'});
+    };
+
+    await caster.cast(CASTING);
+
+    expect(tv.sendCredentials).toHaveBeenCalledExactlyOnceWith({
+      instanceUrl: INSTANCE_URL,
+      token: 'tv-token',
+    });
+  });
+
+  it('asks no Instance once the app signed in to another one, as the User picked a TV', async () => {
+    connect.mockImplementation(async () => {
+      client.setConfig({baseUrl: OTHER_INSTANCE_URL});
+      return tv;
+    });
+
+    await caster.cast(CASTING);
+
+    expect(received).toEqual([]);
+    expect(tv.sendCredentials).not.toHaveBeenCalled();
+    expect(tv.end).toHaveBeenCalledOnce();
+    expect(player.play).toHaveBeenCalledOnce();
+    expect(onFailed).toHaveBeenCalledOnce();
   });
 
   it('goes on in the Player at once when the API refuses', async () => {

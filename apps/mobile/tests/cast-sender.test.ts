@@ -63,11 +63,16 @@ describe('connect', () => {
     expect(googleCast.connect).toHaveBeenLastCalledWith('8DEDC147');
   });
 
-  it('sends the TV the address of the Instance with the token', async () => {
+  it('sends the TV the token with the address of the Instance that gave it', async () => {
     googleCast.connect.mockResolvedValue('Living Room');
 
     const tv = await NATIVE_CAST_SENDER.connect();
-    await tv?.sendToken('tv-token');
+    // The app signed in to another Instance since
+    client.setConfig({baseUrl: 'https://other.example.com'});
+    await tv?.sendCredentials({
+      instanceUrl: 'https://watchclub.example.com',
+      token: 'tv-token',
+    });
 
     expect(tv?.tvName).toBe('Living Room');
     expect(googleCast.sendMessage).toHaveBeenCalledWith(
