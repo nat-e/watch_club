@@ -69,9 +69,9 @@ export default {
     passwordHint: 'Gmail needs an app password.',
     passwordKeepHint: 'Leave this empty to keep the current password.',
     port: 'Port',
-    portInvalid: 'Enter a number',
+    portInvalid: 'Enter a number between 1 and 65535',
     save: 'Save',
-    saved: 'Email settings updated.',
+    saved: 'Email settings saved.',
     saving: 'Checking…',
     securities: {
       none: 'None',
@@ -87,6 +87,9 @@ export default {
     title: 'Email',
     turnedOff: 'Email turned off.',
     turnOff: 'Turn off',
+    turnOffDescription:
+      "Nobody can send books to a Kindle until you set up email again. We'll forget these settings, including the password. Everyone's Kindles stay connected.",
+    turnOffTitle: 'Turn off email',
     username: 'Username',
     usernameHint: 'Leave this empty if your server needs no sign-in.',
   },

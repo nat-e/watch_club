@@ -4,9 +4,11 @@ import {
   type MailServerProblem,
   setUpMailServerMutation,
   turnOffMailServerMutation,
-} from '@watchclub/core/mail-server';
+} from '@watchclub/core/mail-server/mail-server';
+import {useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {toast} from 'sonner';
+import {DeleteDialog} from '@/components/delete-dialog';
 import {useAppForm} from '@/components/forms/form';
 import {SelectField} from '@/components/forms/select-field';
 import {SettingsSection} from '@/components/layouts/settings-section';
@@ -52,6 +54,7 @@ export function MailServerSection({mailServer}: {mailServer: MailServer | null})
   const {t} = useTranslation(['web', 'core']);
   const setUp = useMutation(setUpMailServerMutation);
   const turnOff = useMutation(turnOffMailServerMutation);
+  const [isTurningOff, setIsTurningOff] = useState(false);
   const hasSavedPassword = mailServer !== null && mailServer.username !== null;
 
   const problemError = (problem: MailServerProblem) => {
@@ -196,16 +199,8 @@ export function MailServerSection({mailServer}: {mailServer: MailServer | null})
             {mailServer !== null && (
               <Button
                 variant="ghost"
-                disabled={turnOff.isPending}
                 onClick={() => {
-                  turnOff.mutate(undefined, {
-                    onSuccess: () => {
-                      toast.success(t($ => $.web.mailServer.turnedOff));
-                    },
-                    onError: () => {
-                      toast.error(t($ => $.core.errors.somethingWentWrong));
-                    },
-                  });
+                  setIsTurningOff(true);
                 }}
               >
                 {t($ => $.web.mailServer.turnOff)}
@@ -214,6 +209,15 @@ export function MailServerSection({mailServer}: {mailServer: MailServer | null})
           </div>
         </form.Form>
       </form.AppForm>
+      <DeleteDialog
+        title={t($ => $.web.mailServer.turnOffTitle)}
+        confirmLabel={t($ => $.web.mailServer.turnOff)}
+        description={t($ => $.web.mailServer.turnOffDescription)}
+        deletedMessage={t($ => $.web.mailServer.turnedOff)}
+        onDelete={() => turnOff.mutateAsync()}
+        open={isTurningOff}
+        onOpenChange={setIsTurningOff}
+      />
     </SettingsSection>
   );
 }

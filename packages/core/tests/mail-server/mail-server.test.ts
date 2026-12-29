@@ -1,9 +1,9 @@
 import {MutationObserver} from '@tanstack/react-query';
 import {client, type MailServerSettings} from '@watchclub/api';
 import {afterEach, expect, it, vi} from 'vitest';
-import {kindlesQuery} from '../src/kindles/kindles';
-import {setUpMailServerMutation} from '../src/mail-server';
-import {createQueryClient} from '../src/query-client';
+import {kindlesQuery} from '../../src/kindles/kindles';
+import {setUpMailServerMutation} from '../../src/mail-server/mail-server';
+import {createQueryClient} from '../../src/query-client';
 
 client.setConfig({baseUrl: 'https://watchclub.example.com'});
 

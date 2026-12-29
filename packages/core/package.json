@@ -35,7 +35,7 @@
     "./library/media-files": "./src/library/media-files.ts",
     "./library/new-in-library": "./src/library/new-in-library.ts",
     "./library/track-corrections": "./src/library/track-corrections.ts",
-    "./mail-server": "./src/mail-server.ts",
+    "./mail-server/mail-server": "./src/mail-server/mail-server.ts",
     "./playback/forced-subtitles": "./src/playback/forced-subtitles.ts",
     "./playback/markers": "./src/playback/markers.ts",
     "./playback/next-countdown": "./src/playback/next-countdown.ts",

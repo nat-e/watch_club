@@ -4,7 +4,7 @@
  */
 import {mutationOptions, type QueryClient, queryOptions} from '@tanstack/react-query';
 import * as api from '@watchclub/api';
-import {kindlesQuery} from './kindles/kindles';
+import {kindlesQuery} from '../kindles/kindles';
 
 /** The query of the Mail Server's settings, without its password, or null until it's set up. */
 export const mailServerQuery = queryOptions(api.getMailServerOptions());

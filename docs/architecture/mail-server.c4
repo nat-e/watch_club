@@ -4,7 +4,7 @@ model {
     mailServer = component 'Mail Server' {
       description 'The Mail Server that the Instance Administrator sets up, with its encrypted password, and sending an email through it'
       link ../../apps/server/src/domain/mail_server.rs 'Server code'
-      link ../../packages/core/src/mail-server.ts 'Apps code'
+      link ../../packages/core/src/mail-server 'Apps code'
     }
   }
 

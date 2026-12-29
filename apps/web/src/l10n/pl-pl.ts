@@ -71,9 +71,9 @@ export default {
     passwordHint: 'Gmail wymaga hasła do aplikacji.',
     passwordKeepHint: 'Zostaw puste, aby zachować obecne hasło.',
     port: 'Port',
-    portInvalid: 'Wpisz liczbę',
+    portInvalid: 'Wpisz liczbę od 1 do 65535',
     save: 'Zapisz',
-    saved: 'Zaktualizowano ustawienia poczty.',
+    saved: 'Zapisano ustawienia poczty.',
     saving: 'Sprawdzanie…',
     securities: {
       none: 'Brak',
@@ -89,6 +89,9 @@ export default {
     title: 'E-mail',
     turnedOff: 'Wyłączono pocztę.',
     turnOff: 'Wyłącz',
+    turnOffDescription:
+      'Nikt nie będzie mógł wysyłać książek na Kindle, dopóki nie skonfigurujesz poczty ponownie. Zapomnimy te ustawienia, w tym hasło. Połączone Kindle pozostaną na kontach użytkowników.',
+    turnOffTitle: 'Wyłącz pocztę',
     username: 'Nazwa użytkownika',
     usernameHint: 'Zostaw puste, jeśli serwer nie wymaga logowania.',
   },

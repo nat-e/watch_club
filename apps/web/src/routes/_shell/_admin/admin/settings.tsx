@@ -7,7 +7,7 @@ import {
   renameInstanceMutation,
   useInstanceName,
 } from '@watchclub/core/instance';
-import {mailServerQuery} from '@watchclub/core/mail-server';
+import {mailServerQuery} from '@watchclub/core/mail-server/mail-server';
 import {useTranslation} from 'react-i18next';
 import {toast} from 'sonner';
 import {useAppForm} from '@/components/forms/form';

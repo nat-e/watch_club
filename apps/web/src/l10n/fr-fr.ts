@@ -71,9 +71,9 @@ export default {
     passwordHint: "Gmail demande un mot de passe d'application.",
     passwordKeepHint: 'Laisse ce champ vide pour garder le mot de passe actuel.',
     port: 'Port',
-    portInvalid: 'Saisis un nombre',
+    portInvalid: 'Saisis un nombre entre 1 et 65535',
     save: 'Enregistrer',
-    saved: "Paramètres d'e-mail mis à jour.",
+    saved: 'Paramètres e-mail enregistrés.',
     saving: 'Vérification…',
     securities: {
       none: 'Aucune',
@@ -89,6 +89,9 @@ export default {
     title: 'E-mail',
     turnedOff: 'E-mail désactivé.',
     turnOff: 'Désactiver',
+    turnOffDescription:
+      "Personne ne pourra envoyer de livres sur un Kindle tant que tu n'auras pas reconfiguré l'e-mail. On oubliera ces paramètres, y compris le mot de passe. Les Kindle de chacun restent connectés.",
+    turnOffTitle: "Désactiver l'e-mail",
     username: "Nom d'utilisateur",
     usernameHint: "Laisse ce champ vide si ton serveur ne demande pas d'identifiants.",
   },
