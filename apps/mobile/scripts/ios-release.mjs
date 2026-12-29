@@ -36,14 +36,10 @@ async function buildUnsignedArchive() {
   // Only loaded here, so that uploading can never load a package through it
   const {buildNativeApp} = await import('./native-build.mjs');
 
-  checkEntitlements();
+  exitIfAppHasEntitlements();
 
-  // Sentry's build phases would upload the source maps and symbols, and fail without a token
-  process.env.SENTRY_DISABLE_AUTO_UPLOAD = 'true';
   process.env.IOS_BUILD_NUMBER = currentBuildNumber();
 
-  // Moving a new archive over an old one fails
-  rmSync(UNSIGNED_ARCHIVE, {recursive: true, force: true});
   buildNativeApp({
     platform: 'ios',
     command: [
@@ -58,7 +54,7 @@ async function buildUnsignedArchive() {
     destination: UNSIGNED_ARCHIVE,
   });
 
-  checkPrivacyManifests();
+  exitIfSdWebImageLacksItsPrivacyManifest();
 }
 
 /**
@@ -74,7 +70,7 @@ function currentBuildNumber() {
  * signature, so signing an unsigned archive would silently leave them out. To add one, first sign the
  * archive with them and no identity: `codesign --sign - --entitlements`.
  */
-function checkEntitlements() {
+function exitIfAppHasEntitlements() {
   const config = JSON.parse(
     execFileSync('expo', ['config', '--type', 'introspect', '--json'], {
       cwd: APP_ROOT,
@@ -92,7 +88,9 @@ function checkEntitlements() {
  * app without it. Expo's precompiled copy leaves it out, so package.json has the packages that use it
  * built from source.
  */
-function checkPrivacyManifests() {
+function exitIfSdWebImageLacksItsPrivacyManifest() {
+  // TODO: remove `buildFromSource` from package.json and this check once Expo's precompiled SDWebImage
+  // has its privacy manifest. Expo has no issue about it yet
   const appFolder = path.join(UNSIGNED_ARCHIVE, 'Products/Applications/WatchClub.app');
   if (globSync('**/SDWebImage.bundle/PrivacyInfo.xcprivacy', {cwd: appFolder}).length === 0) {
     exitWithError("SDWebImage's privacy manifest is missing from the app");
