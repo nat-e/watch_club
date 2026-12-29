@@ -37,7 +37,7 @@ const CASTING: CastingPlayer = {
     startingTracks: {audio_track_id: 'starting-audio', text_track_id: 'starting-text'},
     screen: {
       id: 'this-player',
-      token: 'token',
+      credentials: {instanceUrl: 'https://watchclub.example.com', token: 'token'},
       link: {
         control: () => () => undefined,
         shown: () => null,

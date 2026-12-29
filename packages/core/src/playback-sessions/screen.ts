@@ -4,13 +4,12 @@
  *
  * Without React, as the TV's code uses it too.
  */
-import {
-  apiUrl,
-  type LastPlaying,
-  type ScreenCommand,
-  type ScreenMessage,
-  type ScreenReport,
-  type ShownPlayback,
+import type {
+  LastPlaying,
+  ScreenCommand,
+  ScreenMessage,
+  ScreenReport,
+  ShownPlayback,
 } from '@watchclub/api';
 import {keepConnected} from '../keep-connected';
 
@@ -49,10 +48,20 @@ export interface ScreenPlayer {
 /** The command to play a Media File. */
 export type OpenCommand = Extract<ScreenCommand, {kind: 'open'}>;
 
-/** A Screen's side of its link. */
-export interface ScreenOptions {
+/**
+ * The token that signs what a Screen asks, with the Instance that gave it: together, as the app can sign in
+ * to another Instance while the Screen still plays.
+ */
+export interface ScreenCredentials {
+  /** The Instance's address, such as `https://watchclub.example.com` */
+  instanceUrl: string;
   /** The Screen token, from the answer to Play, or from the device that cast */
   token: string;
+}
+
+/** A Screen's side of its link. */
+export interface ScreenOptions {
+  credentials: ScreenCredentials;
   /**
    * Whether it connects at once, for a Chromecast, which first has to hear what to play. The others wait
    * until their player can say what it shows
@@ -93,19 +102,14 @@ interface SentPlayback {
   sentAt: number;
 }
 
-/**
- * Links the Screen to the Instance that the app is signed in to now, which gave it its token. It connects
- * again by itself when it loses its connection.
- */
+/** Links the Screen to its Instance. It connects again by itself when it loses its connection. */
 export function connectScreen({
-  token,
+  credentials,
   connectsAtOnce = false,
   onOpen,
   onStop,
   onReleased,
 }: ScreenOptions): ScreenLink {
-  // The same each time it connects, as the app can sign in to another Instance before the link closes
-  const url = socketUrl(`/api/screen?token=${encodeURIComponent(token)}`);
   let player: ScreenPlayer | null = null;
   let socket: ScreenSocket | null = null;
   let lastSent: SentPlayback | null = null;
@@ -119,7 +123,7 @@ export function connectScreen({
     if (socket !== null || isAway || isClosed || !canConnect) {
       return;
     }
-    socket = openSocket(url, {
+    socket = openSocket(socketUrl(credentials), {
       // The server may know nothing of the Screen
       onConnected: () => {
         lastSent = null;
@@ -303,10 +307,8 @@ function openSocket(
   };
 }
 
-/** Returns the URL of a socket of the Instance. */
-function socketUrl(path: string): string {
-  const url = apiUrl(path);
-  // The web app has no other address for the API than its own
-  const absoluteUrl = url === path ? `${window.location.origin}${path}` : url;
-  return absoluteUrl.replace(/^http/, 'ws');
+/** Returns the URL of the Screen's socket on its Instance. */
+function socketUrl({instanceUrl, token}: ScreenCredentials): string {
+  const url = new URL(`/api/screen?token=${encodeURIComponent(token)}`, instanceUrl);
+  return url.toString().replace(/^http/, 'ws');
 }

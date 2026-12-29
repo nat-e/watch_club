@@ -1,4 +1,4 @@
-import {client, type Marker, type ScreenPosition} from '@watchclub/api';
+import type {Marker, ScreenPosition} from '@watchclub/api';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {
   createPositionReporter,
@@ -20,7 +20,6 @@ let answer: () => Promise<Response>;
 const handlePlayingElsewhere = vi.fn<() => void>();
 
 beforeEach(() => {
-  client.setConfig({baseUrl: INSTANCE});
   received = [];
   requestedUrls = [];
   handlePlayingElsewhere.mockClear();
@@ -48,7 +47,7 @@ function reporterFrom(startAt: number, creditsStart?: number): PositionReporter 
   });
   return createPositionReporter(
     {
-      screenToken: 'screen-token',
+      credentials: {instanceUrl: INSTANCE, token: 'screen-token'},
       mediaFileId: 'file',
       startAt,
       markers: creditsStart === undefined ? [] : [credits(creditsStart)],
@@ -85,11 +84,10 @@ describe('createPositionReporter', () => {
     expect(received).toEqual([10, 20, 600, 30]);
   });
 
-  it('saves the last position on its Instance once the app signed in to another one', async () => {
+  it("saves the position on the Screen's Instance", async () => {
     const reporter = reporterFrom(0);
     reporter.handleTimeUpdate(4);
 
-    client.setConfig({baseUrl: 'https://other.example.com'});
     await reporter.savePosition();
 
     expect(requestedUrls).toEqual([`${INSTANCE}/api/screen/position`]);

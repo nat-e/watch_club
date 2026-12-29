@@ -1,9 +1,7 @@
-import {client, type Playback, type PlayerSnapshot} from '@watchclub/api';
+import type {Playback, PlayerSnapshot} from '@watchclub/api';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {type CafPlayer, createCafPlayer, type Place} from '@/tv/caf-player';
 import {FakeManager, FRAMEWORK, playbackOf} from './fake-caf';
-
-client.setConfig({baseUrl: 'https://watchclub.example.com'});
 
 // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
 
@@ -18,7 +16,10 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.stubGlobal('cast', {framework: FRAMEWORK});
   manager = new FakeManager();
-  player = createCafPlayer(manager.asPlayerManager(), {onEnded, onFailed});
+  player = createCafPlayer(manager.asPlayerManager(), 'https://watchclub.example.com', {
+    onEnded,
+    onFailed,
+  });
   player.onChange(onChange);
 });
 

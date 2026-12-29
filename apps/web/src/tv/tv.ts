@@ -8,7 +8,6 @@
  * turned off.
  */
 import {
-  client,
   hasCode,
   type LastPlaying,
   openMediaFile,
@@ -20,6 +19,7 @@ import {
   connectScreen,
   lastPlaying,
   type OpenCommand,
+  type ScreenCredentials,
 } from '@watchclub/core/playback-sessions/screen';
 import {
   createPositionReporter,
@@ -40,7 +40,7 @@ let stopCurrent: (() => void) | null = null;
 /** Plays what was cast, then what follows it, as the Remote asks, until it closes the page. */
 export function start(context: CastReceiverContext, {origin, token}: CastMessage): void {
   // The page is on another origin than the Instance
-  client.setConfig({baseUrl: origin});
+  const credentials: ScreenCredentials = {instanceUrl: origin, token};
 
   let playback: Playback | null = null;
   let reporter: PositionReporter | null = null;
@@ -50,7 +50,7 @@ export function start(context: CastReceiverContext, {origin, token}: CastMessage
   let openCount = 0;
   let isClosing = false;
 
-  const player = createCafPlayer(context.getPlayerManager(), {
+  const player = createCafPlayer(context.getPlayerManager(), origin, {
     onEnded: positionSeconds => {
       reporter?.handleTimeUpdate(positionSeconds);
       void playNext();
@@ -60,7 +60,7 @@ export function start(context: CastReceiverContext, {origin, token}: CastMessage
     },
   });
   const link = connectScreen({
-    token,
+    credentials,
     connectsAtOnce: true,
     onOpen: command => {
       void openCommanded(command);
@@ -141,7 +141,8 @@ export function start(context: CastReceiverContext, {origin, token}: CastMessage
     const answer = await askUntilAnswered(
       () =>
         openMediaFile({
-          auth: token,
+          baseUrl: credentials.instanceUrl,
+          auth: credentials.token,
           // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
           body: {media_file_id: mediaFileId, start_from: startFrom, last_playing: after},
           // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
@@ -161,7 +162,7 @@ export function start(context: CastReceiverContext, {origin, token}: CastMessage
     const startAt = positionSeconds ?? answer.start_seconds;
     reporter = createPositionReporter(
       {
-        screenToken: token,
+        credentials,
         mediaFileId,
         startAt,
         markers: answer.markers,

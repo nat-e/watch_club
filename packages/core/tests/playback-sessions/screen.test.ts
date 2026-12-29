@@ -1,21 +1,19 @@
-import {
-  client,
-  type PlayerSnapshot,
-  type PlayingTracks,
-  type ScreenReport,
-  type ShownPlayback,
-} from '@watchclub/api';
+import type {PlayerSnapshot, PlayingTracks, ScreenReport, ShownPlayback} from '@watchclub/api';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {
   connectScreen,
   type OpenCommand,
+  type ScreenCredentials,
   type ScreenLink,
   type ScreenOptions,
   type ScreenPlayer,
 } from '../../src/playback-sessions/screen';
 import {FakeSocket} from './fake-socket';
 
-client.setConfig({baseUrl: 'https://watchclub.example.com'});
+const CREDENTIALS: ScreenCredentials = {
+  instanceUrl: 'https://watchclub.example.com',
+  token: 'a token',
+};
 
 // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
 
@@ -80,7 +78,7 @@ let link: ScreenLink;
 
 /** Links a Screen, whose socket opens once it has something to show. */
 function connect(options: Partial<ScreenOptions> = {}): ScreenLink {
-  link = connectScreen({token: 'a token', onOpen, onStop, onReleased, ...options});
+  link = connectScreen({credentials: CREDENTIALS, onOpen, onStop, onReleased, ...options});
   return link;
 }
 
@@ -136,26 +134,13 @@ describe('connecting', () => {
     expect(FakeSocket.last().reports).toEqual([]);
   });
 
-  it("uses the web app's own address", () => {
-    client.setConfig({baseUrl: undefined});
-    vi.stubGlobal('window', {location: {origin: 'http://watchclub.localhost:4000'}});
-
-    connect({connectsAtOnce: true});
+  it('connects without encryption to an Instance without HTTPS', () => {
+    connect({
+      credentials: {...CREDENTIALS, instanceUrl: 'http://watchclub.localhost:4000'},
+      connectsAtOnce: true,
+    });
 
     expect(FakeSocket.last().url).toBe('ws://watchclub.localhost:4000/api/screen?token=a%20token');
-    client.setConfig({baseUrl: 'https://watchclub.example.com'});
-  });
-
-  it('connects again to its own Instance once the app signed in to another one', () => {
-    play();
-    link.disconnect();
-
-    client.setConfig({baseUrl: 'https://other.example.com'});
-    link.connect();
-
-    expect(FakeSocket.opened).toHaveLength(2);
-    expect(FakeSocket.last().url).toBe('wss://watchclub.example.com/api/screen?token=a%20token');
-    client.setConfig({baseUrl: 'https://watchclub.example.com'});
   });
 
   it('says again what it shows by then, once it connects again', () => {
