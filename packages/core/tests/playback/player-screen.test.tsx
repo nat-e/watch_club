@@ -29,7 +29,7 @@ import {playbackSessionQuery} from '../../src/playback-sessions/playback-session
 import {createQueryClient} from '../../src/query-client';
 import {FakeSocket} from '../playback-sessions/fake-socket';
 
-client.setConfig({baseUrl: 'https://watchclub.example.com'});
+const INSTANCE_URL = 'https://watchclub.example.com';
 
 // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
 
@@ -77,6 +77,8 @@ function playbackOf(mediaFileId: string): Playback {
 let played: MediaFileToPlay[];
 let opened: MediaFileToOpen[];
 let positions: ScreenPosition[];
+/** The URLs of those that it signed with its Screen token, in order */
+let signedUrls: string[];
 /** Whether another Screen has the Playback Session, as the API sees it */
 let isPlayingElsewhere: boolean;
 /** Whether the Media Files that the Player moves to are gone from the Library */
@@ -186,6 +188,7 @@ async function answer(request: Request): Promise<Response> {
   }
 
   expect(request.headers.get('Authorization')).toBe('Bearer screen-token');
+  signedUrls.push(request.url);
   const body = await request.json();
   if (isPlayingElsewhere) {
     return Response.json({code: 'playing_elsewhere', message: 'elsewhere'}, {status: 409});
@@ -212,9 +215,11 @@ async function openPlayer(player = <TestPlayer />) {
 }
 
 beforeEach(() => {
+  client.setConfig({baseUrl: INSTANCE_URL});
   played = [];
   opened = [];
   positions = [];
+  signedUrls = [];
   isPlayingElsewhere = false;
   areOthersGone = false;
   session = null;
@@ -332,6 +337,19 @@ describe('moving on', () => {
         last_playing: firstInFrench,
       },
     ]);
+  });
+
+  it('asks its own Instance once the app signed in to another one', async () => {
+    await openPlayer();
+    const {next} = await readyPlayback('first');
+
+    client.setConfig({baseUrl: 'https://other.example.com'});
+    await act(() => {
+      next?.play?.();
+    });
+    await readyPlayback('next');
+
+    expect(signedUrls).toEqual([`${INSTANCE_URL}/api/screen/media-file`]);
   });
 
   it('goes on in the tracks it would have started on, before its video loads', async () => {

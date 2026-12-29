@@ -11,6 +11,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import {
+  client,
   getPlaybackSessionOptions,
   hasCode,
   type LastPlaying,
@@ -82,6 +83,8 @@ interface Destination {
 interface Move extends Destination {
   kind: 'moves';
   screenToken: string;
+  /** The base URL of the Instance that gave the Screen its token, or undefined for the web app's own */
+  instanceUrl?: string;
   /** The Media File that the Screen played before, or null when it didn't load */
   lastPlaying: LastPlaying | null;
 }
@@ -91,8 +94,9 @@ const playMediaFileMutation = mutationOptions({
   mutationFn: async (toPlay: PressedPlay | Move): Promise<PlayOutcome> => {
     // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
     if (toPlay.kind === 'moves') {
-      const {mediaFileId, screenToken, startFrom} = toPlay;
+      const {mediaFileId, screenToken, instanceUrl, startFrom} = toPlay;
       const {data: playback} = await openMediaFile({
+        baseUrl: instanceUrl,
         auth: screenToken,
         body: {
           media_file_id: mediaFileId,
@@ -186,6 +190,8 @@ export function usePlayMediaFile(
   const {id: screenId} = opening.screen;
   const {mutate, ...play} = useMutation(playMediaFileMutation);
   const [screenToken, setScreenToken] = useState<string | null>(null);
+  // The one it opened on, as the app can sign in to another Instance before the Player closes
+  const [instanceUrl] = useState(() => client.getConfig().baseUrl);
   const [link, setLink] = useState<ScreenLink | null>(null);
   const [lostStatus, setLostStatus] = useState<'onActiveScreen' | 'playingElsewhere' | null>(null);
   const isCasting = useRef(false);
@@ -213,6 +219,7 @@ export function usePlayMediaFile(
         ...destination,
         kind: 'moves',
         screenToken,
+        instanceUrl,
         lastPlaying: readLastPlaying(),
       };
       opening.openMediaFile(destination.mediaFileId);
