@@ -4,11 +4,11 @@
  */
 import {getInstance, type Instance} from '@watchclub/api';
 
-/**
- * A host, with an optional scheme, port and path. Not a username, as in
- * `https://club.example.com@evil.example`, which leads to the host after the `@`
- */
-const ADDRESS = /^(https?:\/\/)?([^\s/\\?#:@%]+(?::\d+)?)(\/[^\s\\?#]*)?$/i;
+/** The characters an address can't have: spaces, `\`, which URLs take for a `/`, a query and a fragment. */
+const REFUSED_CHARACTERS = /[\s\\?#]/;
+
+/** The start of an address that says its scheme, unlike `watchclub.example.com:4000`. */
+const SCHEME = /^[a-z][a-z\d+.-]*:\/\//i;
 
 /** The reason the app can't use the Instance at an address. */
 export type InstanceError = 'invalidAddress' | 'unreachable' | 'needsSetup';
@@ -22,15 +22,25 @@ export interface FoundInstance {
 /**
  * Returns the base URL of the Instance at the address, such as `watchclub.example.com`, or null when it
  * isn't an address. HTTPS unless it starts with `http://`.
+ *
+ * It's the URL that requests go to, for the User to see where they sign in: a letter that only looks like
+ * another shows as `xn--`. An address with a username, as in `https://club.example.com@evil.example`,
+ * isn't one, as it leads to the host after the `@`.
  */
 export function instanceUrl(address: string): string | null {
-  const match = ADDRESS.exec(address.trim());
-  if (!match) {
+  const trimmed = address.trim();
+  if (REFUSED_CHARACTERS.test(trimmed)) {
     return null;
   }
-  const [, scheme = 'https://', host = '', path = ''] = match;
+  const url = URL.parse(SCHEME.test(trimmed) ? trimmed : `https://${trimmed}`);
+  if (url === null || !['http:', 'https:'].includes(url.protocol)) {
+    return null;
+  }
+  if (url.username !== '' || url.password !== '') {
+    return null;
+  }
   // A path stays, for Instances behind a reverse proxy that serves several apps
-  return `${scheme.toLowerCase()}${host.toLowerCase()}${path.replace(/\/+$/, '')}`;
+  return `${url.origin}${url.pathname.replace(/\/+$/, '')}`;
 }
 
 /**
