@@ -8,7 +8,7 @@ use axum::http::StatusCode;
 use serde_json::json;
 use sqlx::PgPool;
 use tempfile::TempDir;
-use tracing::instrument::WithSubscriber;
+use tracing::{Dispatch, instrument::WithSubscriber, subscriber::NoSubscriber};
 use tracing_subscriber::fmt::format::FmtSpan;
 use watch_club::{
     AppContext,
@@ -249,6 +249,10 @@ async fn logs_neither_addresses_nor_file_names(db: PgPool) {
         .with_span_events(FmtSpan::CLOSE)
         .with_writer(move || writer.clone())
         .finish();
+    // TODO: Remove it once https://github.com/tokio-rs/tracing/issues/3611 is fixed. While there's a
+    // single subscriber, a test on another thread that logs the failure first, without one, turns that
+    // log off for the whole process
+    let _silent_subscriber = Dispatch::new(NoSubscriber::new());
     instance
         .mail_server
         .refuse_emails("550 5.1.1 <ada@kindle.com> refuses Example Book.epub");
