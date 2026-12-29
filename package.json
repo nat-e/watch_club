@@ -17,10 +17,12 @@
     "dev:shared": "scripts/dev/postgres.sh",
     "catalog": "scripts/catalog.sh",
     "catalog:reset": "scripts/catalog.sh --reset",
-    "prototype": "scripts/prototype.sh"
+    "prototype": "scripts/prototype.sh",
+    "logo": "node scripts/logo.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",
+    "@napi-rs/image": "^1.16.0",
     "i18next-cli": "^1.87.0",
     "likec4": "^1.61.0"
   }
