@@ -170,6 +170,7 @@ The kind of **Media**: Movie, TV Show Episode, Sports Event or Ebook. It decides
 - A **Content** is found at the **Metadata Provider** of its **Content Type** by its **External ID**, which the **Metadata Provider** can change, such as when it deletes a duplicate; different **Content Types** may share the same **External ID**
 - A **Content** has exactly one **Content Type**
 - A **User** can search for any **Movie** or **TV Show** on TMDB, **Sports Event** on sportarr.net, or **Book** on Hardcover, in the **Library** or not, or keep only what's in the **Library**, found by its original title or its title in any **Locale**
+- A **User** searches one **Content Type** at a time, starting on the one **Browse** shows when they open search from there, else on **Movies**
 - Searching for **Movies** leaves out what TMDB flags as videos rather than movies, such as filmed sports events, concerts and compilations: **Sports Events** come from sportarr.net
 - Opening a **Content** saves it from its **Metadata Provider**, with its **Media**, and its page then shows what's saved
 - A **Content** has a **Content Localization** in every **Locale**: each text in the Locale's language when its **Metadata Provider** has it, else in English, else in its original language

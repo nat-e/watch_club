@@ -1,0 +1,24 @@
+{
+  "page": 1,
+  "results": [
+    {
+      "adult": false,
+      "backdrop_path": "/otters-backdrop.jpg",
+      "genre_ids": [10751],
+      "id": 9000025,
+      "name": "Adélie and the Otters",
+      "original_language": "fr",
+      "original_name": "Adélie et les Loutres",
+      "overview": "Adélie lives on a canal boat with her aunt, and counts the otters for the town museum. Each episode follows one of them for a day.",
+      "popularity": 0.7426,
+      "poster_path": "/otters-poster.jpg",
+      "first_air_date": "2018-10-01",
+      "softcore": false,
+      "vote_average": 0.0,
+      "vote_count": 0,
+      "origin_country": ["CA"]
+    }
+  ],
+  "total_pages": 3,
+  "total_results": 47
+}

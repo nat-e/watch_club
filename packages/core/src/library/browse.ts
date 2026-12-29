@@ -15,15 +15,8 @@ import {
   type PosterContent,
 } from '@watchclub/api';
 import {useTranslation} from 'react-i18next';
+import {CONTENT_TYPES} from '../contents/content';
 import {usePagedQuery} from '../load-next-page';
-
-/** The Content Types Browse shows, one at a time, in the order of its chips */
-export const LIBRARY_CONTENT_TYPES: readonly ContentType[] = [
-  'movie',
-  'tv_show',
-  'sports_event',
-  'book',
-];
 
 /** The orders Browse shows the Library in, in the order of its sort menu */
 export const LIBRARY_SORTS: readonly LibrarySort[] = [
@@ -133,7 +126,7 @@ export function parseBrowseQuery(values: Record<string, unknown>): BrowseQuery {
   };
   const isOn = (value: unknown): boolean => value === true || value === 'true';
   return {
-    contentType: LIBRARY_CONTENT_TYPES.find(type => type === values.contentType) ?? 'movie',
+    contentType: CONTENT_TYPES.find(type => type === values.contentType) ?? 'movie',
     genres: list(values.genres).filter(genre => isGenre(genre)),
     decades: list(values.decades)
       .map(decade => Number(decade))
@@ -266,7 +259,7 @@ export function filterChoicesQuery(contentType: ContentType) {
 export async function reloadLibrary(queryClient: QueryClient): Promise<void> {
   // A key of only the Content Type matches its queries of every filter and sort
   await Promise.all(
-    LIBRARY_CONTENT_TYPES.flatMap(contentType => [
+    CONTENT_TYPES.flatMap(contentType => [
       queryClient.invalidateQueries({
         // biome-ignore lint/style/useNamingConvention: the API's parameters are snake_case
         queryKey: browseInfiniteQueryKey({query: {content_type: contentType}}),
@@ -333,19 +326,6 @@ export function hasMoreFilters(contentType: ContentType, choices: FilterChoices)
     choices.decades.length > 0 ||
     choices.original_languages.length > 0
   );
-}
-
-/** Returns the name of each Content Type of Browse's chips in the app's language, such as "TV shows". */
-export function useLibraryContentTypeNames(): Record<ContentType, string> {
-  const {t} = useTranslation('core');
-  return {
-    movie: t($ => $.core.browse.contentTypes.movie),
-    // biome-ignore-start lint/style/useNamingConvention: the API's Content Types are snake_case
-    tv_show: t($ => $.core.browse.contentTypes.tvShow),
-    sports_event: t($ => $.core.browse.contentTypes.sportsEvent),
-    // biome-ignore-end lint/style/useNamingConvention: the API's Content Types are snake_case
-    book: t($ => $.core.browse.contentTypes.book),
-  };
 }
 
 /**

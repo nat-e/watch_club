@@ -2,13 +2,6 @@ export default {
   browse: {
     anyRating: 'Dowolna',
     clearFilters: 'Wyczyść filtry',
-    contentType: 'Typ',
-    contentTypes: {
-      book: 'Książki',
-      movie: 'Filmy',
-      sportsEvent: 'Sport',
-      tvShow: 'Seriale',
-    },
     decade: 'Lata {{decade}}',
     empty_book: 'Nie ma jeszcze książek',
     empty_movie: 'Nie ma jeszcze filmów',
@@ -65,6 +58,13 @@ export default {
     cast: 'Obsada',
     contentMissing_movie: 'Ten film nie jest już dostępny.',
     contentMissing_sportsEvent: 'To wydarzenie sportowe nie jest już dostępne.',
+    contentType: 'Typ',
+    contentTypeChips: {
+      book: 'Książki',
+      movie: 'Filmy',
+      sportsEvent: 'Sport',
+      tvShow: 'Seriale',
+    },
     creditKinds: {
       artist: 'Rysunki',
       author: 'Tekst',
@@ -525,11 +525,12 @@ export default {
   },
   search: {
     failed: 'Wyszukiwanie nie powiodło się.',
-    hint_books: 'Znajdź dowolną książkę.',
+    hint_book: 'Znajdź dowolną książkę, nawet taką, której jeszcze nie ma w klubie {{name}}.',
     hint_inLibrary: 'Znajdź coś, co już jest w klubie {{name}}.',
-    hint_moviesAndTvShows:
-      'Znajdź dowolny film lub serial, nawet taki, którego jeszcze nie ma w klubie {{name}}.',
-    hint_sportsEvents: 'Znajdź dowolne wydarzenie sportowe.',
+    hint_movie: 'Znajdź dowolny film, nawet taki, którego jeszcze nie ma w klubie {{name}}.',
+    hint_sportsEvent:
+      'Znajdź dowolne wydarzenie sportowe, nawet takie, którego jeszcze nie ma w klubie {{name}}.',
+    hint_tvShow: 'Znajdź dowolny serial, nawet taki, którego jeszcze nie ma w klubie {{name}}.',
     inLibrary: 'W klubie {{name}}',
     noResults: 'Brak wyników',
     nothingFound: 'Nic nie znaleźliśmy dla zapytania „{{query}}”.',
@@ -538,12 +539,6 @@ export default {
     resultCount_many: '{{count}} wyników',
     resultCount_other: '{{count}} wyników',
     results: 'Wyniki wyszukiwania',
-    scope: 'Szukaj w',
-    scopes: {
-      books: 'Książki',
-      moviesAndTvShows: 'Filmy i seriale',
-      sportsEvents: 'Sport',
-    },
     search: 'Szukaj',
     searching: 'Wyszukiwanie…',
   },

@@ -2,12 +2,10 @@ import {Button} from '@expo/ui';
 import type {SearchResult} from '@watchclub/api';
 import {useContentTypeNames} from '@watchclub/core/contents/content';
 import {
-  SEARCH_SCOPES,
   type Search,
   type SearchFilters,
   searchResultDetails,
   useSearchHint,
-  useSearchScopeNames,
 } from '@watchclub/core/contents/search';
 import {useInstanceName} from '@watchclub/core/instance';
 import {type NativeStackNavigationProp, useNavigation} from 'expo-router';
@@ -24,8 +22,8 @@ import {
 } from 'react-native';
 import type {SearchBarCommands} from 'react-native-screens';
 import {Chip} from '@/components/chip';
-import {ChoiceChips} from '@/components/choice-chips';
 import {openContentScreen} from '@/components/contents/content-screen';
+import {ContentTypeChips} from '@/components/contents/content-type-chips';
 import {Poster} from '@/components/contents/poster';
 import {Message} from '@/components/message';
 import {useAnnouncement} from '@/components/text';
@@ -97,10 +95,9 @@ export function SearchResults({
 }
 
 /**
- * The chips that filter a search: the scopes it can look in, one per Metadata Provider, as their
- * results can't share one list, then the one that keeps only the Library's Content. That one has its
- * own row, as a phone's screen has no room for it after the scopes, where Users would have to scroll
- * to find it.
+ * The chips that filter a search: the Content Types it looks for, one at a time, then the one that
+ * keeps only the Library's Content. That one has its own row, as a phone's screen has no room for it
+ * after the Content Types, where Users would have to scroll to find it.
  */
 function SearchFilterChips({
   filters,
@@ -110,16 +107,13 @@ function SearchFilterChips({
   onFiltersChange: (filters: SearchFilters) => void;
 }) {
   const {t} = useTranslation('core');
-  const scopeNames = useSearchScopeNames();
   const instanceName = useInstanceName();
   return (
     <View>
-      <ChoiceChips
-        label={t($ => $.core.search.scope)}
-        options={SEARCH_SCOPES.map(option => ({value: option, label: scopeNames[option]}))}
-        value={filters.scope}
-        onChange={scope => {
-          onFiltersChange({...filters, scope});
+      <ContentTypeChips
+        contentType={filters.contentType}
+        onContentTypeChange={contentType => {
+          onFiltersChange({...filters, contentType});
         }}
       />
       <View className="flex-row px-4 pb-2">

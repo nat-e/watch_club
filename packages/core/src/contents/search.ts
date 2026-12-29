@@ -1,35 +1,34 @@
 /**
- * Content search: the Movies and TV Shows, the Sports Events, or the Books, that match what a User
+ * Content search: the Movies, the TV Shows, the Sports Events or the Books that match what a User
  * types, in the Library or not, as both apps show them.
  */
 import {infiniteQueryOptions} from '@tanstack/react-query';
-import {type SearchResult, type SearchScope, searchInfiniteOptions} from '@watchclub/api';
+import {type ContentType, type SearchResult, searchInfiniteOptions} from '@watchclub/api';
 import {useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useInstanceName} from '../instance';
 import {usePagedQuery} from '../load-next-page';
+import {CONTENT_TYPES} from './content';
 
 /** The pause in typing after which a search starts, in milliseconds */
 const TYPING_PAUSE = 300;
 
-/** Every search scope, in the order the apps list them */
-export const SEARCH_SCOPES: readonly SearchScope[] = [
-  'movies_and_tv_shows',
-  'sports_events',
-  'books',
-];
-
-/** The filters of a search: one scope, and only the Library's Content when `inLibrary` is on. */
+/** The filters of a search: one Content Type, and only the Library's Content when `inLibrary` is on. */
 export interface SearchFilters {
-  scope: SearchScope;
+  contentType: ContentType;
   inLibrary: boolean;
 }
 
-/** The filters a search starts with: Movies and TV Shows, in the Library or not */
+/** The filters a search starts with, unless Browse opens it: Movies, in the Library or not */
 export const DEFAULT_SEARCH_FILTERS: SearchFilters = {
-  scope: 'movies_and_tv_shows',
+  contentType: 'movie',
   inLibrary: false,
 };
+
+/** Returns whether two searches have the same filters. */
+export function areSameSearchFilters(one: SearchFilters, other: SearchFilters): boolean {
+  return one.contentType === other.contentType && one.inLibrary === other.inLibrary;
+}
 
 /**
  * Returns the filters that loosely typed values describe, such as a URL's text. What they leave out
@@ -37,7 +36,8 @@ export const DEFAULT_SEARCH_FILTERS: SearchFilters = {
  */
 export function parseSearchFilters(values: Record<string, unknown>): SearchFilters {
   return {
-    scope: SEARCH_SCOPES.find(scope => scope === values.scope) ?? DEFAULT_SEARCH_FILTERS.scope,
+    contentType:
+      CONTENT_TYPES.find(type => type === values.contentType) ?? DEFAULT_SEARCH_FILTERS.contentType,
     inLibrary: values.inLibrary === true || values.inLibrary === 'true',
   };
 }
@@ -47,11 +47,13 @@ export function parseSearchFilters(values: Record<string, unknown>): SearchFilte
  * shares. It doesn't run for a blank query. A result shows once, though it can come again on a
  * later page when the ranking changes in between.
  */
-export function searchQuery(query: string, {scope, inLibrary}: SearchFilters) {
+export function searchQuery(query: string, {contentType, inLibrary}: SearchFilters) {
   const trimmed = query.trim();
   return infiniteQueryOptions({
-    // biome-ignore lint/style/useNamingConvention: the API's parameters are snake_case
-    ...searchInfiniteOptions({query: {query: trimmed, scope, in_library: inLibrary}}),
+    ...searchInfiniteOptions({
+      // biome-ignore lint/style/useNamingConvention: the API's parameters are snake_case
+      query: {query: trimmed, content_type: contentType, in_library: inLibrary},
+    }),
     initialPageParam: 1,
     getNextPageParam: lastPage => lastPage.next_page,
     select: data => ({
@@ -110,32 +112,22 @@ export function useSearch(query: string, filters: SearchFilters): Search {
   };
 }
 
-/** Returns the name of each search scope in the app's language, such as "Books". */
-export function useSearchScopeNames(): Record<SearchScope, string> {
-  const {t} = useTranslation('core');
-  return {
-    // biome-ignore-start lint/style/useNamingConvention: the API's search scopes are snake_case
-    movies_and_tv_shows: t($ => $.core.search.scopes.moviesAndTvShows),
-    sports_events: t($ => $.core.search.scopes.sportsEvents),
-    books: t($ => $.core.search.scopes.books),
-    // biome-ignore-end lint/style/useNamingConvention: the API's search scopes are snake_case
-  };
-}
-
 /** Returns the hint a search with the filters shows before the User types, in the app's language. */
-export function useSearchHint({scope, inLibrary}: SearchFilters): string {
+export function useSearchHint({contentType, inLibrary}: SearchFilters): string {
   const {t} = useTranslation('core');
   const instanceName = useInstanceName();
   if (inLibrary) {
     return t($ => $.core.search.hint, {context: 'inLibrary', name: instanceName});
   }
-  switch (scope) {
-    case 'movies_and_tv_shows':
-      return t($ => $.core.search.hint, {context: 'moviesAndTvShows', name: instanceName});
-    case 'sports_events':
-      return t($ => $.core.search.hint, {context: 'sportsEvents'});
-    case 'books':
-      return t($ => $.core.search.hint, {context: 'books'});
+  switch (contentType) {
+    case 'movie':
+      return t($ => $.core.search.hint, {context: 'movie', name: instanceName});
+    case 'tv_show':
+      return t($ => $.core.search.hint, {context: 'tvShow', name: instanceName});
+    case 'sports_event':
+      return t($ => $.core.search.hint, {context: 'sportsEvent', name: instanceName});
+    case 'book':
+      return t($ => $.core.search.hint, {context: 'book', name: instanceName});
   }
 }
 

@@ -12,12 +12,10 @@ import {
   hasMoreFilters,
   hasRatings,
   isFiltered,
-  LIBRARY_CONTENT_TYPES,
   LIBRARY_SORTS,
   MIN_RATINGS,
   type MinRating,
   toggleChoice,
-  useLibraryContentTypeNames,
   useLibrarySortNames,
   useNotWatchedLabel,
 } from '@watchclub/core/library/browse';
@@ -32,7 +30,7 @@ import {
 } from 'lucide-react';
 import {type ReactNode, type RefObject, useState} from 'react';
 import {useTranslation} from 'react-i18next';
-import {CONTENT_TYPE_ICONS} from '@/components/contents/content-type-icons';
+import {ContentTypeChips} from '@/components/contents/content-type-chips';
 import {ScrollRow} from '@/components/scroll-row';
 import {Badge} from '@/components/ui/badge';
 import {Button} from '@/components/ui/button';
@@ -64,7 +62,6 @@ export function BrowseBar({
   focusAfterClearing: RefObject<HTMLButtonElement | null>;
 }) {
   const {t} = useTranslation('core');
-  const contentTypeNames = useLibraryContentTypeNames();
   const [isMoreOpen, setIsMoreOpen] = useState(false);
   const notWatchedLabel = useNotWatchedLabel(query.contentType);
   const moreFilterCount = countMoreFilters(query);
@@ -81,33 +78,12 @@ export function BrowseBar({
             variant="chips"
             className="min-w-0 max-w-max flex-1 basis-0 @max-4xl:max-w-none @max-4xl:basis-full"
           >
-            <RadioGroup
-              aria-label={t($ => $.core.browse.contentType)}
-              value={query.contentType}
-              onValueChange={contentType => {
+            <ContentTypeChips
+              contentType={query.contentType}
+              onContentTypeChange={contentType => {
                 onQueryChange(changeContentType(query, contentType));
               }}
-              // Its chips are the row's own items, which snap as they scroll
-              className="contents"
-            >
-              {LIBRARY_CONTENT_TYPES.map(contentType => {
-                const Icon = CONTENT_TYPE_ICONS[contentType];
-                return (
-                  // `cn` lets the chip's classes replace the toggle's defaults, as `Toggle` does
-                  <Radio.Root
-                    key={contentType}
-                    value={contentType}
-                    className={cn(
-                      toggleVariants({variant: 'chip', size: 'sm'}),
-                      'shrink-0 snap-start',
-                    )}
-                  >
-                    <Icon />
-                    {contentTypeNames[contentType]}
-                  </Radio.Root>
-                );
-              })}
-            </RadioGroup>
+            />
           </ScrollRow>
           {/* The dividers hide once the filters wrap, as they could start or end a line */}
           <Divider className="@max-4xl:hidden" />

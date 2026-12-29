@@ -27,7 +27,6 @@ fn search_page(page: u32, total_pages: u32, results: &Value) -> Value {
 /// Returns a TMDB search result for a Movie with this ID and title, and nothing else.
 fn movie(id: u32, title: &str) -> Value {
     json!({
-        "media_type": "movie",
         "id": id,
         "title": title,
         "original_title": title,
@@ -53,41 +52,28 @@ fn video(id: u32, title: &str) -> Value {
     video
 }
 
-/// Returns a TMDB search result for a person.
-fn person(id: u32) -> Value {
-    json!({
-        "media_type": "person",
-        "id": id,
-        "name": "Adélie",
-        "original_name": "Adélie",
-        "popularity": 1.0,
-        "known_for": [],
-        "adult": false,
-    })
-}
-
 #[tokio::test]
-async fn search_returns_the_movies_and_tv_shows_without_the_people_in_the_locales_language() {
+async fn search_movies_returns_a_page_of_movies_in_the_locales_language() {
     let tmdb = FakeTmdb::start().await;
     Mock::given(method("GET"))
-        .and(path("/search/multi"))
+        .and(path("/search/movie"))
         .and(header("authorization", format!("Bearer {TOKEN}")))
         .and(query_param("query", "adélie marchand"))
         .and(query_param("page", "2"))
         .and(query_param("include_adult", "false"))
         .and(query_param("language", "fr-FR"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(fixture("search_multi")))
+        .respond_with(ResponseTemplate::new(200).set_body_json(fixture("search_movie")))
         .expect(1)
         .mount(&tmdb.server)
         .await;
 
     let found = tmdb
         .client()
-        .search("adélie marchand", NonZeroU32::new(2).unwrap(), Locale::FrFr)
+        .search_movies("adélie marchand", NonZeroU32::new(2).unwrap(), Locale::FrFr)
         .await
         .unwrap();
 
-    assert_eq!(found.results.len(), 5);
+    assert_eq!(found.results.len(), 4);
     assert_eq!(
         found.results[0],
         SearchResult {
@@ -122,22 +108,15 @@ async fn search_returns_the_movies_and_tv_shows_without_the_people_in_the_locale
         }
     );
     assert_eq!(found.results[2].poster, None);
-    let tv_show = &found.results[4];
-    assert_eq!(
-        tv_show.external_content_id,
-        ExternalContentId::TvShow(TmdbId::new(9_000_025))
-    );
-    assert_eq!(tv_show.title, "Adélie and the Otters");
-    assert!(tv_show.poster.is_some());
     // The fixture is TMDB's first page of 43
     assert_eq!(found.next_page, NonZeroU32::new(2));
 }
 
 #[tokio::test]
-async fn search_leaves_out_the_videos() {
+async fn search_movies_leaves_out_the_videos() {
     let tmdb = FakeTmdb::start().await;
     tmdb.answer(
-        "/search/multi",
+        "/search/movie",
         search_page(
             1,
             1,
@@ -151,7 +130,7 @@ async fn search_leaves_out_the_videos() {
 
     let found = tmdb
         .client()
-        .search("icf", NonZeroU32::MIN, Locale::EnUs)
+        .search_movies("icf", NonZeroU32::MIN, Locale::EnUs)
         .await
         .unwrap();
 
@@ -160,26 +139,26 @@ async fn search_leaves_out_the_videos() {
 }
 
 #[tokio::test]
-async fn search_reads_the_next_page_when_one_has_only_people_and_videos() {
+async fn search_movies_reads_the_next_page_when_one_has_only_videos() {
     let tmdb = FakeTmdb::start().await;
     Mock::given(method("GET"))
-        .and(path("/search/multi"))
+        .and(path("/search/movie"))
         .and(query_param("page", "1"))
         .respond_with(ResponseTemplate::new(200).set_body_json(search_page(
             1,
             3,
-            &json!([person(1), video(4, "Adélie Live")]),
+            &json!([video(4, "Adélie Live")]),
         )))
         .expect(1)
         .mount(&tmdb.server)
         .await;
     Mock::given(method("GET"))
-        .and(path("/search/multi"))
+        .and(path("/search/movie"))
         .and(query_param("page", "2"))
         .respond_with(ResponseTemplate::new(200).set_body_json(search_page(
             2,
             3,
-            &json!([person(2), movie(3, "Adélie")]),
+            &json!([movie(3, "Adélie")]),
         )))
         .expect(1)
         .mount(&tmdb.server)
@@ -187,7 +166,7 @@ async fn search_reads_the_next_page_when_one_has_only_people_and_videos() {
 
     let found = tmdb
         .client()
-        .search("adélie", NonZeroU32::MIN, Locale::EnUs)
+        .search_movies("adélie", NonZeroU32::MIN, Locale::EnUs)
         .await
         .unwrap();
 
@@ -197,16 +176,16 @@ async fn search_reads_the_next_page_when_one_has_only_people_and_videos() {
 }
 
 #[tokio::test]
-async fn search_reads_5_pages_at_most() {
+async fn search_movies_reads_5_pages_at_most() {
     let tmdb = FakeTmdb::start().await;
     for page in 1..=5 {
         Mock::given(method("GET"))
-            .and(path("/search/multi"))
+            .and(path("/search/movie"))
             .and(query_param("page", page.to_string()))
             .respond_with(ResponseTemplate::new(200).set_body_json(search_page(
                 page,
                 10,
-                &json!([person(page)]),
+                &json!([video(page, "Adélie Live")]),
             )))
             .expect(1)
             .mount(&tmdb.server)
@@ -215,7 +194,7 @@ async fn search_reads_5_pages_at_most() {
 
     let found = tmdb
         .client()
-        .search("adélie", NonZeroU32::MIN, Locale::EnUs)
+        .search_movies("adélie", NonZeroU32::MIN, Locale::EnUs)
         .await
         .unwrap();
 
@@ -224,17 +203,17 @@ async fn search_reads_5_pages_at_most() {
 }
 
 #[tokio::test]
-async fn search_leaves_out_the_overview_and_date_tmdb_sends_empty() {
+async fn search_movies_leaves_out_the_overview_and_date_tmdb_sends_empty() {
     let tmdb = FakeTmdb::start().await;
     tmdb.answer(
-        "/search/multi",
+        "/search/movie",
         search_page(1, 1, &json!([movie(1, "Untitled")])),
     )
     .await;
 
     let found = tmdb
         .client()
-        .search("untitled", NonZeroU32::MIN, Locale::EnUs)
+        .search_movies("untitled", NonZeroU32::MIN, Locale::EnUs)
         .await
         .unwrap();
 
@@ -243,14 +222,14 @@ async fn search_leaves_out_the_overview_and_date_tmdb_sends_empty() {
 }
 
 #[tokio::test]
-async fn search_has_no_next_page_on_the_last_one() {
+async fn search_movies_has_no_next_page_on_the_last_one() {
     let tmdb = FakeTmdb::start().await;
-    tmdb.answer("/search/multi", search_page(3, 3, &json!([movie(1, "Ox")])))
+    tmdb.answer("/search/movie", search_page(3, 3, &json!([movie(1, "Ox")])))
         .await;
 
     let found = tmdb
         .client()
-        .search("ox", NonZeroU32::new(3).unwrap(), Locale::EnUs)
+        .search_movies("ox", NonZeroU32::new(3).unwrap(), Locale::EnUs)
         .await
         .unwrap();
 
@@ -258,17 +237,17 @@ async fn search_has_no_next_page_on_the_last_one() {
 }
 
 #[tokio::test]
-async fn search_stops_at_the_last_page_tmdb_serves() {
+async fn search_movies_stops_at_the_last_page_tmdb_serves() {
     let tmdb = FakeTmdb::start().await;
     tmdb.answer(
-        "/search/multi",
+        "/search/movie",
         search_page(500, 1000, &json!([movie(1, "The")])),
     )
     .await;
 
     let found = tmdb
         .client()
-        .search("the", NonZeroU32::new(500).unwrap(), Locale::EnUs)
+        .search_movies("the", NonZeroU32::new(500).unwrap(), Locale::EnUs)
         .await
         .unwrap();
 
@@ -276,10 +255,10 @@ async fn search_stops_at_the_last_page_tmdb_serves() {
 }
 
 #[tokio::test]
-async fn search_fails_with_the_status_tmdb_answers() {
+async fn search_movies_fails_with_the_status_tmdb_answers() {
     let tmdb = FakeTmdb::start().await;
     Mock::given(method("GET"))
-        .and(path("/search/multi"))
+        .and(path("/search/movie"))
         .respond_with(ResponseTemplate::new(401).set_body_json(json!({
             "success": false,
             "status_code": 7,
@@ -290,43 +269,44 @@ async fn search_fails_with_the_status_tmdb_answers() {
 
     let error = tmdb
         .client()
-        .search("adelie", NonZeroU32::MIN, Locale::EnUs)
+        .search_movies("adelie", NonZeroU32::MIN, Locale::EnUs)
         .await
         .unwrap_err();
 
     let error = format!("{error:#}");
     assert!(
         error.starts_with(
-            "failed to search TMDB: HTTP status client error (401 Unauthorized) for url"
+            "failed to search TMDB for Movies: HTTP status client error (401 Unauthorized) for url"
         ),
         "{error}"
     );
 }
 
 #[tokio::test]
-async fn search_fails_when_tmdb_has_no_search() {
+async fn search_movies_fails_when_tmdb_has_no_search() {
     // Answers 404 to every request
     let tmdb = FakeTmdb::start().await;
 
     let error = tmdb
         .client()
-        .search("adelie", NonZeroU32::MIN, Locale::EnUs)
+        .search_movies("adelie", NonZeroU32::MIN, Locale::EnUs)
         .await
         .unwrap_err();
 
     let error = format!("{error:#}");
     assert!(
-        error
-            .starts_with("failed to search TMDB: HTTP status client error (404 Not Found) for url"),
+        error.starts_with(
+            "failed to search TMDB for Movies: HTTP status client error (404 Not Found) for url"
+        ),
         "{error}"
     );
 }
 
 #[tokio::test]
-async fn search_fails_without_trying_again_when_tmdb_is_unavailable() {
+async fn search_movies_fails_without_trying_again_when_tmdb_is_unavailable() {
     let tmdb = FakeTmdb::start().await;
     Mock::given(method("GET"))
-        .and(path("/search/multi"))
+        .and(path("/search/movie"))
         .respond_with(ResponseTemplate::new(503))
         .expect(1)
         .mount(&tmdb.server)
@@ -334,12 +314,46 @@ async fn search_fails_without_trying_again_when_tmdb_is_unavailable() {
 
     let error = tmdb
         .client()
-        .search("adelie", NonZeroU32::MIN, Locale::EnUs)
+        .search_movies("adelie", NonZeroU32::MIN, Locale::EnUs)
         .await
         .unwrap_err();
 
     let error = format!("{error:#}");
     assert!(error.contains("503 Service Unavailable"), "{error}");
+}
+
+#[tokio::test]
+async fn search_tv_shows_returns_a_page_of_tv_shows_in_the_locales_language() {
+    let tmdb = FakeTmdb::start().await;
+    Mock::given(method("GET"))
+        .and(path("/search/tv"))
+        .and(query_param("query", "adélie"))
+        .and(query_param("page", "1"))
+        .and(query_param("include_adult", "false"))
+        .and(query_param("language", "fr-FR"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(fixture("search_tv")))
+        .expect(1)
+        .mount(&tmdb.server)
+        .await;
+
+    let found = tmdb
+        .client()
+        .search_tv_shows("adélie", NonZeroU32::MIN, Locale::FrFr)
+        .await
+        .unwrap();
+
+    assert_eq!(found.results.len(), 1);
+    let tv_show = &found.results[0];
+    assert_eq!(
+        tv_show.external_content_id,
+        ExternalContentId::TvShow(TmdbId::new(9_000_025))
+    );
+    assert_eq!(tv_show.title, "Adélie and the Otters");
+    assert_eq!(tv_show.date, Some(date(2018, 10, 1)));
+    assert!(tv_show.overview.is_some());
+    assert!(tv_show.poster.is_some());
+    // The fixture is TMDB's first page of 3
+    assert_eq!(found.next_page, NonZeroU32::new(2));
 }
 
 #[tokio::test]

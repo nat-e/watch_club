@@ -148,7 +148,7 @@ function SourceChips({
     sportarr: sourceTypeTexts.sportarr.name,
     chaptarr: sourceTypeTexts.chaptarr.name,
   });
-  const chipClasses = cn(toggleVariants({variant: 'chip', size: 'sm'}), 'shrink-0 snap-start');
+  const chipClasses = cn(toggleVariants({variant: 'chip', size: 'sm'}));
 
   return (
     <ScrollRow variant="chips" className="min-w-0 max-w-max flex-1 basis-0 @max-md:basis-full">
@@ -158,7 +158,6 @@ function SourceChips({
         onValueChange={value => {
           onSourceIdChange(value === ALL_SOURCES ? null : value);
         }}
-        // Its chips are the row's own items, which snap as they scroll
         className="contents"
       >
         <Radio.Root value={ALL_SOURCES} className={chipClasses}>

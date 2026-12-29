@@ -7,7 +7,7 @@ use watch_club::{
     db::Pool,
     domain::{
         accounts::preferences::Locale,
-        contents::{self, ContentId, ContentType, CreditKind, SearchResults, SearchScope},
+        contents::{self, ContentId, ContentType, CreditKind, SearchResults},
     },
 };
 use watch_club_test_macros::database_test;
@@ -75,21 +75,26 @@ async fn add_credits(db: &Pool, content_id: ContentId, credits: &[(CreditKind, &
 }
 
 /// Returns a page of the search in the Library, in English.
-async fn search_page(db: &Pool, query: &str, scope: SearchScope, page: u32) -> SearchResults {
+async fn search_page(
+    db: &Pool,
+    query: &str,
+    content_type: ContentType,
+    page: u32,
+) -> SearchResults {
     let page = NonZeroU32::new(page).unwrap();
-    contents::search_in_library(db, query, scope, page, Locale::EnUs)
+    contents::search_in_library(db, query, content_type, page, Locale::EnUs)
         .await
         .unwrap()
 }
 
 /// Returns the titles on the first page of the search in the Library, in English.
-async fn found_titles(db: &Pool, query: &str, scope: SearchScope) -> Vec<String> {
-    titles(search_page(db, query, scope, 1).await)
+async fn found_titles(db: &Pool, query: &str, content_type: ContentType) -> Vec<String> {
+    titles(search_page(db, query, content_type, 1).await)
 }
 
 /// Returns the titles of the Movies on the first page of the search in the Library.
 async fn found_movies(db: &Pool, query: &str) -> Vec<String> {
-    found_titles(db, query, SearchScope::MoviesAndTvShows).await
+    found_titles(db, query, ContentType::Movie).await
 }
 
 fn titles(found: SearchResults) -> Vec<String> {
@@ -101,20 +106,21 @@ fn titles(found: SearchResults) -> Vec<String> {
 }
 
 #[database_test]
-async fn finds_only_the_content_types_of_the_scope(db: PgPool) {
+async fn finds_only_the_content_of_the_type(db: PgPool) {
     let db = watch_club::db::instrument(db);
     add_content(&db, ContentType::Movie, "9000001", "Harbor").await;
     add_content(&db, ContentType::TvShow, "9000001", "Harbor Nights").await;
     add_content(&db, ContentType::SportsEvent, "ev-9000001", "Harbor Race").await;
     add_content(&db, ContentType::Book, "9100001", "Harbor Tales").await;
 
-    let movies_and_tv_shows = found_titles(&db, "harbor", SearchScope::MoviesAndTvShows).await;
-    let sports_events = found_titles(&db, "harbor", SearchScope::SportsEvents).await;
-    let books = found_titles(&db, "harbor", SearchScope::Books).await;
-
-    assert_eq!(movies_and_tv_shows, ["Harbor", "Harbor Nights"]);
-    assert_eq!(sports_events, ["Harbor Race"]);
-    assert_eq!(books, ["Harbor Tales"]);
+    for (content_type, title) in [
+        (ContentType::Movie, "Harbor"),
+        (ContentType::TvShow, "Harbor Nights"),
+        (ContentType::SportsEvent, "Harbor Race"),
+        (ContentType::Book, "Harbor Tales"),
+    ] {
+        assert_eq!(found_titles(&db, "harbor", content_type).await, [title]);
+    }
 }
 
 #[database_test]
@@ -129,7 +135,7 @@ async fn finds_a_content_once_by_any_of_its_titles_with_its_texts_in_the_locale(
     translate(&db, content_id, Locale::PlPl, polish.0, polish.1).await;
 
     for query in ["voyage lune", "trip moon", "podroz"] {
-        let found = search_page(&db, query, SearchScope::MoviesAndTvShows, 1).await;
+        let found = search_page(&db, query, ContentType::Movie, 1).await;
 
         assert_eq!(found.results.len(), 1, "{query}");
         assert_eq!(found.results[0].title, english.0, "{query}");
@@ -246,12 +252,12 @@ async fn pages_hold_20_results(db: PgPool) {
     let numbered: Vec<_> = (10..31).map(|number| format!("Harbor {number}")).collect();
     let numbered: Vec<_> = numbered.iter().map(String::as_str).collect();
     add_movies(&db, &numbered).await;
-    let scope = SearchScope::MoviesAndTvShows;
+    let content_type = ContentType::Movie;
 
-    let first = search_page(&db, "harbor", scope, 1).await;
-    let second = search_page(&db, "harbor", scope, 2).await;
-    let past_the_last = search_page(&db, "harbor", scope, 3).await;
-    let furthest = search_page(&db, "harbor", scope, u32::MAX).await;
+    let first = search_page(&db, "harbor", content_type, 1).await;
+    let second = search_page(&db, "harbor", content_type, 2).await;
+    let past_the_last = search_page(&db, "harbor", content_type, 3).await;
+    let furthest = search_page(&db, "harbor", content_type, u32::MAX).await;
 
     assert_eq!(first.next_page, NonZeroU32::new(2));
     assert_eq!(second.next_page, None);
@@ -265,7 +271,7 @@ async fn has_no_next_page_after_exactly_20_results(db: PgPool) {
     let db = watch_club::db::instrument(db);
     add_movies(&db, &["Harbor"; 20]).await;
 
-    let found = search_page(&db, "harbor", SearchScope::MoviesAndTvShows, 1).await;
+    let found = search_page(&db, "harbor", ContentType::Movie, 1).await;
 
     assert_eq!(found.results.len(), 20);
     assert_eq!(found.next_page, None);
@@ -279,7 +285,7 @@ async fn returns_a_sports_event_with_its_league_and_no_overview(db: PgPool) {
     translate(&db, content_id, Locale::EnUs, title, "Twelve rounds.").await;
     add_credits(&db, content_id, &[(CreditKind::League, "Boxing")]).await;
 
-    let found = search_page(&db, "toro", SearchScope::SportsEvents, 1).await;
+    let found = search_page(&db, "toro", ContentType::SportsEvent, 1).await;
 
     assert_eq!(found.results[0].creators, ["Boxing"]);
     assert_eq!(found.results[0].overview, None);
@@ -298,7 +304,7 @@ async fn returns_a_book_with_its_authors_and_illustrators_once_each(db: PgPool) 
     ];
     add_credits(&db, content_id, &credits).await;
 
-    let found = search_page(&db, "balthazar", SearchScope::Books, 1).await;
+    let found = search_page(&db, "balthazar", ContentType::Book, 1).await;
 
     assert_eq!(
         found.results[0].creators,
@@ -316,7 +322,7 @@ async fn returns_a_movie_without_its_director_and_actors(db: PgPool) {
     ];
     add_credits(&db, content_id, &credits).await;
 
-    let found = search_page(&db, "harbor", SearchScope::MoviesAndTvShows, 1).await;
+    let found = search_page(&db, "harbor", ContentType::Movie, 1).await;
 
     assert_eq!(found.results[0].creators, Vec::<String>::new());
 }

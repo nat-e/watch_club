@@ -1,41 +1,21 @@
-import {Radio} from '@base-ui/react/radio';
-import {RadioGroup} from '@base-ui/react/radio-group';
-import type {SearchResult, SearchScope} from '@watchclub/api';
+import type {SearchResult} from '@watchclub/api';
 import {useContentTypeNames} from '@watchclub/core/contents/content';
 import {
-  SEARCH_SCOPES,
   type SearchFilters,
   type SearchStatus as Status,
   searchResultDetails,
-  useSearchScopeNames,
 } from '@watchclub/core/contents/search';
 import {useInstanceName} from '@watchclub/core/instance';
-import {cn} from 'cn';
-import {
-  BookIcon,
-  ClapperboardIcon,
-  LibraryIcon,
-  type LucideIcon,
-  SearchXIcon,
-  TriangleAlertIcon,
-  TrophyIcon,
-} from 'lucide-react';
+import {LibraryIcon, SearchXIcon, TriangleAlertIcon} from 'lucide-react';
 import {Fragment} from 'react';
 import {useTranslation} from 'react-i18next';
+import {ContentTypeChips} from '@/components/contents/content-type-chips';
 import {CONTENT_TYPE_ICONS} from '@/components/contents/content-type-icons';
 import {Poster} from '@/components/contents/poster';
 import {Button} from '@/components/ui/button';
 import {Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle} from '@/components/ui/empty';
 import {Skeleton} from '@/components/ui/skeleton';
-import {Toggle, toggleVariants} from '@/components/ui/toggle';
-
-const SEARCH_SCOPE_ICONS: Record<SearchScope, LucideIcon> = {
-  // biome-ignore lint/style/useNamingConvention: the API's search scopes are snake_case
-  movies_and_tv_shows: ClapperboardIcon,
-  // biome-ignore lint/style/useNamingConvention: the API's search scopes are snake_case
-  sports_events: TrophyIcon,
-  books: BookIcon,
-};
+import {Toggle} from '@/components/ui/toggle';
 
 /**
  * A search result's poster, title, type and details, such as its year, and its overview with
@@ -178,8 +158,8 @@ function StatusBody({
 }
 
 /**
- * The chips that filter a search: the scopes it can look in, one per Metadata Provider, as their
- * results can't share one list, then the one that keeps only the Library's Content.
+ * The chips that filter a search: the Content Types it looks for, one at a time, then the one that
+ * keeps only the Library's Content.
  */
 export function SearchFilterChips({
   filters,
@@ -190,33 +170,14 @@ export function SearchFilterChips({
 }) {
   const {t} = useTranslation('core');
   const instanceName = useInstanceName();
-  const scopeNames = useSearchScopeNames();
   return (
     <div className="flex flex-1 flex-wrap items-center gap-2">
-      <RadioGroup
-        aria-label={t($ => $.core.search.scope)}
-        value={filters.scope}
-        onValueChange={scope => {
-          onFiltersChange({...filters, scope});
+      <ContentTypeChips
+        contentType={filters.contentType}
+        onContentTypeChange={contentType => {
+          onFiltersChange({...filters, contentType});
         }}
-        className="flex items-center gap-2"
-      >
-        {SEARCH_SCOPES.map(option => {
-          const Icon = SEARCH_SCOPE_ICONS[option];
-          return (
-            // A chip, like the Library's toggle beside. `cn` lets the chip's classes
-            // replace the toggle's defaults, as `Toggle` does
-            <Radio.Root
-              key={option}
-              value={option}
-              className={cn(toggleVariants({variant: 'chip', size: 'sm'}))}
-            >
-              <Icon />
-              {scopeNames[option]}
-            </Radio.Root>
-          );
-        })}
-      </RadioGroup>
+      />
       <Toggle
         variant="chip"
         size="sm"

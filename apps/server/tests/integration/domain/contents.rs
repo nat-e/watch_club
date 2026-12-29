@@ -17,7 +17,7 @@ use watch_club::{
     domain::{
         accounts::preferences::Locale,
         contents::{
-            self, ContentId, ContentType, ExternalContentId, SearchResults, SearchScope,
+            self, ContentId, ContentType, ExternalContentId, SearchResults,
             metadata::{HardcoverId, MetadataProviders, SportarrId, TmdbId},
         },
     },
@@ -35,13 +35,13 @@ use crate::support::{
 };
 
 #[tokio::test]
-async fn search_finds_movies_and_tv_shows_on_tmdb_without_the_spaces_around_the_query() {
+async fn search_finds_movies_on_tmdb_without_the_spaces_around_the_query() {
     let tmdb = FakeTmdb::start().await;
     Mock::given(method("GET"))
-        .and(path("/search/multi"))
+        .and(path("/search/movie"))
         .and(query_param("query", "adelie"))
         .and(query_param("language", "fr-FR"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(fixture("search_multi")))
+        .respond_with(ResponseTemplate::new(200).set_body_json(fixture("search_movie")))
         .expect(1)
         .mount(&tmdb.server)
         .await;
@@ -49,14 +49,39 @@ async fn search_finds_movies_and_tv_shows_on_tmdb_without_the_spaces_around_the_
     let found = contents::search(
         &tmdb.metadata_providers(),
         " adelie ",
-        SearchScope::MoviesAndTvShows,
+        ContentType::Movie,
         NonZeroU32::MIN,
         Locale::FrFr,
     )
     .await
     .unwrap();
 
-    assert_eq!(found.results.len(), 5);
+    assert_eq!(found.results.len(), 4);
+}
+
+#[tokio::test]
+async fn search_finds_tv_shows_on_tmdb() {
+    let tmdb = FakeTmdb::start().await;
+    Mock::given(method("GET"))
+        .and(path("/search/tv"))
+        .and(query_param("query", "adelie"))
+        .and(query_param("language", "fr-FR"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(fixture("search_tv")))
+        .expect(1)
+        .mount(&tmdb.server)
+        .await;
+
+    let found = contents::search(
+        &tmdb.metadata_providers(),
+        "adelie",
+        ContentType::TvShow,
+        NonZeroU32::MIN,
+        Locale::FrFr,
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(found.results.len(), 1);
 }
 
 #[tokio::test]
@@ -72,7 +97,7 @@ async fn search_finds_sports_events_on_sportarr() {
     let found = contents::search(
         &sportarr.metadata_providers(),
         "toro",
-        SearchScope::SportsEvents,
+        ContentType::SportsEvent,
         NonZeroU32::MIN,
         Locale::FrFr,
     )
@@ -92,7 +117,7 @@ async fn search_finds_books_on_hardcover() {
     let found = contents::search(
         &hardcover.metadata_providers(),
         "balthazar",
-        SearchScope::Books,
+        ContentType::Book,
         NonZeroU32::MIN,
         Locale::FrFr,
     )
@@ -109,7 +134,7 @@ async fn search_matches_nothing_for_a_blank_query_without_asking_tmdb() {
     let found = contents::search(
         &tmdb.metadata_providers(),
         "  ",
-        SearchScope::MoviesAndTvShows,
+        ContentType::Movie,
         NonZeroU32::MIN,
         Locale::EnUs,
     )

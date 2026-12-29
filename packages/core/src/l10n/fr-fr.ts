@@ -2,13 +2,6 @@ export default {
   browse: {
     anyRating: 'Toutes',
     clearFilters: 'Effacer les filtres',
-    contentType: 'Type',
-    contentTypes: {
-      book: 'Livres',
-      movie: 'Films',
-      sportsEvent: 'Sport',
-      tvShow: 'Séries',
-    },
     decade: 'Années {{decade}}',
     empty_book: "Aucun livre pour l'instant",
     empty_movie: "Aucun film pour l'instant",
@@ -63,6 +56,13 @@ export default {
     cast: 'Casting',
     contentMissing_movie: "Ce film n'est plus disponible.",
     contentMissing_sportsEvent: "Ce contenu n'est plus disponible.",
+    contentType: 'Type',
+    contentTypeChips: {
+      book: 'Livres',
+      movie: 'Films',
+      sportsEvent: 'Sport',
+      tvShow: 'Séries',
+    },
     creditKinds: {
       artist: 'Dessin',
       author: 'Écriture',
@@ -509,11 +509,13 @@ export default {
   },
   search: {
     failed: "La recherche n'a pas fonctionné.",
-    hint_books: 'Cherche parmi tous les livres.',
+    hint_book: 'Cherche parmi tous les livres, même ceux qui ne sont pas encore sur {{name}}.',
     hint_inLibrary: 'Cherche parmi ce qui est déjà sur {{name}}.',
-    hint_moviesAndTvShows:
-      'Cherche parmi tous les films et séries, même ceux qui ne sont pas encore sur {{name}}.',
-    hint_sportsEvents: 'Cherche parmi tous les événements sportifs.',
+    hint_movie: 'Cherche parmi tous les films, même ceux qui ne sont pas encore sur {{name}}.',
+    hint_sportsEvent:
+      'Cherche parmi tous les événements sportifs, même ceux qui ne sont pas encore sur {{name}}.',
+    hint_tvShow:
+      'Cherche parmi toutes les séries, même celles qui ne sont pas encore sur {{name}}.',
     inLibrary: 'Sur {{name}}',
     noResults: 'Aucun résultat',
     nothingFound: "On n'a rien trouvé pour « {{query}} ».",
@@ -521,12 +523,6 @@ export default {
     resultCount_many: '{{count}} résultats',
     resultCount_other: '{{count}} résultats',
     results: 'Résultats de recherche',
-    scope: 'Rechercher dans',
-    scopes: {
-      books: 'Livres',
-      moviesAndTvShows: 'Films et séries',
-      sportsEvents: 'Sport',
-    },
     search: 'Rechercher',
     searching: 'Recherche…',
   },

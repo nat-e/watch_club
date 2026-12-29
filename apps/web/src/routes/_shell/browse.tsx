@@ -1,4 +1,5 @@
 import {createFileRoute, type SearchSchemaInput, stripSearchParams} from '@tanstack/react-router';
+import {DEFAULT_SEARCH_FILTERS} from '@watchclub/core/contents/search';
 import {
   type BrowseQuery,
   clearFilters,
@@ -54,7 +55,12 @@ function Browse() {
   return (
     <Page
       title={t($ => $.core.browse.title)}
-      actions={<SearchField />}
+      actions={
+        <SearchField
+          query=""
+          filters={{...DEFAULT_SEARCH_FILTERS, contentType: query.contentType}}
+        />
+      }
       toolbar={
         <BrowseBar
           query={query}
