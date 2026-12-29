@@ -3,7 +3,7 @@
 // Usage: pnpm logo
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
-import {FastResizeFilter, Transformer} from '@napi-rs/image';
+import sharp from 'sharp';
 
 const REPOSITORY = path.resolve(import.meta.dirname, '..');
 const LOGO = readFileSync(path.join(REPOSITORY, 'packages/core/src/logo.svg'), 'utf8');
@@ -30,24 +30,17 @@ const FRAMES = {
 };
 
 const favicon = drawIcon(FRAMES.favicon, PATHS);
-const icon = drawIcon(
-  FRAMES.icon,
-  `<rect x="-6" y="-6" width="112" height="112" fill="${BACKGROUND}"/>${PATHS}`,
-);
+const icon = drawIcon(FRAMES.icon, PATHS);
+const layer = drawIcon(FRAMES.layer, PATHS);
+const monochromeLayer = drawIcon(FRAMES.layer, monochrome(PATHS));
 
 write('apps/web/public/favicon.svg', favicon);
-write(
-  'apps/web/public/favicon.ico',
-  icoFile([16, 32, 48].map(size => ({size, png: png(favicon, size)}))),
-);
-write('apps/web/public/apple-touch-icon.png', png(icon, 180));
+write('apps/web/public/favicon.ico', await icoFile(favicon, [16, 32, 48]));
+write('apps/web/public/apple-touch-icon.png', await renderOpaquePng(icon, 180));
 
-write('apps/mobile/assets/icon.png', png(icon, 1024));
-write('apps/mobile/assets/icon-foreground.png', png(drawIcon(FRAMES.layer, PATHS), 1152));
-write(
-  'apps/mobile/assets/icon-monochrome.png',
-  png(drawIcon(FRAMES.layer, monochrome(PATHS)), 1152),
-);
+write('apps/mobile/assets/icon.png', await renderOpaquePng(icon, 1024));
+write('apps/mobile/assets/icon-foreground.png', await renderPng(layer, 1152));
+write('apps/mobile/assets/icon-monochrome.png', await renderPng(monochromeLayer, 1152));
 
 /** Returns an SVG image of a square of the logo's drawing. */
 function drawIcon(frame, content) {
@@ -62,26 +55,36 @@ function monochrome(paths) {
   // In the order of the paths. The mask turns white into opaque and grey into half transparent
   const maskColors = ['white', 'white', '#808080'];
   const mask = paths.replace(/fill="[^"]*"/g, () => `fill="${maskColors.shift()}"`);
-  return `<mask id="logo" maskUnits="userSpaceOnUse" x="12" y="22" width="76" height="56">${mask}</mask>
-  <rect x="12" y="22" width="76" height="56" fill="white" mask="url(#logo)"/>`;
+  return `<mask id="logo">${mask}</mask>
+  <rect width="100%" height="100%" fill="white" mask="url(#logo)"/>`;
 }
 
-/** Returns the square SVG image as a PNG file, `size` pixels wide. */
-function png(svg, size) {
-  const sizedSvg = svg.replace('<svg ', `<svg width="${size}" height="${size}" `);
-  return (
-    Transformer.fromSvg(sizedSvg)
-      // It draws small images several times larger. Averaging the pixels keeps the edges exact
-      .fastResize({width: size, height: size, filter: FastResizeFilter.Box})
-      .pngSync()
+/** Returns the square SVG image as a transparent PNG file, `size` pixels wide. */
+function renderPng(svg, size) {
+  return sharp(resizeSvg(svg, size)).png().toBuffer();
+}
+
+/** Returns the square SVG image as a PNG file on the app's background, `size` pixels wide. */
+function renderOpaquePng(svg, size) {
+  return sharp(resizeSvg(svg, size)).flatten({background: BACKGROUND}).png().toBuffer();
+}
+
+/**
+ * Returns the square SVG image with its size in pixels, so that it's drawn at this size. Shrinking a
+ * larger image would blur its edges.
+ */
+function resizeSvg(svg, size) {
+  return Buffer.from(svg.replace('<svg ', `<svg width="${size}" height="${size}" `));
+}
+
+/** Returns an ICO file, which holds the square SVG image as a PNG file of each size. */
+async function icoFile(svg, sizes) {
+  const images = await Promise.all(
+    sizes.map(async size => ({size, png: await renderPng(svg, size)})),
   );
-}
 
-/** Returns an ICO file, which holds the same image in several sizes. */
-function icoFile(images) {
   const HeaderSize = 6;
   const EntrySize = 16;
-
   const header = Buffer.alloc(HeaderSize + EntrySize * images.length);
   header.writeUInt16LE(1, 2); // An icon, rather than a cursor
   header.writeUInt16LE(images.length, 4);
