@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.3.0](https://github.com/nat-e/watch_club/compare/v0.2.1...v0.3.0) (2026-12-29)
+
+
+### ⚠ BREAKING CHANGES
+
+* **search:** search one Content Type at a time, starting on Browse's ([#328](https://github.com/nat-e/watch_club/issues/328))
+
+### Features
+
+* **home:** include yourself in Watching Now ([#321](https://github.com/nat-e/watch_club/issues/321)) ([250cd02](https://github.com/nat-e/watch_club/commit/250cd02732e0a3fa07a8607e62369858dda76860))
+* **kindles:** send Books to a Kindle from their Read button ([#330](https://github.com/nat-e/watch_club/issues/330)) ([14e5627](https://github.com/nat-e/watch_club/commit/14e56274cc993fe778df84e8995ea1246bd91443))
+* **library:** correct a track's language, forced and SDH by hand ([#318](https://github.com/nat-e/watch_club/issues/318)) ([ed69036](https://github.com/nat-e/watch_club/commit/ed690369f8fed0cba275825157f31d7c46b6cdeb))
+* **mobile:** release a signed Android app with each version ([#331](https://github.com/nat-e/watch_club/issues/331)) ([2fa6294](https://github.com/nat-e/watch_club/commit/2fa6294e3a1d84d2172f4df3c55a2b6a944069c4))
+* **search:** search one Content Type at a time, starting on Browse's ([#328](https://github.com/nat-e/watch_club/issues/328)) ([5860806](https://github.com/nat-e/watch_club/commit/58608069f2b5e8f9fc04f785a125a27bb8e5040f))
+
+
+### Bug Fixes
+
+* **library:** import the videos whose index or duration is missing ([#329](https://github.com/nat-e/watch_club/issues/329)) ([8a46a97](https://github.com/nat-e/watch_club/commit/8a46a97a1ae5143e3b19f41167ae287fdb16601d))
+* **mobile:** stop reading the video's tracks while Android rebuilds them ([#323](https://github.com/nat-e/watch_club/issues/323)) ([ca66a18](https://github.com/nat-e/watch_club/commit/ca66a18dfa25aa934bb5614d43a2ec2d070d1b75))
+* **playback:** give every Quality a usual name and size ([#322](https://github.com/nat-e/watch_club/issues/322)) ([1542f8f](https://github.com/nat-e/watch_club/commit/1542f8f389d7848bb7aa9a1747d49e9ee3faa48f))
+* **playback:** name tracks after their language and region, and count Bokmål and Nynorsk as Norwegian ([#313](https://github.com/nat-e/watch_club/issues/313)) ([54601d3](https://github.com/nat-e/watch_club/commit/54601d31d70d6df0a720de5b19bd53860baaa039))
+* **playback:** stay in fullscreen between Episodes, and keep Play's label short ([#324](https://github.com/nat-e/watch_club/issues/324)) ([8a43555](https://github.com/nat-e/watch_club/commit/8a435553c6adb2baaab056984215701f4c67c338))
+* **playback:** stop converting the segments that nobody needs any more ([#317](https://github.com/nat-e/watch_club/issues/317)) ([2a2c49f](https://github.com/nat-e/watch_club/commit/2a2c49f9d1cd621a5a4597d7cf6ad3db2fbaba9d))
+* **playlists:** keep scrolling on Android when the finger drifts sideways ([#316](https://github.com/nat-e/watch_club/issues/316)) ([77a9097](https://github.com/nat-e/watch_club/commit/77a909748da65a3cfe3c1febd64ddec1814f4b96))
+* **requests:** have Chaptarr monitor and search for a Book it adds with a new author ([#327](https://github.com/nat-e/watch_club/issues/327)) ([1d27e34](https://github.com/nat-e/watch_club/commit/1d27e3433054a21a864c20dab3a6a37a72e9b78b))
+* **requests:** show ready Content on the same poster card as Browse ([#319](https://github.com/nat-e/watch_club/issues/319)) ([96a1a42](https://github.com/nat-e/watch_club/commit/96a1a4226db4eb49eb4f4987d92a31b231b6d722))
+
 ## [0.2.1](https://github.com/nat-e/watch_club/compare/v0.2.0...v0.2.1) (2026-12-27)
 
 

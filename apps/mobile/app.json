@@ -3,7 +3,7 @@
     "name": "WatchClub",
     "slug": "watchclub",
     "scheme": "watchclub",
-    "version": "0.2.1",
+    "version": "0.3.0",
     "platforms": [
       "ios",
       "android"
