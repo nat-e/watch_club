@@ -4,6 +4,7 @@ import {useCurrentUser} from '@watchclub/core/accounts/current-user';
 import {useTranslation} from 'react-i18next';
 import {Platform} from 'react-native';
 import {useCSSVariable} from 'uniwind';
+import {useAppUpdate} from '@/app-update';
 import {useProfilePictureRows} from '@/components/accounts/profile-picture-rows';
 import {UserAvatar} from '@/components/accounts/user-avatar';
 import {ListScreen} from '@/components/layouts/list-screen';
@@ -11,14 +12,16 @@ import {linkRow} from '@/components/lists/link-row';
 import {useSessionStore} from '@/session';
 
 /**
- * You: who the User is, with their Profile Picture to change, the link to Settings, and signing out.
+ * You: who the User is, with their Profile Picture to change, the app's update, if any, the link to
+ * Settings, and signing out.
  */
 export default function You() {
-  const {t} = useTranslation('core');
+  const {t} = useTranslation(['core', 'mobile']);
   const user = useCurrentUser();
   const sessionStore = useSessionStore();
   const signOut = useMutation({mutationFn: () => sessionStore.signOut()});
   const destructive = useCSSVariable('--color-destructive');
+  const update = useAppUpdate();
   const profilePictureRows = useProfilePictureRows();
   const avatar = <UserAvatar user={user} size="lg" />;
 
@@ -38,6 +41,16 @@ export default function You() {
         </ListItem>
         {profilePictureRows}
       </FieldGroup.Section>
+      {update !== null && (
+        <FieldGroup.Section>
+          <ListItem
+            supportingText={t($ => $.mobile.update.version, {version: update.version})}
+            onPress={update.open}
+          >
+            {t($ => $.mobile.update.updateApp)}
+          </ListItem>
+        </FieldGroup.Section>
+      )}
       <FieldGroup.Section>
         {linkRow({label: t($ => $.core.settings.title), href: '/settings'})}
       </FieldGroup.Section>

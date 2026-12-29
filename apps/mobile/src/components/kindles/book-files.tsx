@@ -21,9 +21,9 @@ import {useCSSVariable} from 'uniwind';
 import {deviceAmazonStore} from '@/amazon-store';
 import {SenderAddress} from '@/components/kindles/sender-address';
 import {StatusScreen} from '@/components/layouts/status-screen';
-import {useOpenDownload} from '@/components/library/download-button';
 import {FileSummary} from '@/components/library/file-summary';
 import {useAnnouncement} from '@/components/text';
+import {useOpenDownload} from '@/open-download';
 
 /** The size of the symbols, in points */
 const SYMBOL_SIZE = 18;

@@ -44,6 +44,14 @@ export default {
     title: "We can't reach your WatchClub",
     tryAgain: 'Try again',
   },
+  update: {
+    description: 'Your WatchClub now runs version {{version}}. Update the app to get the same one.',
+    later: 'Later',
+    title: 'Update available',
+    update: 'Update',
+    updateApp: 'Update the app',
+    version: 'Version {{version}}',
+  },
   you: {
     photosRefused:
       "We can't open your photos. Allow WatchClub to use them in your phone's settings.",

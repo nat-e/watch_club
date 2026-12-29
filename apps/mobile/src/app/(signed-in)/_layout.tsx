@@ -1,5 +1,6 @@
 import {Stack} from 'expo-router';
 import {useTranslation} from 'react-i18next';
+import {useAppUpdateMessage} from '@/app-update';
 import {routeNameBelow} from '@/navigation';
 
 // A link to You or Settings opens the tabs below it, for the back button
@@ -8,10 +9,11 @@ export const unstable_settings = {anchor: '(tabs)'};
 
 /**
  * The screens of signed-in Users: the tabs, then You and Settings, which open over them as full
- * pages, without the tab bar or the Screen bar.
+ * pages, without the tab bar or the Screen bar. The update message shows over them.
  */
 export default function SignedInLayout() {
   const {t} = useTranslation(['mobile', 'core']);
+  useAppUpdateMessage();
   const you = t($ => $.mobile.you.title);
   const settings = t($ => $.core.settings.title);
   // Of the back button that leads to the route: the tabs have no title to show

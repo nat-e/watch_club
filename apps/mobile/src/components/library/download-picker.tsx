@@ -4,8 +4,8 @@ import {useTranslation} from 'react-i18next';
 import {ActivityIndicator, Pressable, ScrollView, View} from 'react-native';
 import {useCSSVariable} from 'uniwind';
 import {StatusScreen} from '@/components/layouts/status-screen';
-import {useOpenDownload} from '@/components/library/download-button';
 import {FileSummary} from '@/components/library/file-summary';
+import {useOpenDownload} from '@/open-download';
 
 /**
  * The files of a video to download. Pressing one downloads it in the phone's browser and leaves the

@@ -1,7 +1,7 @@
 import {useSuspenseQuery} from '@tanstack/react-query';
 import {createFileRoute, Link, useLocation, useRouter} from '@tanstack/react-router';
 import {getInstanceOptions} from '@watchclub/api';
-import {androidDownloadUrl, openAppUrl} from '@watchclub/core/mobile-app/app-links';
+import {appDownloadUrl, openAppUrl} from '@watchclub/core/mobile-app/mobile-app';
 import {DownloadIcon} from 'lucide-react';
 import type {ReactNode} from 'react';
 import {useTranslation} from 'react-i18next';
@@ -30,22 +30,26 @@ export const Route = createFileRoute('/_signed-out/get-app')({
 });
 
 function GetApp() {
-  switch (thisMobilePlatform()) {
-    case 'android':
-      return <AndroidSteps />;
-    case 'ios':
-      return <NotAvailable />;
-    case null:
-      return <OpenOnPhone />;
+  const {data: instance} = useSuspenseQuery(getInstanceOptions());
+  const platform = thisMobilePlatform();
+  if (platform === null) {
+    return <OpenOnPhone />;
   }
+
+  const downloadUrl = appDownloadUrl(platform, instance.version);
+  // The steps are Android's own: an iPhone needs others, even once its app is available
+  return platform === 'android' && downloadUrl !== null ? (
+    <AndroidSteps downloadUrl={downloadUrl} />
+  ) : (
+    <NotAvailable />
+  );
 }
 
 /**
  * The two steps on Android: installing the app, then opening it, or typing the Instance's address in it.
  */
-function AndroidSteps() {
+function AndroidSteps({downloadUrl}: {downloadUrl: string}) {
   const {t} = useTranslation('web');
-  const {data: instance} = useSuspenseQuery(getInstanceOptions());
   const {not_installed: isNotInstalled = false} = Route.useSearch();
   const hash = useLocation({select: location => location.hash});
   const token = new URLSearchParams(hash).get('token');
@@ -67,10 +71,7 @@ function AndroidSteps() {
         <ol className="flex flex-col gap-8">
           <Step number={1} title={t($ => $.web.getApp.install)}>
             <p className="text-muted-foreground">{t($ => $.web.getApp.installDescription)}</p>
-            <a
-              href={androidDownloadUrl(instance.version)}
-              className={cn(buttonVariants({size: 'lg'}), 'w-full')}
-            >
+            <a href={downloadUrl} className={cn(buttonVariants({size: 'lg'}), 'w-full')}>
               <DownloadIcon />
               {t($ => $.web.getApp.download)}
             </a>

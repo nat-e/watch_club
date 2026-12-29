@@ -1,5 +1,5 @@
 /** The browser this app runs in, as its User knows it, and the device it's on. */
-import type {MobilePlatform} from '@watchclub/core/mobile-app/app-links';
+import type {MobilePlatform} from '@watchclub/core/mobile-app/mobile-app';
 
 /** A system that browsers run on, by its name. */
 type SystemName = 'iPhone' | 'iPad' | 'Android' | 'ChromeOS' | 'Windows' | 'Mac' | 'Linux';
