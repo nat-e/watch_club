@@ -7,7 +7,7 @@ export default {
     address: 'Adresse',
     cannotSignIn: "On n'arrive pas à te connecter",
     invalidAddress:
-      "On ne peut pas se connecter à l'adresse de ce lien. Scanne un nouveau code dans « Obtenir l'application ».",
+      "On ne peut pas se connecter à l'adresse de ce lien. Ouvre « Obtenir l'application » dans ton navigateur pour avoir un nouveau lien.",
     linkNoLongerWorks: 'Ce lien ne marche plus',
     openNewLink:
       "Les liens marchent une seule fois, pendant 30 minutes. Rouvre « Obtenir l'application » dans ton navigateur pour en avoir un nouveau.",
@@ -16,6 +16,8 @@ export default {
     signInFailed: "On n'a pas pu te connecter. Réessaie dans un instant.",
     signInTo: 'Te connecter à {{name}} ?',
     signInWithPassword: 'Se connecter avec un mot de passe',
+    unreachable:
+      "On n'arrive pas à joindre WatchClub à cette adresse. Vérifie ta connexion à internet, puis réessaie.",
   },
   player: {
     audioAndSubtitles: 'Audio et sous-titres',

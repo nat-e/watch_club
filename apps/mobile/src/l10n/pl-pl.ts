@@ -7,7 +7,7 @@ export default {
     address: 'Adres',
     cannotSignIn: 'Nie możemy cię zalogować',
     invalidAddress:
-      'Nie możemy zalogować się pod adresem z tego linku. Zeskanuj nowy kod w „Pobierz aplikację”.',
+      'Nie możemy zalogować się pod adresem z tego linku. Otwórz „Pobierz aplikację” w przeglądarce, aby dostać nowy link.',
     linkNoLongerWorks: 'Ten link już nie działa',
     openNewLink:
       'Linki działają jeden raz, przez 30 minut. Otwórz ponownie „Pobierz aplikację” w przeglądarce, aby dostać nowy.',
@@ -16,6 +16,8 @@ export default {
     signInFailed: 'Nie udało nam się ciebie zalogować. Spróbuj ponownie za chwilę.',
     signInTo: 'Zalogować się do {{name}}?',
     signInWithPassword: 'Zaloguj się hasłem',
+    unreachable:
+      'Nie możemy połączyć się z klubem WatchClub pod tym adresem. Sprawdź połączenie z internetem, a potem spróbuj ponownie.',
   },
   player: {
     audioAndSubtitles: 'Dźwięk i napisy',
