@@ -297,7 +297,7 @@ describe('SessionStore', () => {
 });
 
 describe('the time limit of a request', () => {
-  /** The limits that ran, by their length in milliseconds, for a test to end one */
+  // The limits that ran, by their length in milliseconds, for a test to end one
   let limits: Map<number, AbortController>;
 
   beforeEach(async () => {
