@@ -460,7 +460,7 @@ model {
       }
       username = column 'username' { metadata { type 'text' doc 'null without signing in' } }
       password_encrypted = column 'password_encrypted' {
-        metadata { type 'bytea' doc 'null without signing in' }
+        metadata { type 'bytea' doc 'encrypted with ENCRYPTION_KEY, null without signing in' }
       }
     }
 

@@ -6,7 +6,7 @@ It's the only domain that knows SMTP, and knows nothing of what it sends. [Kindl
 
 ## Set up the Mail Server
 
-The server connects and signs in before it saves the settings, so wrong ones never replace those that work. It sends no email, so it can't tell whether the mail server accepts the Sender Address. The password is encrypted with `ENCRYPTION_KEY`, and never leaves the server: the form keeps the saved one unless the Instance Administrator enters another.
+The server connects and signs in before it saves the settings, so wrong ones never replace those that work. It sends no email, so it can't tell whether the mail server accepts the Sender Address. The password is encrypted with `ENCRYPTION_KEY`, and never leaves the server: the form keeps the saved one unless the Instance Administrator enters another. They have to enter it again when the key changes: until then, nothing is sent.
 
 A mail server's reply can quote email addresses, so the logs only have the kind of failure and the reply's code.
 

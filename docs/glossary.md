@@ -615,6 +615,7 @@ A **User** has WatchClub email a **Media File** of a **Book** to one of their **
 
 - Any **User** can **Read** a **Book** in the **Library**, except in the app on a TV
 - A **User** can have several **Kindles**, each with another address. Only they see them, and send to them
+- Deleting a **User** deletes their **Kindles**
 - A **Kindle**'s address ends in `@kindle.com` or `@free.kindle.com`. Its name has up to 30 characters, and is Kindle unless the **User** gives another
 - A **Kindle** only takes EPUB and PDF files, of 50 MB at most. The **Mail Server** can have a lower limit
 - **Send to Kindle** needs a **Mail Server**. Without one, **Read** only offers **Download**, and Settings doesn't show the **Kindles**

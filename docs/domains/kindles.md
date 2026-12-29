@@ -22,11 +22,12 @@ sequenceDiagram
   App->>Server: GET /api/media/{media_id}/downloads
   App->>Server: GET /api/me/kindles
   Server-->>App: the files, the User's Kindles and the Sender Address
+  User->>App: presses Send to Kindle, and picks one of several
   opt no Kindle yet
     User->>Amazon: approves the Sender Address, and copies their Kindle's
+    User->>App: enters it, and presses Connect and send
     App->>Server: POST /api/me/kindles
   end
-  User->>App: presses Send to Kindle, and picks one of several
   App->>Server: POST /api/me/kindles/{id}/books
   Server->>Database: finds the Kindle, the Mail Server and the file's path
   Server->>Filesystem: checks the file's size, and reads it
