@@ -3,8 +3,9 @@
  * and that reach the same controls on every target, however each platform shows them.
  */
 import {test as base, expect, type Locator, type Screen} from 'e2e';
-import {ADMIN} from './api.ts';
+import {ADMIN, removeAdminKindles, setUpMailServer, turnOffMailServer} from './api.ts';
 import type config from './e2e.config.ts';
+import {type FakeMailServer, startFakeMailServer} from './fake-mail-server.ts';
 import {type FakeScreen, playOnFakeScreen, type ScreenPlay} from './fake-screen.ts';
 import {WORKTREE} from './worktree.ts';
 
@@ -90,6 +91,11 @@ interface AppFixtures {
    * leaves when the test ends.
    */
   playOnScreen: (play: ScreenPlay, token?: string) => Promise<FakeScreen>;
+  /**
+   * A Mail Server that the test stack sends its emails through until the test ends. The Instance
+   * Administrator starts and ends without a Kindle.
+   */
+  mailServer: FakeMailServer;
   /** Opens the app signed in as the Instance Administrator, on Home. */
   signedIn: undefined;
   /** Opens the app signed out, on the sign-in screen. */
@@ -260,6 +266,17 @@ export const test = base.extend<AppFixtures, object, typeof config>({
     });
     // The next tests' Play buttons would play on it
     fakeScreen?.disconnect();
+  },
+
+  // biome-ignore lint/correctness/noEmptyPattern: e2e reads the fixtures it needs from the pattern
+  mailServer: async ({}, use) => {
+    const mailServer = await startFakeMailServer();
+    await setUpMailServer(mailServer.port);
+    await removeAdminKindles();
+    await use(mailServer);
+    await removeAdminKindles();
+    await turnOffMailServer();
+    mailServer.stop();
   },
 
   signedIn: async ({button, openApp, signIn, screenTitle}, use) => {

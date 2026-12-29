@@ -2,18 +2,13 @@ import {Column, Text, TextInput, type TextInputRef} from '@expo/ui';
 import {font, textFieldStyle} from '@expo/ui/swift-ui/modifiers';
 import {type Ref, useImperativeHandle, useRef} from 'react';
 import {useCSSVariable} from 'uniwind';
+import {TEXT_FIELD_PROPS, type TextFieldPurpose} from '@/components/forms/text-field-purpose';
 import {Feedback} from '@/components/text';
 
 /** A text field that the keyboard's next key can move to. */
 export interface FocusableField {
   focus: () => void;
 }
-
-/**
- * What a text field holds, from which it sets its keyboard, autofill and masking. None of them is
- * capitalized or corrected.
- */
-export type TextFieldPurpose = 'url' | 'username' | 'current-password' | 'new-password';
 
 /** A labelled text field, with its error or hint. */
 export interface TextFieldProps {
@@ -56,11 +51,7 @@ export function TextField({label, purpose, error, hint, ref, ...input}: TextFiel
         ref={field}
         accessibilityLabel={label}
         modifiers={[textFieldStyle('roundedBorder')]}
-        autoComplete={purpose}
-        inputMode={purpose === 'url' ? 'url' : undefined}
-        secureTextEntry={purpose === 'current-password' || purpose === 'new-password'}
-        autoCapitalize="none"
-        autoCorrect={false}
+        {...TEXT_FIELD_PROPS[purpose]}
         {...input}
       />
       <Feedback error={error} hint={hint} />

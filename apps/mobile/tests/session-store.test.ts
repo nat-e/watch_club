@@ -1,8 +1,14 @@
 import {QueryClient} from '@tanstack/react-query';
-import {type CurrentUser, getInstanceOptions, type Instance} from '@watchclub/api';
+import {
+  type CurrentUser,
+  getInstance,
+  getInstanceOptions,
+  type Instance,
+  sendBookToKindle,
+} from '@watchclub/api';
 import {currentUserQuery} from '@watchclub/core/accounts/current-user';
 import {myRequestsQuery} from '@watchclub/core/requests/requests';
-import {afterEach, describe, expect, it, vi} from 'vitest';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {SessionStore} from '@/session-store';
 
 const {storage, bundle} = vi.hoisted(() => {
@@ -287,5 +293,75 @@ describe('SessionStore', () => {
     await store.signIn(INSTANCE, {username: 'alice', password: 'passw0rd'});
 
     expect(listener).toHaveBeenCalledOnce();
+  });
+});
+
+describe('the time limit of a request', () => {
+  // The limits that ran, by their length in milliseconds, for a test to end one
+  let limits: Map<number, AbortController>;
+
+  beforeEach(async () => {
+    fakeApi();
+    await signedIn();
+
+    limits = new Map();
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation(limitMs => {
+      const limit = new AbortController();
+      limits.set(limitMs, limit);
+      return limit.signal;
+    });
+    // Never answers, and fails once the request is canceled
+    vi.stubGlobal(
+      'fetch',
+      ({signal}: Request) =>
+        new Promise((_resolve, reject) => {
+          signal.addEventListener('abort', () => {
+            reject(signal.reason);
+          });
+        }),
+    );
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('gives up after 15 seconds', async () => {
+    const answer = getInstance();
+    await vi.waitFor(() => {
+      expect([...limits.keys()]).toEqual([15_000]);
+    });
+
+    limits.get(15_000)?.abort(new Error('too long'));
+
+    expect((await answer).error).toMatchObject({cause: new Error('too long')});
+  });
+
+  it("waits for the request's own limit instead", async () => {
+    const answer = sendBookToKindle({
+      path: {id: 'kindle'},
+      // biome-ignore lint/style/useNamingConvention: the API uses snake_case field names
+      body: {media_file_id: 'epub'},
+      meta: {timeoutMs: 60_000},
+    });
+    await vi.waitFor(() => {
+      expect([...limits.keys()]).toEqual([60_000]);
+    });
+
+    limits.get(60_000)?.abort(new Error('too long'));
+
+    expect((await answer).error).toMatchObject({cause: new Error('too long')});
+  });
+
+  it('still lets the caller cancel', async () => {
+    const caller = new AbortController();
+    const answer = getInstance({signal: caller.signal});
+    await vi.waitFor(() => {
+      expect(limits.size).toBe(1);
+    });
+
+    caller.abort(new Error('not needed any more'));
+
+    expect((await answer).error).toMatchObject({cause: new Error('not needed any more')});
   });
 });

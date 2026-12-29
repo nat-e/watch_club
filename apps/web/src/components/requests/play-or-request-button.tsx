@@ -7,10 +7,10 @@ import {
   usePlayOrRequest,
 } from '@watchclub/core/requests/requests';
 import {cn} from 'cn';
-import {DownloadIcon, FileDownIcon, LoaderCircleIcon, PlayIcon} from 'lucide-react';
+import {BookOpenIcon, DownloadIcon, LoaderCircleIcon, PlayIcon} from 'lucide-react';
 import {useId} from 'react';
 import {toast} from 'sonner';
-import {DownloadButton} from '@/components/library/download-button';
+import {ReadButton} from '@/components/kindles/read-button';
 import {PlayButton} from '@/components/playback/play-button';
 import {RequestStatusIcon} from '@/components/requests/request-status';
 import {Button} from '@/components/ui/button';
@@ -75,8 +75,8 @@ const LOOKS_BY_SIZE: Record<PlayOrRequestSize, PlayOrRequestLook> = {
 };
 
 /**
- * A Content's main action: Play once it's in the Library, or Download for a Book, Request while the
- * User can request it, or how far the Content Request they follow got, in Play's spot. It says why
+ * A Content's main action: Play once it's in the Library, or Read for a Book, Request while the User
+ * can request it, or how far the Content Request they follow got, in Play's spot. It says why
  * it's disabled: the Episode they watch next is missing, or no Source can download the Content.
  */
 export function PlayOrRequestButton({
@@ -95,7 +95,7 @@ export function PlayOrRequestButton({
 }
 
 /**
- * The button that plays, downloads or requests the Content, disabled while it can't, which it says:
+ * The button that plays, reads or requests the Content, disabled while it can't, which it says:
  * while the app loads what the Content offers, for an Episode that isn't in the Library, and for a
  * Content that no Source can download.
  */
@@ -111,9 +111,17 @@ export function OfferButton({
     if (mediaId === null) {
       return <OfferButtonLook offer={offer} size={size} onPress={null} />;
     }
-    const MediaButton = offer.kind === 'download' ? DownloadButton : PlayButton;
+    if (offer.kind === 'read') {
+      return (
+        <ReadButton
+          mediaId={mediaId}
+          title={offer.title}
+          render={press => <OfferButtonLook offer={offer} size={size} onPress={press} />}
+        />
+      );
+    }
     return (
-      <MediaButton
+      <PlayButton
         mediaId={mediaId}
         render={({press, isLoading}) => (
           <OfferButtonLook offer={offer} size={size} onPress={press} isLoading={isLoading} />
@@ -148,7 +156,7 @@ function OfferButtonLook({
   size: PlayOrRequestSize;
   /** Null disables it */
   onPress: (() => void) | null;
-  /** Whether it's finding out what to play or download */
+  /** Whether it's finding out what to play */
   isLoading?: boolean;
 }) {
   const look = LOOKS_BY_SIZE[size];
@@ -209,13 +217,13 @@ function OfferButtonLook({
   );
 }
 
-/** Play, Download or Request, in one icon: a Book downloads as a file, unlike a request. */
+/** Play, Read or Request, in one icon. */
 function ActionIcon({offer}: {offer: LibraryOffer | RequestOffer}) {
   switch (offer.kind) {
     case 'play':
       return <PlayIcon />;
-    case 'download':
-      return <FileDownIcon />;
+    case 'read':
+      return <BookOpenIcon />;
     case 'request':
       return <DownloadIcon />;
   }

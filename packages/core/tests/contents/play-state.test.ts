@@ -143,17 +143,18 @@ describe('buildLibraryOffer for a Book', () => {
     // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
   };
 
-  it('downloads the Ebook of a Book in the Library', () => {
+  it('reads the Ebook of a Book in the Library', () => {
     expect(buildLibraryOffer(comet('book'), ebook, t)).toEqual({
-      kind: 'download',
-      label: 'Download',
-      labelWithTitle: 'Download Comet',
+      kind: 'read',
+      title: 'Comet',
+      label: 'Read',
+      labelWithTitle: 'Read Comet',
       mediaId: 'ebook',
       disabledReason: null,
     });
   });
 
-  it('has nothing to download until the play state loads, and outside the Library', () => {
+  it('has nothing to read until the play state loads, and outside the Library', () => {
     // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
     const missingEbook: NextMedia = {...ebook, is_in_library: false};
 

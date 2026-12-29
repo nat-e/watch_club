@@ -11,7 +11,7 @@ import {FileSummary} from '@/components/library/file-summary';
 import {Dialog, DialogContent, DialogHeader, DialogTitle} from '@/components/ui/dialog';
 
 /**
- * Whatever downloads a Media when pressed: `render` draws it, such as a round action or an icon. A
+ * Whatever downloads a video when pressed: `render` draws it, such as a round action or an icon. A
  * press downloads its file or, when the Media has several, opens a pop-up that lists them.
  */
 export function DownloadButton({

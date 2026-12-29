@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT password_encrypted AS \"password!\" FROM mail_server",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "password!",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "mail_server",
+            "name": "password_encrypted"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "f851a94697f7f351f20a3cfbab7fa8465a6809b009560c1f20a29919e3c0dddb"
+}

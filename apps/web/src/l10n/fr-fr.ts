@@ -5,11 +5,11 @@ export default {
   contents: {
     back: 'Retour',
   },
-  copyLink: {
-    failed: "On n'a pas pu copier le lien. Sélectionne-le ci-dessous pour le copier toi-même.",
+  copyText: {
+    failed: "On n'a pas pu copier. Sélectionne le texte ci-dessous pour le copier toi-même.",
   },
   instanceSettings: {
-    description: 'Configure la façon dont ton instance se présente.',
+    description: 'Choisis comment ton instance se présente et envoie des e-mails.',
     general: 'Général',
     generalDescription:
       "Le nom affiché dans toute l'application, dans l'onglet du navigateur et dans les invitations.",
@@ -56,6 +56,44 @@ export default {
       'Une communauté privée pour regarder des films, des séries et plus encore, et en discuter entre amis.',
     noLongerWorks: "Cette invitation n'est plus valable",
     title: "On t'invite à rejoindre {{name}}",
+  },
+  mailServer: {
+    connectionFailed:
+      "On n'a pas pu se connecter à ce serveur. Vérifie le serveur, le port et la sécurité. Rien n'a été enregistré.",
+    credentialsRefused:
+      "Le serveur a refusé ce nom d'utilisateur et ce mot de passe. Rien n'a été enregistré.",
+    description:
+      'La boîte mail qui envoie les livres sur les Kindle. Ton fournisseur de messagerie te donne ces informations.',
+    enterPassword: 'Saisis le mot de passe',
+    enterServer: 'Saisis le serveur',
+    enterUsername: "Saisis le nom d'utilisateur",
+    password: 'Mot de passe',
+    passwordHint: "Gmail demande un mot de passe d'application.",
+    passwordKeepHint: 'Laisse ce champ vide pour garder le mot de passe actuel.',
+    port: 'Port',
+    portInvalid: 'Saisis un nombre entre 1 et 65535',
+    save: 'Enregistrer',
+    saved: 'Paramètres e-mail enregistrés.',
+    saving: 'Vérification…',
+    securities: {
+      none: 'Aucune',
+      starttls: 'STARTTLS',
+      tls: 'TLS',
+    },
+    security: 'Sécurité',
+    senderAddress: "Adresse d'expédition",
+    senderAddressHint:
+      'Tout le monde approuve cette adresse sur Amazon. Si tu la changes, chacun devra recommencer.',
+    senderAddressInvalid: 'Saisis une adresse e-mail',
+    server: 'Serveur',
+    title: 'E-mail',
+    turnedOff: 'E-mail désactivé.',
+    turnOff: 'Désactiver',
+    turnOffDescription:
+      "Personne ne pourra envoyer de livres sur un Kindle tant que tu n'auras pas reconfiguré l'e-mail. On oubliera ces paramètres, y compris le mot de passe. Les Kindle de chacun restent connectés.",
+    turnOffTitle: "Désactiver l'e-mail",
+    username: "Nom d'utilisateur",
+    usernameHint: "Laisse ce champ vide si ton serveur ne demande pas d'identifiants.",
   },
   mediaBrowser: {
     addSources: 'Ajouter des sources de médias',

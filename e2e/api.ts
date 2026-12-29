@@ -221,6 +221,40 @@ export async function createPlaylist(name: string, movieCount = 0): Promise<void
   }
 }
 
+/** The address that the test stack's emails come from. */
+export const SENDER_ADDRESS = 'books@watchclub.example';
+
+/** Has the test stack send its emails through the Mail Server on this port of this machine. */
+export async function setUpMailServer(port: number): Promise<void> {
+  const settings = {
+    // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+    sender_address: SENDER_ADDRESS,
+    host: '127.0.0.1',
+    port,
+    security: 'none',
+    credentials: null,
+  };
+  await call('PUT', '/api/instance/mail-server', settings, await signIn(ADMIN));
+}
+
+/** Leaves the test stack without a Mail Server, as it starts. */
+export async function turnOffMailServer(): Promise<void> {
+  await call('DELETE', '/api/instance/mail-server', undefined, await signIn(ADMIN));
+}
+
+/** Removes every Kindle of the Instance Administrator. */
+export async function removeAdminKindles(): Promise<void> {
+  const token = await signIn(ADMIN);
+  const answer = await call('GET', '/api/me/kindles', undefined, token);
+  if (!hasProperty(answer, 'kindles') || !Array.isArray(answer.kindles)) {
+    throw new Error('the API answered without the Kindles');
+  }
+  const kindles: unknown[] = answer.kindles;
+  for (const kindle of kindles) {
+    await call('DELETE', `/api/me/kindles/${idOf(kindle)}`, undefined, token);
+  }
+}
+
 /** A Problem Report, as the Instance Administrator reads it. */
 export interface ProblemReport {
   category: unknown;

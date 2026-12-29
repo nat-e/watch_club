@@ -11,6 +11,7 @@ import {
 } from '@watchclub/core/accounts/preferences';
 import {TMDB_LOGO_SVG, TMDB_URL} from '@watchclub/core/contents/tmdb';
 import {useInstanceName} from '@watchclub/core/instance';
+import {kindlesQuery} from '@watchclub/core/kindles/kindles';
 import {LOCALES, useLocaleNames} from '@watchclub/core/l10n';
 import {useTranslation} from 'react-i18next';
 import {toast} from 'sonner';
@@ -19,11 +20,15 @@ import {CheckboxField} from '@/components/forms/checkbox-field';
 import {useAppForm} from '@/components/forms/form';
 import {MultiSelectField} from '@/components/forms/multi-select-field';
 import {SelectField} from '@/components/forms/select-field';
+import {KindleSection} from '@/components/kindles/kindle-section';
 import {Page} from '@/components/layouts/page';
 import {SettingsSection} from '@/components/layouts/settings-section';
 
-/** Settings, where Users change their Profile Picture, User Preferences and password. */
-export const Route = createFileRoute('/_shell/settings')({component: Settings});
+/** Settings, where Users change their Profile Picture, User Preferences, Kindles and password. */
+export const Route = createFileRoute('/_shell/settings')({
+  loader: ({context}) => context.queryClient.prefetchQuery(kindlesQuery),
+  component: Settings,
+});
 
 function Settings() {
   const {t} = useTranslation('core');
@@ -35,6 +40,7 @@ function Settings() {
       </p>
       <LanguageSection />
       <AudioAndSubtitlesSection />
+      <KindleSection />
       <SecuritySection />
       <AboutSection />
     </Page>

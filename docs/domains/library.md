@@ -100,7 +100,7 @@ sequenceDiagram
 
 ## Download a file
 
-Any User saves the video of a Movie, a TV Show Episode or a Sports Event, or the ebook of a Book, to their device, as it is on disk. At each press, the app asks for every Media File that holds a Part of it, not only the ones [Play](playback.md#play-a-movie) can start with: both files of a UFC event, such as its Prelims and its Main Card, or a Book's EPUB and PDF. With one, the download starts. With several, the User picks among them.
+Any User saves the video of a Movie, a TV Show Episode or a Sports Event, or the ebook of a Book, to their device, as it is on disk. At each press, the app asks for every Media File that holds a Part of it, not only the ones [Play](playback.md#play-a-movie) can start with: both files of a UFC event, such as its Prelims and its Main Card, or a Book's EPUB and PDF. With one, the download starts. With several, the User picks among them. A Book's are always shown, in the pop-up of [Read](kindles.md#send-a-book), which can also send them to a Kindle.
 
 A phone's browser does the download, not the app, so its URL carries the same token as a stream's: it only opens that file, and stops working when the User signs out. An interrupted download goes on from where it stopped, unless the file changed: the browser then gets the whole new one. Stopping the server interrupts the downloads in progress.
 
@@ -113,11 +113,11 @@ sequenceDiagram
   participant Database
   participant Filesystem
 
-  User->>App: presses Download
+  User->>App: presses Download, or Read for a Book
   App->>Server: GET /api/media/{media_id}/downloads
   Server->>Database: reads the Media Files that hold its Parts, and what tells them apart
   Server-->>App: the files, each with its download URL
-  opt several
+  opt several, or a Book's
     App->>User: shows them
     User->>App: picks one
   end

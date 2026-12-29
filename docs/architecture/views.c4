@@ -30,6 +30,12 @@ views {
     group 'Problem Reports' {
       include watchclub.database.* where metadata.domain is 'problem_reports'
     }
+    group 'Mail Server' {
+      include watchclub.database.* where metadata.domain is 'mail_server'
+    }
+    group 'Kindles' {
+      include watchclub.database.* where metadata.domain is 'kindles'
+    }
     group 'Sources' {
       include watchclub.database.* where metadata.domain is 'sources'
     }
@@ -55,7 +61,7 @@ views {
       Who uses WatchClub, and the systems it calls. Dashed frames group what\'s inside them, and an
       arrow to a frame stands for arrows to what\'s inside. The small grey box is optional.
     '''
-    include user, administrator, watchclub, metadataProviders, metadataProviders.*, automationApps, automationApps.*, filesystem, observability
+    include user, administrator, watchclub, metadataProviders, metadataProviders.*, automationApps, automationApps.*, filesystem, mailServer, observability
     // One arrow to each group: the apps' downloads of posters are left out
     exclude watchclub.web -> metadataProviders, watchclub.mobile -> metadataProviders, watchclub.tv -> metadataProviders
     // One label for the arrows that stand for several relationships

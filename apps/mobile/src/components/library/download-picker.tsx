@@ -8,7 +8,7 @@ import {useOpenDownload} from '@/components/library/download-button';
 import {FileSummary} from '@/components/library/file-summary';
 
 /**
- * The files of a Media to download. Pressing one downloads it in the phone's browser and leaves the
+ * The files of a video to download. Pressing one downloads it in the phone's browser and leaves the
  * list open, so that the User can come back for another.
  */
 export function DownloadPicker({mediaId}: {mediaId: string}) {

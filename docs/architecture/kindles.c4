@@ -1,0 +1,14 @@
+// Kindles: the Users' e-readers, which WatchClub sends the Library's Books to.
+model {
+  extend watchclub.server.domains {
+    kindles = component 'Kindles' {
+      description 'The Kindles that Users connect, the files a Kindle takes, and sending it one'
+      link ../../apps/server/src/domain/kindles.rs 'Server code'
+      link ../../packages/core/src/kindles 'Apps code'
+    }
+  }
+
+  watchclub.server.domains.kindles -> filesystem 'reads the Books it sends' {
+    technology 'file system'
+  }
+}

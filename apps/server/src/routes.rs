@@ -11,7 +11,9 @@ mod for_you;
 mod health;
 mod instance;
 mod invitations;
+mod kindles;
 mod library;
+mod mail_server;
 mod me;
 mod media_files;
 mod password_reset;
@@ -62,7 +64,9 @@ pub(crate) fn routes() -> OpenApiRouter<AppContext> {
         .merge(conversations::routes())
         .merge(downloads::routes())
         .merge(for_you::routes())
+        .merge(kindles::routes())
         .merge(library::routes())
+        .merge(mail_server::routes())
         .merge(media_files::routes())
         .merge(play_state::routes())
         .merge(playback::routes())

@@ -2,7 +2,11 @@ import {OutlinedTextField, Text, type TextFieldRef, useNativeState} from '@expo/
 import {fillMaxWidth, semantics} from '@expo/ui/jetpack-compose/modifiers';
 import {useImperativeHandle, useRef} from 'react';
 import type {TextFieldProps} from '@/components/forms/text-field';
+import {TEXT_FIELD_PROPS} from '@/components/forms/text-field-purpose';
 import {useAnnouncement} from '@/components/text';
+
+/** Android's keyboards, by the input mode that asks for each */
+const KEYBOARD_TYPES = {url: 'uri', email: 'email', text: 'text'} as const;
 
 /**
  * A text field as Material 3 draws one: outlined, with its label inside, and its error or hint
@@ -32,7 +36,8 @@ export function TextField({
   // Material shows the error itself, rather than through `Feedback`, which announces it elsewhere
   useAnnouncement(error);
 
-  const isPassword = purpose === 'current-password' || purpose === 'new-password';
+  const {autoComplete, inputMode, secureTextEntry, autoCapitalize, autoCorrect} =
+    TEXT_FIELD_PROPS[purpose];
   const supportingText = error ?? hint;
   return (
     <OutlinedTextField
@@ -41,11 +46,11 @@ export function TextField({
       singleLine
       autoFocus={autoFocus}
       isError={error !== undefined}
-      visualTransformation={isPassword ? 'password' : 'none'}
+      visualTransformation={secureTextEntry ? 'password' : 'none'}
       keyboardOptions={{
-        keyboardType: isPassword ? 'password' : purpose === 'url' ? 'uri' : 'text',
-        capitalization: 'none',
-        autoCorrectEnabled: false,
+        keyboardType: secureTextEntry ? 'password' : KEYBOARD_TYPES[inputMode],
+        capitalization: autoCapitalize,
+        autoCorrectEnabled: autoCorrect,
         imeAction: returnKeyType,
       }}
       keyboardActions={{onNext: onSubmitEditing, onGo: onSubmitEditing}}
@@ -55,8 +60,11 @@ export function TextField({
           onBlur?.();
         }
       }}
-      // Autofill finds the field by its content type
-      modifiers={[fillMaxWidth(), semantics({contentType: purpose})]}
+      modifiers={[
+        fillMaxWidth(),
+        // Autofill finds the field by its content type
+        ...(autoComplete === 'off' ? [] : [semantics({contentType: autoComplete})]),
+      ]}
     >
       <OutlinedTextField.Label>
         <Text>{label}</Text>

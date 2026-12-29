@@ -5,11 +5,11 @@ export default {
   contents: {
     back: 'Back',
   },
-  copyLink: {
-    failed: "We couldn't copy the link. Select it below to copy it yourself.",
+  copyText: {
+    failed: "We couldn't copy it. Select it below to copy it yourself.",
   },
   instanceSettings: {
-    description: 'Configure how your instance presents itself.',
+    description: 'Choose how your instance presents itself, and how it sends emails.',
     general: 'General',
     generalDescription: 'The name shown across the app, in the browser tab, and in invitations.',
     name: 'Instance name',
@@ -55,6 +55,43 @@ export default {
       'A private community for watching and discussing movies, TV shows and more with friends.',
     noLongerWorks: 'This invitation no longer works',
     title: "You're invited to {{name}}",
+  },
+  mailServer: {
+    connectionFailed:
+      "We couldn't connect to this server. Check the server, the port and the security. Nothing was saved.",
+    credentialsRefused: 'The server refused this username and password. Nothing was saved.',
+    description:
+      'The mailbox that sends books to Kindles. Your email provider gives you these details.',
+    enterPassword: 'Enter the password',
+    enterServer: 'Enter the server',
+    enterUsername: 'Enter the username',
+    password: 'Password',
+    passwordHint: 'Gmail needs an app password.',
+    passwordKeepHint: 'Leave this empty to keep the current password.',
+    port: 'Port',
+    portInvalid: 'Enter a number between 1 and 65535',
+    save: 'Save',
+    saved: 'Email settings saved.',
+    saving: 'Checking…',
+    securities: {
+      none: 'None',
+      starttls: 'STARTTLS',
+      tls: 'TLS',
+    },
+    security: 'Security',
+    senderAddress: 'Sender address',
+    senderAddressHint:
+      'Everyone approves this address on Amazon. If you change it, they have to do it again.',
+    senderAddressInvalid: 'Enter an email address',
+    server: 'Server',
+    title: 'Email',
+    turnedOff: 'Email turned off.',
+    turnOff: 'Turn off',
+    turnOffDescription:
+      "Nobody can send books to a Kindle until you set up email again. We'll forget these settings, including the password. Everyone's Kindles stay connected.",
+    turnOffTitle: 'Turn off email',
+    username: 'Username',
+    usernameHint: 'Leave this empty if your server needs no sign-in.',
   },
   mediaBrowser: {
     addSources: 'Add media sources',

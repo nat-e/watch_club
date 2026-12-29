@@ -1,4 +1,4 @@
-import {useMutation} from '@tanstack/react-query';
+import {useMutation, useSuspenseQuery} from '@tanstack/react-query';
 import {createFileRoute} from '@tanstack/react-router';
 import {
   checkInstanceName,
@@ -7,25 +7,31 @@ import {
   renameInstanceMutation,
   useInstanceName,
 } from '@watchclub/core/instance';
+import {mailServerQuery} from '@watchclub/core/mail-server/mail-server';
 import {useTranslation} from 'react-i18next';
 import {toast} from 'sonner';
 import {useAppForm} from '@/components/forms/form';
 import {Page} from '@/components/layouts/page';
 import {SettingsSection} from '@/components/layouts/settings-section';
+import {MailServerSection} from '@/components/mail-server/mail-server-section';
 
-/** Instance settings, where the Instance Administrator changes the Instance Name. */
+/** Instance settings: the Instance Name, and the Mail Server. */
 export const Route = createFileRoute('/_shell/_admin/admin/settings')({
+  loader: ({context}) => context.queryClient.ensureQueryData(mailServerQuery),
   component: InstanceSettings,
 });
 
 function InstanceSettings() {
   const {t} = useTranslation('web');
+  const {data: mailServer} = useSuspenseQuery(mailServerQuery);
   return (
     <Page title={t($ => $.web.instanceSettings.title)}>
       <p className="max-w-readable leading-7 text-muted-foreground">
         {t($ => $.web.instanceSettings.description)}
       </p>
       <GeneralSection />
+      {/* Starts over once it's set up or turned off */}
+      <MailServerSection key={mailServer === null ? 'off' : 'on'} mailServer={mailServer} />
     </Page>
   );
 }

@@ -23,7 +23,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import {Table, TableBody, TableCell, TableHead, TableHeader, TableRow} from '@/components/ui/table';
-import {useCopyLink} from '@/lib/copy-link';
+import {useCopyText} from '@/lib/copy-text';
 
 /** Every User, the first to join first, with when they joined and what the Instance Administrator can do to them. */
 export function UsersTable() {
@@ -61,20 +61,20 @@ export function UsersTable() {
 function UserRow({user}: {user: User}) {
   const {t, i18n} = useTranslation(['web', 'core']);
   const router = useRouter();
-  const copyLink = useCopyLink();
+  const copyText = useCopyText();
   const [isDeleting, setIsDeleting] = useState(false);
   const createPasswordResetLink = useMutation(createPasswordResetLinkMutation);
   const deleteUser = useMutation(deleteUserMutation);
 
   async function copyPasswordResetLink() {
-    // Copied once the API creates it, without waiting for it first: see `useCopyLink`
+    // Copied once the API creates it, without waiting for it first: see `useCopyText`
     const link = createPasswordResetLink.mutateAsync(user.id).then(token => {
       const {href} = router.buildLocation({to: '/reset-password', search: {token}});
       return new URL(href, window.location.origin).href;
     });
     let wasCopied: boolean;
     try {
-      wasCopied = await copyLink(link);
+      wasCopied = await copyText(link);
     } catch {
       toast.error(t($ => $.core.errors.somethingWentWrong));
       return;

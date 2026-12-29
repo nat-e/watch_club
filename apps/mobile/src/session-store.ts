@@ -22,8 +22,18 @@ export interface Session {
 
 const INSTANCE_URL_KEY = 'instance-url';
 
-/** The time the app waits for the Instance's answer before giving up, as React Native sets none. */
-const REQUEST_TIMEOUT_MS = 15_000;
+/**
+ * The time the app waits for the Instance's answer before giving up, as React Native sets none. A
+ * request that takes longer has its own `timeoutMs`.
+ */
+const DEFAULT_TIMEOUT_MS = 15_000;
+
+// Once for the app: the client keeps its interceptors when its settings change
+client.interceptors.request.use((request, {meta}) => {
+  const timeout = AbortSignal.timeout(meta?.timeoutMs ?? DEFAULT_TIMEOUT_MS);
+  // The caller can still cancel it, as TanStack Query does once no screen needs the answer
+  return new Request(request, {signal: AbortSignal.any([request.signal, timeout])});
+});
 
 /**
  * The store of the device's Session, which keeps it in secure storage and in the API client's
@@ -136,16 +146,7 @@ function configureClient(instanceUrl: string | null, token: string | null) {
   client.setConfig({
     baseUrl: instanceUrl ?? undefined,
     auth: scheme => (scheme.scheme === 'bearer' ? (token ?? undefined) : undefined),
-    fetch: fetchWithTimeout,
   });
-}
-
-/** Sends the request, and gives up once the Instance doesn't answer within REQUEST_TIMEOUT_MS. */
-function fetchWithTimeout(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
-  const request = new Request(input, init);
-  // The caller can still cancel it, as TanStack Query does once no screen needs the answer
-  const signal = AbortSignal.any([request.signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]);
-  return fetch(request, {signal});
 }
 
 /**

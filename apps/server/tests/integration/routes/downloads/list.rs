@@ -197,6 +197,7 @@ async fn lists_the_ebooks_of_a_book_by_format_and_size(db: PgPool) {
                 "parts": [],
                 "file_name": "Example Book.epub",
                 "format": "epub",
+                "kindle_refusal": null,
                 "size": 1_000_000,
                 "download_url": null,
             },
@@ -206,10 +207,60 @@ async fn lists_the_ebooks_of_a_book_by_format_and_size(db: PgPool) {
                 "parts": [],
                 "file_name": "Example Book.pdf",
                 "format": "pdf",
+                "kindle_refusal": null,
                 "size": 25_000_000,
                 "download_url": null,
             },
         ]),
+    );
+}
+
+#[database_test]
+async fn says_why_an_ebook_cannot_go_to_a_kindle(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let user = support::create_user(&db, "ada").await;
+    let book =
+        support::create_content(&db, ContentType::Book, "9000102", "Example Book", None).await;
+    let media_id = support::media_ids(&db, book).await[0];
+    let source_id = support::create_filesystem_source(&db, MediaType::Ebook).await;
+    for (path, format, size) in [
+        ("1.epub", "epub", 50_000_000),
+        ("2.epub", "epub", 50_000_001),
+        ("3.azw3", "azw3", 1_000_000),
+    ] {
+        let media_file_id = support::create_ebook_file(&db, source_id, path).await;
+        support::hold_part(&db, media_file_id, media_id, 1).await;
+        sqlx::query!(
+            "UPDATE media_files SET format = $2, size = $3 WHERE id = $1",
+            media_file_id as MediaFileId,
+            format,
+            size,
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+    }
+    let mut browser = Client::new(&db).await;
+    browser.sign_in(&user).await;
+
+    let response = browser
+        .get(&format!("/api/media/{media_id}/downloads"))
+        .await;
+
+    let refusals: Vec<&Value> = response
+        .body
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|download| &download["kindle_refusal"])
+        .collect();
+    assert_eq!(
+        refusals,
+        [
+            &Value::Null,
+            &json!("too_large"),
+            &json!("unsupported_format")
+        ],
     );
 }
 
