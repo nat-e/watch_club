@@ -21,7 +21,7 @@ export function appDownloadUrl(platform: MobilePlatform, version: string): strin
 }
 
 /** The app in the version of its Instance, for one that's older. */
-export interface AppUpdate {
+interface AppUpdate {
   version: string;
   downloadUrl: string;
 }

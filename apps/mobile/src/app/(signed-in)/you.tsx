@@ -9,7 +9,6 @@ import {useProfilePictureRows} from '@/components/accounts/profile-picture-rows'
 import {UserAvatar} from '@/components/accounts/user-avatar';
 import {ListScreen} from '@/components/layouts/list-screen';
 import {linkRow} from '@/components/lists/link-row';
-import {useOpenDownload} from '@/open-download';
 import {useSessionStore} from '@/session';
 
 /**
@@ -23,7 +22,6 @@ export default function You() {
   const signOut = useMutation({mutationFn: () => sessionStore.signOut()});
   const destructive = useCSSVariable('--color-destructive');
   const update = useAppUpdate();
-  const openDownload = useOpenDownload();
   const profilePictureRows = useProfilePictureRows();
   const avatar = <UserAvatar user={user} size="lg" />;
 
@@ -47,9 +45,7 @@ export default function You() {
         <FieldGroup.Section>
           <ListItem
             supportingText={t($ => $.mobile.update.version, {version: update.version})}
-            onPress={() => {
-              openDownload(update.downloadUrl);
-            }}
+            onPress={update.open}
           >
             {t($ => $.mobile.update.updateApp)}
           </ListItem>

@@ -4,11 +4,11 @@
  */
 import {useSuspenseQuery} from '@tanstack/react-query';
 import {getInstanceOptions} from '@watchclub/api';
-import {type AppUpdate, availableAppUpdate} from '@watchclub/core/mobile-app/mobile-app';
+import {availableAppUpdate} from '@watchclub/core/mobile-app/mobile-app';
 import constants from 'expo-constants';
 import {useIsFocused} from 'expo-router';
 import * as secureStore from 'expo-secure-store';
-import {useEffect, useRef} from 'react';
+import {useEffect, useEffectEvent} from 'react';
 import {useTranslation} from 'react-i18next';
 import {Alert, Platform} from 'react-native';
 import {useOpenDownload} from '@/open-download';
@@ -17,20 +17,42 @@ import {useOpenDownload} from '@/open-download';
 const PUT_OFF_VERSION_KEY = 'put-off-update-version';
 
 /**
+ * The version whose message this run of the app already dealt with. Kept here, as the signed-in screens
+ * can close and open again while the app runs.
+ */
+let handledVersion: string | null = null;
+
+/** The app in the version of its Instance, which is later than this one. */
+interface AppUpdate {
+  version: string;
+  /** Gets the update, for the User to install */
+  open: () => void;
+}
+
+/**
  * Returns the update to offer, or null when the app is as recent as its Instance or can't be updated. The
  * Instance is asked again each time the app comes back to the foreground.
  */
 export function useAppUpdate(): AppUpdate | null {
   const {data: instance} = useSuspenseQuery(getInstanceOptions());
+  const openDownload = useOpenDownload();
   // The released app can't install over a development build, whose key differs, nor on a TV
   if (__DEV__ || Platform.isTV) {
     return null;
   }
 
-  return availableAppUpdate(
+  const update = availableAppUpdate(
     Platform.OS === 'android' ? 'android' : 'ios',
     constants.expoConfig?.version ?? '',
     instance.version,
+  );
+  return (
+    update && {
+      version: update.version,
+      open: () => {
+        openDownload(update.downloadUrl);
+      },
+    }
   );
 }
 
@@ -43,18 +65,12 @@ export function useAppUpdateMessage(): void {
   const {t} = useTranslation('mobile');
   const update = useAppUpdate();
   const isFocused = useIsFocused();
-  const openDownload = useOpenDownload();
-  const shownVersion = useRef<string>(null);
+  const version = update?.version ?? null;
 
-  useEffect(() => {
-    if (update === null || !isFocused || shownVersion.current === update.version) {
+  const showMessage = useEffectEvent(() => {
+    if (update === null) {
       return;
     }
-    shownVersion.current = update.version;
-    if (readPutOffVersion() === update.version) {
-      return;
-    }
-
     Alert.alert(
       t($ => $.mobile.update.title),
       t($ => $.mobile.update.description, {version: update.version}),
@@ -67,15 +83,21 @@ export function useAppUpdateMessage(): void {
             secureStore.setItemAsync(PUT_OFF_VERSION_KEY, update.version).catch(() => undefined);
           },
         },
-        {
-          text: t($ => $.mobile.update.update),
-          onPress: () => {
-            openDownload(update.downloadUrl);
-          },
-        },
+        {text: t($ => $.mobile.update.update), onPress: update.open},
       ],
     );
-  }, [update, isFocused, openDownload, t]);
+  });
+
+  useEffect(() => {
+    if (version === null || !isFocused || handledVersion === version) {
+      return;
+    }
+    handledVersion = version;
+
+    if (readPutOffVersion() !== version) {
+      showMessage();
+    }
+  }, [version, isFocused]);
 }
 
 /** Returns the version whose message the User last put off, or null when there's none to read. */
