@@ -35,6 +35,7 @@
     "./library/media-files": "./src/library/media-files.ts",
     "./library/new-in-library": "./src/library/new-in-library.ts",
     "./library/track-corrections": "./src/library/track-corrections.ts",
+    "./logo.svg": "./src/logo.svg",
     "./mail-server/mail-server": "./src/mail-server/mail-server.ts",
     "./mobile-app/mobile-app": "./src/mobile-app/mobile-app.ts",
     "./playback/forced-subtitles": "./src/playback/forced-subtitles.ts",

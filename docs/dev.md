@@ -62,6 +62,10 @@ adb shell am start -a android.intent.action.VIEW -d "'$link'"
 
 In the emulator's Chrome, `http://localhost:<web port>/get-app#token=<token>` shows the Get the app page, whose Open WatchClub opens the app too. A link that starts the app first asks which dev server to load. The app goes back to its dev server's Instance once it restarts.
 
+## Logo
+
+The logo is `packages/core/src/logo.svg`. After changing it, run `pnpm logo`: it makes the web app's and the mobile app's icons from it. Then build the mobile app again.
+
 ## Dev catalog
 
 The repo comes with an optional catalog of free-licensed clips to try the app with: movies, TV shows and sports events in many codecs and formats, and a few public-domain ebooks. `pnpm catalog` downloads them from Git LFS (about 800 MB), and runs Radarr, Sonarr, Sportarr and Chaptarr with them, at `localhost:4103`, `4104`, `4105` and `4106`.
