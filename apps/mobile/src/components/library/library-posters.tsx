@@ -1,21 +1,18 @@
 import {Button} from '@expo/ui';
-import type {ContentType} from '@watchclub/api';
 import {hideRevealedPoster} from '@watchclub/core/contents/poster-reveal';
 import {
   type BrowseQuery,
   changeContentType,
   clearFilters,
   isFiltered,
-  LIBRARY_CONTENT_TYPES,
   type Library,
   useEmptyLibraryText,
-  useLibraryContentTypeNames,
   useNotWatchedLabel,
 } from '@watchclub/core/library/browse';
 import {useTranslation} from 'react-i18next';
 import {ActivityIndicator, FlatList, useWindowDimensions, View} from 'react-native';
 import {Chip} from '@/components/chip';
-import {ChoiceChips} from '@/components/choice-chips';
+import {ContentTypeChips} from '@/components/contents/content-type-chips';
 import {PosterCard} from '@/components/contents/poster-card';
 import {Message} from '@/components/message';
 import {useAnnouncement} from '@/components/text';
@@ -59,7 +56,7 @@ export function LibraryPosters({
       onEndReachedThreshold={1}
       ListHeaderComponent={
         <View>
-          <ContentTypes
+          <ContentTypeChips
             contentType={query.contentType}
             onContentTypeChange={contentType => {
               onQueryChange(changeContentType(query, contentType));
@@ -75,29 +72,6 @@ export function LibraryPosters({
       contentContainerClassName="grow gap-3 pb-4"
       // Under the translucent header of iOS
       contentInsetAdjustmentBehavior="automatic"
-    />
-  );
-}
-
-/** The pills that pick the Content Type Browse shows. */
-function ContentTypes({
-  contentType,
-  onContentTypeChange,
-}: {
-  contentType: ContentType;
-  onContentTypeChange: (contentType: ContentType) => void;
-}) {
-  const {t} = useTranslation('core');
-  const contentTypeNames = useLibraryContentTypeNames();
-  return (
-    <ChoiceChips
-      label={t($ => $.core.browse.contentType)}
-      options={LIBRARY_CONTENT_TYPES.map(option => ({
-        value: option,
-        label: contentTypeNames[option],
-      }))}
-      value={contentType}
-      onChange={onContentTypeChange}
     />
   );
 }

@@ -51,7 +51,7 @@ function SearchPage() {
   return (
     <Page
       title={t($ => $.core.search.search)}
-      actions={<SearchField />}
+      actions={<SearchField query={query} filters={filters} />}
       toolbar={
         <SearchFilterChips
           filters={filters}
@@ -84,7 +84,7 @@ function SearchPage() {
         {/* Anew for each search, whose first pages load as the previous one's did */}
         {search.hasMore && (
           <LoadMore
-            key={`${filters.scope}/${filters.inLibrary}/${query}`}
+            key={`${filters.contentType}/${filters.inLibrary}/${query}`}
             loadMore={search.loadMore}
             loadedPages={search.loadedPages}
           />

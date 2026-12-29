@@ -1,0 +1,129 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        WITH query_word AS (\n            SELECT word\n            FROM unnest(string_to_array(\n                regexp_replace(\n                    lower(unaccent($1) COLLATE \"und-x-icu\"), '[^[:alnum:]]+', ' ', 'g'\n                ),\n                ' '\n            )) AS word\n            WHERE word <> ''\n        ),\n        library_title AS (\n            SELECT c.id AS content_id,\n                regexp_replace(\n                    lower(unaccent(t.title) COLLATE \"und-x-icu\"), '[^[:alnum:]]+', ' ', 'g'\n                ) AS title\n            FROM contents c\n            CROSS JOIN LATERAL (\n                SELECT c.original_title AS title\n                UNION\n                SELECT l.title FROM content_localizations l WHERE l.content_id = c.id\n            ) t\n            WHERE c.content_type = $2\n                AND EXISTS (\n                    SELECT FROM media_in_library i WHERE i.content_id = c.id\n                )\n        ),\n        -- Cut to the page here, so that only its Contents are read below\n        found AS (\n            SELECT t.content_id, min(length(t.title)) AS title_length\n            FROM library_title t\n            WHERE EXISTS (SELECT FROM query_word)\n                AND NOT EXISTS (\n                    SELECT FROM query_word q WHERE strpos(' ' || t.title, ' ' || q.word) = 0\n                )\n            GROUP BY t.content_id\n            ORDER BY title_length, t.content_id\n            LIMIT $4 OFFSET $5\n        )\n        SELECT c.content_type, c.main_external_id, l.title, c.release_date, l.poster,\n            -- As at sportarr.net, whose search has no overviews\n            CASE WHEN c.content_type <> 'sports_event' THEN l.overview END AS overview,\n            ARRAY(\n                SELECT credit.name\n                FROM content_credits credit\n                WHERE credit.content_id = c.id\n                    AND credit.kind IN ('author', 'illustrator', 'league')\n                GROUP BY credit.name\n                ORDER BY min(credit.position)\n            ) AS \"creators!\"\n        FROM found\n        JOIN contents c ON c.id = found.content_id\n        JOIN content_localizations l ON l.content_id = c.id AND l.locale = $3\n        ORDER BY found.title_length, c.id\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "content_type",
+        "type_info": {
+          "Custom": {
+            "name": "content_type",
+            "kind": {
+              "Enum": [
+                "movie",
+                "tv_show",
+                "sports_event",
+                "book"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "contents",
+            "name": "content_type"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "main_external_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "contents",
+            "name": "main_external_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "title",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "content_localizations",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "release_date",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "contents",
+            "name": "release_date"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "poster",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "content_localizations",
+            "name": "poster"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "overview",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "creators!",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        {
+          "Custom": {
+            "name": "content_type",
+            "kind": {
+              "Enum": [
+                "movie",
+                "tv_show",
+                "sports_event",
+                "book"
+              ]
+            }
+          }
+        },
+        {
+          "Custom": {
+            "name": "locale",
+            "kind": {
+              "Enum": [
+                "en-US",
+                "fr-FR",
+                "pl-PL"
+              ]
+            }
+          }
+        },
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      null,
+      null
+    ]
+  },
+  "hash": "f047b308f45d37ebf3ad85dbccf3213bafbd31d58bd7b418304b9f534ee1aa55"
+}

@@ -10,7 +10,7 @@ interface ChoiceChipsProps<Value extends string | null> {
   /** Picks another option than `value` */
   onChange: (value: Value) => void;
   /**
-   * `chip` for filters, such as a search's scopes, and `pill` for views, such as a TV Show's
+   * `chip` for filters, such as Content Types, and `pill` for views, such as a TV Show's
    * seasons
    */
   variant?: ChipVariant;

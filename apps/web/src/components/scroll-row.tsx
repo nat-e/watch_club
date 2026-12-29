@@ -8,6 +8,9 @@ import {Button} from '@/components/ui/button';
  * scroll that way. With a mouse, arrows show on hover and scroll by most of the row's width.
  * Keyboard users scroll by moving the focus through the items.
  *
+ * Its items are its children, or those of a child without a box of its own (`contents`), such as a
+ * group of radio buttons.
+ *
  * The row runs into the page's margins, so the items scroll to the screen's edge, and snap to the
  * margin.
  */
@@ -58,6 +61,7 @@ export function ScrollRow({
         data-slot="scroll-row-track"
         className={cn(
           'no-scrollbar -my-2 flex snap-x snap-mandatory scroll-px-page overflow-x-auto py-2 *:shrink-0 *:snap-start',
+          '[&>.contents>*]:shrink-0 [&>.contents>*]:snap-start',
           '[mask-image:linear-gradient(to_right,transparent,black_var(--fade-start),black_calc(100%_-_var(--fade-end)),transparent)]',
           isAtStart ? '[--fade-start:0px]' : '[--fade-start:4rem]',
           isAtEnd ? '[--fade-end:0px]' : '[--fade-end:4rem]',

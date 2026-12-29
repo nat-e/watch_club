@@ -17,7 +17,7 @@ use crate::support::{
 };
 
 #[database_test]
-async fn returns_a_page_of_movies_and_tv_shows_in_the_users_language(db: PgPool) {
+async fn returns_a_page_of_movies_in_the_users_language(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
     preferences::save(
@@ -28,10 +28,10 @@ async fn returns_a_page_of_movies_and_tv_shows_in_the_users_language(db: PgPool)
     .await
     .unwrap();
     let tmdb = FakeTmdb::start().await;
-    let mut page_2 = fixture("search_multi");
+    let mut page_2 = fixture("search_movie");
     page_2["page"] = json!(2);
     Mock::given(method("GET"))
-        .and(path("/search/multi"))
+        .and(path("/search/movie"))
         .and(query_param("query", "adélie"))
         .and(query_param("page", "2"))
         .and(query_param("language", "fr-FR"))
@@ -43,13 +43,13 @@ async fn returns_a_page_of_movies_and_tv_shows_in_the_users_language(db: PgPool)
     browser.sign_in(&user).await;
 
     let response = browser
-        .get("/api/search?query=ad%C3%A9lie&scope=movies_and_tv_shows&page=2")
+        .get("/api/search?query=ad%C3%A9lie&content_type=movie&page=2")
         .await;
 
     assert_eq!(response.status, StatusCode::OK, "{response:?}");
     assert_eq!(response.body["next_page"], 3);
     let results = response.body["results"].as_array().unwrap();
-    assert_eq!(results.len(), 5);
+    assert_eq!(results.len(), 4);
     assert_eq!(
         results[0],
         json!({
@@ -73,7 +73,27 @@ async fn returns_a_page_of_movies_and_tv_shows_in_the_users_language(db: PgPool)
         })
     );
     assert_eq!(results[2].get("poster"), Some(&json!(null)));
-    assert_eq!(results[4]["content_type"], "tv_show");
+}
+
+#[database_test]
+async fn returns_a_page_of_tv_shows(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let user = support::create_user(&db, "ada").await;
+    let tmdb = FakeTmdb::start().await;
+    tmdb.answer("/search/tv", fixture("search_tv")).await;
+    let mut browser = Client::with_metadata_providers(&db, tmdb.metadata_providers()).await;
+    browser.sign_in(&user).await;
+
+    let response = browser
+        .get("/api/search?query=adelie&content_type=tv_show")
+        .await;
+
+    assert_eq!(response.status, StatusCode::OK, "{response:?}");
+    assert_eq!(response.body["next_page"], 2);
+    let results = response.body["results"].as_array().unwrap();
+    assert_eq!(results.len(), 1);
+    assert_eq!(results[0]["content_type"], "tv_show");
+    assert_eq!(results[0]["external_id"], "9000025");
 }
 
 #[database_test]
@@ -87,7 +107,9 @@ async fn returns_a_page_of_books(db: PgPool) {
     let mut browser = Client::with_metadata_providers(&db, hardcover.metadata_providers()).await;
     browser.sign_in(&user).await;
 
-    let response = browser.get("/api/search?query=balthazar&scope=books").await;
+    let response = browser
+        .get("/api/search?query=balthazar&content_type=book")
+        .await;
 
     assert_eq!(response.status, StatusCode::OK, "{response:?}");
     assert_eq!(response.body["next_page"], 2);
@@ -127,7 +149,7 @@ async fn returns_the_sports_events_on_one_page(db: PgPool) {
     browser.sign_in(&user).await;
 
     let response = browser
-        .get("/api/search?query=toro%20lindholm&scope=sports_events")
+        .get("/api/search?query=toro%20lindholm&content_type=sports_event")
         .await;
 
     assert_eq!(response.status, StatusCode::OK, "{response:?}");
@@ -166,7 +188,7 @@ async fn returns_only_the_librarys_content_without_asking_tmdb_when_asked(db: Pg
     browser.sign_in(&user).await;
 
     let response = browser
-        .get("/api/search?query=adelie&scope=movies_and_tv_shows&in_library=true")
+        .get("/api/search?query=adelie&content_type=movie&in_library=true")
         .await;
 
     assert_eq!(response.status, StatusCode::OK, "{response:?}");
@@ -189,7 +211,7 @@ async fn returns_only_the_librarys_content_without_asking_tmdb_when_asked(db: Pg
 }
 
 #[database_test]
-async fn refuses_a_search_without_a_scope(db: PgPool) {
+async fn refuses_a_search_without_a_content_type(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
     let mut browser = Client::new(&db).await;
@@ -207,10 +229,10 @@ async fn returns_the_first_page_by_default(db: PgPool) {
     let user = support::create_user(&db, "ada").await;
     let tmdb = FakeTmdb::start().await;
     Mock::given(method("GET"))
-        .and(path("/search/multi"))
+        .and(path("/search/movie"))
         .and(query_param("page", "1"))
         .and(query_param("language", "en-US"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(fixture("search_multi")))
+        .respond_with(ResponseTemplate::new(200).set_body_json(fixture("search_movie")))
         .expect(1)
         .mount(&tmdb.server)
         .await;
@@ -218,7 +240,7 @@ async fn returns_the_first_page_by_default(db: PgPool) {
     browser.sign_in(&user).await;
 
     let response = browser
-        .get("/api/search?query=adelie&scope=movies_and_tv_shows")
+        .get("/api/search?query=adelie&content_type=movie")
         .await;
 
     assert_eq!(response.status, StatusCode::OK, "{response:?}");
@@ -233,7 +255,7 @@ async fn refuses_a_page_below_1(db: PgPool) {
     browser.sign_in(&user).await;
 
     let response = browser
-        .get("/api/search?query=adelie&scope=movies_and_tv_shows&page=0")
+        .get("/api/search?query=adelie&content_type=movie&page=0")
         .await;
 
     assert_eq!(response.status, StatusCode::BAD_REQUEST);
@@ -246,7 +268,7 @@ async fn fails_when_tmdb_does(db: PgPool) {
     let user = support::create_user(&db, "ada").await;
     let tmdb = FakeTmdb::start().await;
     Mock::given(method("GET"))
-        .and(path("/search/multi"))
+        .and(path("/search/movie"))
         .respond_with(ResponseTemplate::new(500))
         .mount(&tmdb.server)
         .await;
@@ -254,7 +276,7 @@ async fn fails_when_tmdb_does(db: PgPool) {
     browser.sign_in(&user).await;
 
     let response = browser
-        .get("/api/search?query=adelie&scope=movies_and_tv_shows")
+        .get("/api/search?query=adelie&content_type=movie")
         .await;
 
     assert_eq!(response.status, StatusCode::INTERNAL_SERVER_ERROR);
@@ -266,7 +288,7 @@ async fn refuses_requests_without_a_session(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let response = Client::new(&db)
         .await
-        .get("/api/search?query=adelie&scope=movies_and_tv_shows")
+        .get("/api/search?query=adelie&content_type=movie")
         .await;
 
     assert_eq!(response.status, StatusCode::UNAUTHORIZED);

@@ -10,7 +10,7 @@ const toggleVariants = cva(
         default: "bg-transparent",
         outline: "border border-input bg-transparent shadow-xs hover:bg-muted",
         // A filter chip: a pill that's pink when pressed, or checked when it's a radio, such as a
-        // search's scopes
+        // Content Type
         chip: [
           "rounded-full border border-input bg-transparent px-3 font-semibold text-muted-foreground not-aria-pressed:not-aria-checked:hover:bg-accent not-aria-pressed:not-aria-checked:hover:text-foreground",
           "aria-pressed:border-primary-border aria-pressed:bg-primary-subtle aria-pressed:text-primary",

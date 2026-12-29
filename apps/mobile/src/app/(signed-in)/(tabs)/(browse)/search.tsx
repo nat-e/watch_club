@@ -3,17 +3,23 @@ import {router, Stack} from 'expo-router';
 import {useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {SearchResults, useSearchBarFocusedOnOpen} from '@/components/contents/search-results';
+import {useBrowseQuery} from '@/components/library/browse-query';
 import {useHiddenTabBar} from '@/tab-bar';
 
 /**
  * Search, over the whole screen: the search bar in its header, which has the keyboard as it opens,
- * then the filters and the results. Closing the search bar closes search.
+ * then the filters and the results. It starts on the Content Type that Browse shows, and changes
+ * nothing in Browse. Closing the search bar closes search.
  */
 export default function Search() {
   const {t} = useTranslation('core');
   const searchBar = useSearchBarFocusedOnOpen();
   const [text, setText] = useState('');
-  const [filters, setFilters] = useState(DEFAULT_SEARCH_FILTERS);
+  const {query: browseQuery} = useBrowseQuery();
+  const [filters, setFilters] = useState({
+    ...DEFAULT_SEARCH_FILTERS,
+    contentType: browseQuery.contentType,
+  });
   const query = useTypedQuery(text);
   const search = useSearch(query, filters);
   useHiddenTabBar();

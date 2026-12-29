@@ -2,6 +2,7 @@ import {InfiniteQueryObserver} from '@tanstack/react-query';
 import {client, type SearchResult, type SearchResults} from '@watchclub/api';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {
+  areSameSearchFilters,
   DEFAULT_SEARCH_FILTERS,
   parseSearchFilters,
   type SearchFilters,
@@ -13,7 +14,7 @@ import {createQueryClient} from '../../src/query-client';
 client.setConfig({baseUrl: 'https://watchclub.example.com'});
 
 /** The filters that keep Books, in the Library or not */
-const BOOKS: SearchFilters = {scope: 'books', inLibrary: false};
+const BOOKS: SearchFilters = {contentType: 'book', inLibrary: false};
 
 /** Returns a search result for the Movie with this External ID. */
 function movie(externalId: number): SearchResult {
@@ -65,7 +66,7 @@ describe('searchQuery', () => {
     expect(result.data).toEqual({results: [movie(1), movie(2), movie(3)], pages: 2});
     expect(result.hasNextPage).toBe(false);
     expect(urls.map(url => url.searchParams.get('query'))).toEqual(['adélie', 'adélie']);
-    expect(urls.map(url => url.searchParams.get('scope'))).toEqual(['books', 'books']);
+    expect(urls.map(url => url.searchParams.get('content_type'))).toEqual(['book', 'book']);
     unsubscribe();
   });
 
@@ -95,19 +96,31 @@ describe('searchQuery', () => {
   });
 });
 
+describe('areSameSearchFilters', () => {
+  it('compares every filter', () => {
+    expect(areSameSearchFilters(BOOKS, {...BOOKS})).toBe(true);
+    expect(areSameSearchFilters(BOOKS, {...BOOKS, contentType: 'movie'})).toBe(false);
+    expect(areSameSearchFilters(BOOKS, {...BOOKS, inLibrary: true})).toBe(false);
+  });
+});
+
 describe('parseSearchFilters', () => {
   it("reads a URL's text", () => {
-    const filters: SearchFilters = {scope: 'sports_events', inLibrary: true};
+    const filters: SearchFilters = {contentType: 'sports_event', inLibrary: true};
 
-    expect(parseSearchFilters({scope: 'sports_events', inLibrary: 'true'})).toEqual(filters);
-    expect(parseSearchFilters({scope: 'sports_events', inLibrary: true})).toEqual(filters);
+    expect(parseSearchFilters({contentType: 'sports_event', inLibrary: 'true'})).toEqual(filters);
+    expect(parseSearchFilters({contentType: 'sports_event', inLibrary: true})).toEqual(filters);
   });
 
   it("falls back to the defaults for what's missing or can't be a filter", () => {
     expect(parseSearchFilters({})).toEqual(DEFAULT_SEARCH_FILTERS);
-    expect(parseSearchFilters({scope: 'podcasts', inLibrary: 'yes'})).toEqual(
+    expect(parseSearchFilters({contentType: 'podcast', inLibrary: 'yes'})).toEqual(
       DEFAULT_SEARCH_FILTERS,
     );
+  });
+
+  it('starts on Movies for a link saved with a scope, which search had before', () => {
+    expect(parseSearchFilters({scope: 'books'})).toEqual(DEFAULT_SEARCH_FILTERS);
   });
 });
 
