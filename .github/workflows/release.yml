@@ -2,8 +2,8 @@ name: Release
 
 # Keeps a release PR open that bumps the version of the server and the mobile
 # app and updates CHANGELOG.md, see release-please-config.json. Merging it tags
-# the release, and the tag's CI run publishes the Android app and the versioned
-# image.
+# the release: the tag's CI run then publishes the Android app and the versioned
+# image, and its iPhone release run uploads the iPhone app to TestFlight.
 on:
   push:
     branches: [main]

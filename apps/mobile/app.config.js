@@ -1,6 +1,6 @@
 const {CAST_APP_IDS} = require('@watchclub/core/playback-sessions/cast-app');
 
-/** Numbers the Android app's versions, and lets the app look for the TVs around on iOS. */
+/** Numbers the app's builds, and lets the app look for the TVs around on iOS. */
 module.exports = function appConfig({config}) {
   const {android, ios, version} = config;
   return {
@@ -8,6 +8,10 @@ module.exports = function appConfig({config}) {
     android: {...android, versionCode: androidVersionCode(version)},
     ios: {
       ...ios,
+      // Only set for releases, by ios-release.mjs: a number that changes would make every worktree build
+      // its development build again
+      // biome-ignore lint/suspicious/noUndeclaredEnvVars: the script sets it itself, within turbo's task
+      buildNumber: process.env.IOS_BUILD_NUMBER,
       infoPlist: {
         ...ios.infoPlist,
         // Both Cast apps, as Expo reads this config without knowing which kind of build it's for

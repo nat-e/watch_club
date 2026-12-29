@@ -14,6 +14,9 @@
     "ios": {
       "bundleIdentifier": "club.watch.app",
       "supportsTablet": true,
+      "config": {
+        "usesNonExemptEncryption": false
+      },
       "infoPlist": {
         "NSAppTransportSecurity": {
           "NSAllowsArbitraryLoads": true
@@ -23,6 +26,9 @@
     },
     "android": {
       "package": "club.watch.app",
+      "blockedPermissions": [
+        "android.permission.CAMERA"
+      ],
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon-foreground.png",
         "monochromeImage": "./assets/icon-monochrome.png",
@@ -36,7 +42,12 @@
     "plugins": [
       "expo-router",
       "@react-native-tvos/config-tv",
-      "expo-secure-store",
+      [
+        "expo-secure-store",
+        {
+          "faceIDPermission": "We don't use Face ID: we keep you signed in on this device without asking for it."
+        }
+      ],
       "expo-localization",
       [
         "expo-font",
@@ -50,7 +61,7 @@
         "expo-image-picker",
         {
           "photosPermission": "We use your photos to let you choose a profile picture.",
-          "cameraPermission": false,
+          "cameraPermission": "We don't use your camera: we only open your photos when you choose a profile picture.",
           "microphonePermission": false,
           "colors": {
             "cropToolbarColor": "#120e1b",

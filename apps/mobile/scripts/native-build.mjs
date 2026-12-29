@@ -16,21 +16,25 @@ const MODULE_BUILD_FOLDERS = {
 
 /**
  * Builds the app in a new native project, then deletes the project and all that the build wrote. The
- * command runs in the native project, and writes the app at `nativeOutput` there. The app then moves to
- * `destination`.
+ * command runs in the native project, and writes the app at `nativeOutput` there, a file or a folder. The
+ * app then replaces the one at `destination`, if any.
  */
 export function buildNativeApp({platform, command, nativeOutput, destination}) {
   const nativeProject = path.join(APP_ROOT, platform);
 
   // Stops Expo from asking questions
   process.env.CI = '1';
+  // Sentry's build steps would upload the source maps and symbols, and fail without a token
+  process.env.SENTRY_DISABLE_AUTO_UPLOAD = 'true';
 
   try {
     run(APP_ROOT, 'expo', 'prebuild', '--clean', '--platform', platform);
     run(nativeProject, ...command);
 
-    // Moved once complete, so that an interrupted build is never used
+    // Moved once complete, so that an interrupted build is never used, and never loses the previous one
     mkdirSync(path.dirname(destination), {recursive: true});
+    // A folder can't be renamed over another one
+    rmSync(destination, {recursive: true, force: true});
     renameSync(path.join(nativeProject, nativeOutput), destination);
   } finally {
     const moduleBuildFolders = globSync(MODULE_BUILD_FOLDERS[platform], {cwd: APP_ROOT});

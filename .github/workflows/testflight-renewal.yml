@@ -1,0 +1,34 @@
+name: TestFlight renewal
+
+# Uploads the latest release's iPhone app to TestFlight again every two months, as TestFlight's builds
+# stop working after 90 days.
+on:
+  schedule:
+    - cron: "23 5 1 */2 *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}
+
+jobs:
+  renew:
+    name: Release the latest iPhone app again
+    runs-on: ubuntu-26.04
+    permissions:
+      actions: write # Runs ios-release.yml
+      checks: read # Watches its run
+      contents: read
+    steps:
+      # Runs ios-release.yml as it was in the release, so that it always matches the release's scripts.
+      # Waiting for it makes this run fail with it, which GitHub tells the maintainer about
+      - name: Run the release's own workflow, and wait for it
+        run: |
+          tag=$(gh release list --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName')
+          run_id=$(gh api "repos/$GH_REPO/actions/workflows/ios-release.yml/dispatches" \
+            --header "X-GitHub-Api-Version: 2026-03-10" --raw-field "ref=$tag" --jq .workflow_run_id)
+          gh run watch "$run_id" --interval 60 --exit-status
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}

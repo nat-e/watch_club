@@ -1,5 +1,7 @@
 {
   "ios": {
+    "NSCameraUsageDescription": "Nie używamy twojego aparatu: otwieramy tylko twoje zdjęcia, gdy wybierasz zdjęcie profilowe.",
+    "NSFaceIDUsageDescription": "Nie używamy Face ID: zapisujemy twoją sesję na tym urządzeniu bez pytania o Face ID.",
     "NSLocalNetworkUsageDescription": "Używamy twojej sieci lokalnej, aby odtwarzać wideo na telewizorze lub łączyć się z aplikacją WatchClub w tej samej sieci.",
     "NSPhotoLibraryUsageDescription": "Używamy twoich zdjęć, aby można było wybrać zdjęcie profilowe."
   }

@@ -92,9 +92,13 @@ Removing the worktree stops the test stack, and deletes the test database.
 
 A failed test leaves a trace, a screenshot and a video under `e2e/.e2e/results/`.
 
-## Release the Android app
+## Release the apps
 
-Merging release-please's pull request releases the mobile app and the server, with the same version. CI builds the Android app, signs it and attaches it to the GitHub release as `watchclub-{version}.apk`, then publishes the server's image. When a job fails, run it again: the image waits for the app.
+Merging release-please's pull request releases the mobile app and the server, with the same version.
+
+### Android
+
+CI builds the Android app, signs it and attaches it to the GitHub release as `watchclub-{version}.apk`, then publishes the server's image. When a job fails, run it again: the image waits for the app.
 
 Android only installs an update signed with the same key as the app it replaces, so losing the key means that nobody can update. CI reads it from two secrets of the `android-release` GitHub environment. Before a release, that environment must exist, with a rule that only lets `v*` tags use it: otherwise, GitHub creates it, open to every branch. Its secrets are:
 
@@ -102,3 +106,17 @@ Android only installs an update signed with the same key as the app it replaces,
 - `ANDROID_KEYSTORE_PASSWORD`: its password
 
 `turbo run build:android-release --filter=mobile` builds the same app on your computer, in `tmp/android-release`, without a signature. To install it, sign it with a key of your own, in the same two environment variables: `node apps/mobile/scripts/android-release.mjs sign`.
+
+### iPhone and iPad
+
+The iPhone release workflow builds the app, signs it and uploads it to TestFlight. The server's image doesn't wait for it. If the upload fails, run the whole workflow again rather than its failed job, as Apple refuses a build number it already got. TestFlight's builds stop working after 90 days, so the TestFlight renewal workflow runs the latest release's own workflow again every two months. GitHub stops scheduled workflows after 60 days without activity in the repository.
+
+Apple keeps the certificate that signs the app, and CI only needs a key to its account. It reads it from the `ios-release` GitHub environment, which must exist before a release, with a rule that only lets `v*` tags use it. Its secrets are:
+
+- `APP_STORE_CONNECT_KEY`: the content of the `.p8` file of an App Store Connect API team key with the Admin role, the only one that can use that certificate
+- `APP_STORE_CONNECT_KEY_ID` and `APP_STORE_CONNECT_ISSUER_ID`: the IDs that App Store Connect shows with the key
+- `APPLE_TEAM_ID`: the team's ID, in the membership details of the Apple Developer account
+
+`turbo run build:ios-release --filter=mobile` builds the same app on your Mac, in `tmp/ios-release`, without a signature.
+
+Apple refuses an app whose code can use the camera or Face ID without a text that says why. The packages we use can, so `app.json` has these texts, which say that WatchClub uses neither.

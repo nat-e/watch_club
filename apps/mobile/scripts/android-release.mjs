@@ -36,9 +36,6 @@ async function buildUnsignedApk() {
   // Only loaded here, so that signing can never load a package through it
   const {buildNativeApp} = await import('./native-build.mjs');
 
-  // Sentry's Gradle plugin would upload the source maps, and fail without a token
-  process.env.SENTRY_DISABLE_AUTO_UPLOAD = 'true';
-
   buildNativeApp({
     platform: 'android',
     command: [
