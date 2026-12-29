@@ -4,8 +4,7 @@
  */
 import {useSuspenseQuery} from '@tanstack/react-query';
 import {getInstanceOptions} from '@watchclub/api';
-import {appDownloadUrl} from '@watchclub/core/mobile-app/app-links';
-import {isAppUpdateAvailable} from '@watchclub/core/mobile-app/app-update';
+import {type AppUpdate, availableAppUpdate} from '@watchclub/core/mobile-app/mobile-app';
 import constants from 'expo-constants';
 import {useIsFocused} from 'expo-router';
 import * as secureStore from 'expo-secure-store';
@@ -16,12 +15,6 @@ import {useOpenDownload} from '@/open-download';
 
 /** The version whose message the User last put off, on this device */
 const PUT_OFF_VERSION_KEY = 'put-off-update-version';
-
-/** The app in the version of its Instance, which is later than this one. */
-interface AppUpdate {
-  version: string;
-  downloadUrl: string;
-}
 
 /**
  * Returns the update to offer, or null when the app is as recent as its Instance or can't be updated. The
@@ -34,12 +27,11 @@ export function useAppUpdate(): AppUpdate | null {
     return null;
   }
 
-  const {version} = instance;
-  const downloadUrl = appDownloadUrl(Platform.OS === 'android' ? 'android' : 'ios', version);
-  const appVersion = constants.expoConfig?.version ?? '';
-  return downloadUrl !== null && isAppUpdateAvailable(appVersion, version)
-    ? {version, downloadUrl}
-    : null;
+  return availableAppUpdate(
+    Platform.OS === 'android' ? 'android' : 'ios',
+    constants.expoConfig?.version ?? '',
+    instance.version,
+  );
 }
 
 /**
