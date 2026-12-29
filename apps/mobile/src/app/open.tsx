@@ -47,8 +47,8 @@ function AppSignIn({address, token}: {address: string; token: string}) {
     mutationFn: (instanceUrl: string) => sessionStore.signInWithLink(instanceUrl, token),
     // Here rather than once the screen sees the User, whom the app doesn't know when the Instance stops
     // answering
-    onSuccess: hasSignedIn => {
-      if (hasSignedIn) {
+    onSuccess: outcome => {
+      if (outcome === 'signedIn') {
         router.dismissTo('/');
       }
     },
@@ -64,7 +64,7 @@ function AppSignIn({address, token}: {address: string; token: string}) {
   }
   if ('destination' in linkCheck.data) {
     const {destination} = linkCheck.data;
-    return signIn.data === false ? (
+    return signIn.data === 'linkNoLongerWorks' ? (
       <LinkNoLongerWorks instanceUrl={destination.url} />
     ) : (
       <ConfirmSignIn
@@ -80,7 +80,15 @@ function AppSignIn({address, token}: {address: string; token: string}) {
   if (linkCheck.data.error === 'linkNoLongerWorks') {
     return <LinkNoLongerWorks instanceUrl={linkCheck.data.instanceUrl} />;
   }
-  return <CannotUseInstance error={linkCheck.data.error} address={address} onRetry={check} />;
+  return (
+    <CannotUseInstance
+      error={linkCheck.data.error}
+      address={address}
+      onRetry={() => {
+        check();
+      }}
+    />
+  );
 }
 
 /**

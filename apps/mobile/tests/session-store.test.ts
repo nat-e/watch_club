@@ -313,7 +313,7 @@ describe('SessionStore', () => {
     const queryClient = new QueryClient();
     const store = await startApp(queryClient);
 
-    await expect(store.signInWithLink(INSTANCE, LINK_TOKEN)).resolves.toBe(true);
+    await expect(store.signInWithLink(INSTANCE, LINK_TOKEN)).resolves.toBe('signedIn');
 
     expect(store.getSession()).toEqual({instanceUrl: INSTANCE, token: 'token-1'});
     expect(queryClient.getQueryData(currentUserQuery.queryKey)).toEqual(BOB);
@@ -368,7 +368,7 @@ describe('SessionStore', () => {
     const received = fakeApi();
     const store = await signedIn();
 
-    await expect(store.signInWithLink(OTHER_INSTANCE, 'used')).resolves.toBe(false);
+    await expect(store.signInWithLink(OTHER_INSTANCE, 'used')).resolves.toBe('linkNoLongerWorks');
 
     expect(store.getSession()).toEqual({instanceUrl: INSTANCE, token: 'token-1'});
     // Without the current session's token, which is another Instance's
@@ -382,7 +382,9 @@ describe('SessionStore', () => {
       Promise.resolve(Response.json({code: 'unauthorized', message: 'Signed out'}, {status: 401})),
     );
 
-    const error = await store.signInWithLink(OTHER_INSTANCE, LINK_TOKEN).catch(e => e);
+    const error = await store
+      .signInWithLink(OTHER_INSTANCE, LINK_TOKEN)
+      .catch((caught: unknown) => caught);
 
     expect(error).toBeInstanceOf(UnexpectedError);
     // The query client signs the User out for any error with this code

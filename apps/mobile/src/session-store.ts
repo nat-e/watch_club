@@ -88,15 +88,18 @@ export class SessionStore {
 
   /**
    * Signs in to the Instance with the token of an App Sign-In Link, which then stops working, and keeps
-   * the User signed in on this device. Returns whether it did: false when the link no longer works.
+   * the User signed in on this device.
    */
-  async signInWithLink(instanceUrl: string, linkToken: string): Promise<boolean> {
+  async signInWithLink(
+    instanceUrl: string,
+    linkToken: string,
+  ): Promise<'signedIn' | 'linkNoLongerWorks'> {
     const {data, error, response} = await signInWithLink({
       baseUrl: instanceUrl,
       body: {token: linkToken},
     });
     if (hasCode(error, 'link_no_longer_works')) {
-      return false;
+      return 'linkNoLongerWorks';
     }
     if (error !== undefined) {
       // Without the API's code: `unauthorized` would sign the User out of the Instance they're on, which
@@ -104,7 +107,7 @@ export class SessionStore {
       throw new UnexpectedError({cause: error}, response?.status);
     }
     await this.replaceSession(instanceUrl, data);
-    return true;
+    return 'signedIn';
   }
 
   /**
