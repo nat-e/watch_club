@@ -4,6 +4,7 @@ import {type CurrentUser, logoutMutation} from '@watchclub/api';
 import {currentUserQuery, forgetCurrentUser} from '@watchclub/core/accounts/current-user';
 import {unreadCountQuery} from '@watchclub/core/conversations/conversations';
 import {useInstanceName} from '@watchclub/core/instance';
+import logo from '@watchclub/core/logo.svg';
 import {sharedUnseenCountQuery} from '@watchclub/core/playlists/playlists';
 import {unseenCountQuery} from '@watchclub/core/requests/requests';
 import * as icons from 'lucide-react';
@@ -34,7 +35,6 @@ import {
   SidebarProvider,
   useSidebar,
 } from '@/components/ui/sidebar';
-import {firstCharacter} from '@/lib/first-character';
 
 /**
  * The frame of the pages for signed-in Users: a sidebar with the navigation and their menu, beside
@@ -74,7 +74,7 @@ export function AppShell({children}: {children: ReactNode}) {
 function AppSidebar({user}: {user: CurrentUser}) {
   const {t} = useTranslation(['web', 'core']);
   const router = useRouter();
-  const {mode, setIsSheetOpen} = useSidebar();
+  const {setIsSheetOpen} = useSidebar();
   const instanceName = useInstanceName();
   const {data: unseen} = useQuery(unseenCountQuery);
   const {data: unread} = useQuery(unreadCountQuery);
@@ -97,8 +97,8 @@ function AppSidebar({user}: {user: CurrentUser}) {
             className="font-heading text-base font-semibold"
             render={<Link to="/" />}
           >
-            {/* The strip only has room for the initial */}
-            {mode === 'strip' && <span aria-hidden="true">{firstCharacter(instanceName)}</span>}
+            {/* This height keeps its top edge sharp, between two rows of pixels */}
+            <img src={logo} alt="" className="h-5 w-7 shrink-0" />
             <SidebarMenuLabel>{instanceName}</SidebarMenuLabel>
           </SidebarMenuButton>
         </li>
