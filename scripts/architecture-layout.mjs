@@ -218,8 +218,6 @@ function containers() {
   // Each person above the app they use most
   const administrator = box(web.x, watchclub.y - 160 - HEIGHT);
   const user = box(mobile.x, administrator.y);
-  // Beside them, as the web app sends Users there to get the mobile app
-  const githubReleases = box(tv.x, administrator.y);
   const bottom = watchclub.y + watchclub.height;
   const observability = box(centerX - 120, bottom + 120, 240, 135);
   const apps = group(
@@ -240,7 +238,6 @@ function containers() {
     nodes: {
       user,
       administrator,
-      githubReleases,
       observability,
       watchclub,
       'watchclub.web': web,
@@ -290,17 +287,6 @@ function containers() {
         [web.x, web.y + HEIGHT / 2],
         [right(mobile), mobile.y + HEIGHT / 2],
         'above',
-      ),
-      // Under the label of the Instance Administrator's arrow
-      'watchclub.web->githubReleases': route(
-        [
-          [right(web) - 30, web.y],
-          [right(web) - 30, watchclub.y - 24],
-          [center(githubReleases), watchclub.y - 24],
-          [center(githubReleases), githubReleases.y + HEIGHT],
-        ],
-        'right',
-        {segment: 2},
       ),
       'watchclub.web->watchclub.tv': arrow(
         [right(web), web.y + HEIGHT / 2],

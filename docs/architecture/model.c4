@@ -24,7 +24,7 @@ model {
 
     mobile = container 'Mobile app' {
       technology 'Expo, React Native'
-      description 'Released binary. A link of the web app connects it to the Instance, or the User enters its URL. User interface only'
+      description 'Released binary, on GitHub Releases for Android. A link of the web app connects it to the Instance, or the User enters its URL. User interface only'
       icon tech:expo
       style {
         shape mobile
@@ -105,11 +105,6 @@ model {
     }
   }
 
-  githubReleases = externalSystem 'GitHub Releases' {
-    description 'Where the Android app is, for each version'
-    link https://github.com/nat-e/watch_club/releases
-  }
-
   observability = externalSystem 'Observability tools' {
     description 'OpenTelemetry, Sentry'
     // A helper, smaller than the systems WatchClub needs
@@ -161,10 +156,6 @@ model {
   watchclub.web -> watchclub.mobile 'opens' {
     technology 'Link to the app'
     description 'Gives it the address of the Instance and an App Sign-In Link, on a phone'
-  }
-  watchclub.web -> githubReleases 'links to the Android app on' {
-    technology 'HTTPS'
-    description 'The one of the version of the server'
   }
 
   watchclub.web -> watchclub.tv 'casts to' {
