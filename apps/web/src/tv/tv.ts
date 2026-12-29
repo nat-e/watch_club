@@ -39,7 +39,6 @@ let stopCurrent: (() => void) | null = null;
 
 /** Plays what was cast, then what follows it, as the Remote asks, until it closes the page. */
 export function start(context: CastReceiverContext, {origin, token}: CastMessage): void {
-  // The page is on another origin than the Instance
   const credentials: ScreenCredentials = {instanceUrl: origin, token};
 
   let playback: Playback | null = null;

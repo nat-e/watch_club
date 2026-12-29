@@ -150,7 +150,6 @@ function currentInstanceUrl(): string {
 /** The Playback Session of a Player that has it, whose Screen is this one. */
 export interface PlayingScreen {
   id: string;
-  /** Signs what the Screen asks: see `createPositionReporter` */
   credentials: ScreenCredentials;
   link: ScreenLink;
   /** Stops the Player for good, as another Screen has the session: call it when the API says so */
