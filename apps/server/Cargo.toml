@@ -20,7 +20,7 @@ unwrap_used = "warn"
 
 [package]
 name = "watch_club"
-version = "0.3.1"
+version = "0.3.2"
 edition = "2024"
 rust-version = "1.99"
 description = "A self-hosted media server for small private groups"
