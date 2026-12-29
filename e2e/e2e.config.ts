@@ -5,12 +5,10 @@
 import {mobile} from '@e2e-dev/mobile';
 import {web} from '@e2e-dev/web';
 import {defineConfig} from 'e2e';
+import mobileApp from '../apps/mobile/app.json' with {type: 'json'};
 import {worktreeDevice} from './devices.ts';
 import {TEST_STACK} from './stack.ts';
 import {WORKTREE} from './worktree.ts';
-
-/** The mobile app's bundle ID on iOS and package on Android, in `apps/mobile/app.json` */
-const BUNDLE_ID = 'club.watch.app';
 
 export default defineConfig({
   services: {testStack: TEST_STACK},
@@ -20,7 +18,7 @@ export default defineConfig({
       name: 'ios',
       engine: mobile({platform: 'ios', device: worktreeDevice('ios')}),
       app: {
-        bundleId: BUNDLE_ID,
+        bundleId: mobileApp.expo.ios.bundleIdentifier,
         // The development build opens the test stack's Expo dev server, without the dev menu's
         // onboarding and floating button
         launchArguments: [
@@ -40,7 +38,7 @@ export default defineConfig({
       engine: mobile({platform: 'android', device: worktreeDevice('android')}),
       // Grants the development build's access to the local network, which reaches the Expo dev
       // server, without asking
-      app: {bundleId: BUNDLE_ID, permissions: 'all'},
+      app: {bundleId: mobileApp.expo.android.package, permissions: 'all'},
     },
   ],
   // A screen can take over 5 seconds to open on an Emulator that just started

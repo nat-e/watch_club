@@ -12,7 +12,7 @@
     "backgroundColor": "#120e1b",
     "icon": "./assets/icon.png",
     "ios": {
-      "bundleIdentifier": "club.watch.app",
+      "bundleIdentifier": "io.k-labs.watchclub",
       "supportsTablet": true,
       "config": {
         "usesNonExemptEncryption": false

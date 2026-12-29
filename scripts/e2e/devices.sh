@@ -108,8 +108,9 @@ create_emulator() {
 }
 
 start_simulator() {
-  local build udid
+  local build bundle_id udid
   build=$(find_build ios)
+  bundle_id=$(plutil -extract CFBundleIdentifier raw "$build/Info.plist")
   delete_simulator
   udid=$(create_simulator)
   # Boots it without opening the Simulator app
@@ -123,7 +124,7 @@ start_simulator() {
   xcrun simctl spawn "$udid" defaults write com.apple.Passwords AutoFillPromptDisabled -bool true
   # Lets a test open the app's links without iOS asking first
   xcrun simctl spawn "$udid" defaults write com.apple.launchservices.schemeapproval \
-    'com.apple.CoreSimulator.CoreSimulatorBridge-->watchclub' -string club.watch.app
+    'com.apple.CoreSimulator.CoreSimulatorBridge-->watchclub' -string "$bundle_id"
   xcrun simctl spawn "$udid" killall cfprefsd 2>/dev/null || true
 }
 
