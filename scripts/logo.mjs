@@ -32,15 +32,18 @@ const FRAMES = {
 const favicon = drawIcon(FRAMES.favicon, PATHS);
 const icon = drawIcon(FRAMES.icon, PATHS);
 const layer = drawIcon(FRAMES.layer, PATHS);
-const monochromeLayer = drawIcon(FRAMES.layer, monochrome(PATHS));
+const monochromeLayer = drawIcon(FRAMES.layer, whitenPaths(PATHS));
 
-write('apps/web/public/favicon.svg', favicon);
-write('apps/web/public/favicon.ico', await icoFile(favicon, [16, 32, 48]));
-write('apps/web/public/apple-touch-icon.png', await renderOpaquePng(icon, 180));
+writeRepositoryFile('apps/web/public/favicon.svg', favicon);
+writeRepositoryFile('apps/web/public/favicon.ico', await buildIco(favicon, [16, 32, 48]));
+writeRepositoryFile('apps/web/public/apple-touch-icon.png', await renderOpaquePng(icon, 180));
 
-write('apps/mobile/assets/icon.png', await renderOpaquePng(icon, 1024));
-write('apps/mobile/assets/icon-foreground.png', await renderPng(layer, 1152));
-write('apps/mobile/assets/icon-monochrome.png', await renderPng(monochromeLayer, 1152));
+writeRepositoryFile('apps/mobile/assets/icon.png', await renderOpaquePng(icon, 1024));
+writeRepositoryFile('apps/mobile/assets/icon-foreground.png', await renderPng(layer, 1152));
+writeRepositoryFile(
+  'apps/mobile/assets/icon-monochrome.png',
+  await renderPng(monochromeLayer, 1152),
+);
 
 /** Returns an SVG image of a square of the logo's drawing. */
 function drawIcon(frame, content) {
@@ -51,7 +54,7 @@ function drawIcon(frame, content) {
  * Returns the logo in white, with its middle part half transparent, as Android replaces the colors of
  * themed icons and only keeps their opacity.
  */
-function monochrome(paths) {
+function whitenPaths(paths) {
   // In the order of the paths. The mask turns white into opaque and grey into half transparent
   const maskColors = ['white', 'white', '#808080'];
   const mask = paths.replace(/fill="[^"]*"/g, () => `fill="${maskColors.shift()}"`);
@@ -78,20 +81,20 @@ function resizeSvg(svg, size) {
 }
 
 /** Returns an ICO file, which holds the square SVG image as a PNG file of each size. */
-async function icoFile(svg, sizes) {
+async function buildIco(svg, sizes) {
   const images = await Promise.all(
     sizes.map(async size => ({size, png: await renderPng(svg, size)})),
   );
 
-  const HeaderSize = 6;
-  const EntrySize = 16;
-  const header = Buffer.alloc(HeaderSize + EntrySize * images.length);
+  const headerSize = 6;
+  const entrySize = 16;
+  const header = Buffer.alloc(headerSize + entrySize * images.length);
   header.writeUInt16LE(1, 2); // An icon, rather than a cursor
   header.writeUInt16LE(images.length, 4);
 
   let imageOffset = header.length;
   for (const [index, {size, png}] of images.entries()) {
-    const entry = HeaderSize + EntrySize * index;
+    const entry = headerSize + entrySize * index;
     header.writeUInt8(size, entry);
     header.writeUInt8(size, entry + 1);
     header.writeUInt16LE(1, entry + 4); // Color planes
@@ -104,7 +107,7 @@ async function icoFile(svg, sizes) {
 }
 
 /** Writes a file of the repository, and its folder. */
-function write(file, content) {
+function writeRepositoryFile(file, content) {
   const target = path.join(REPOSITORY, file);
   mkdirSync(path.dirname(target), {recursive: true});
   writeFileSync(target, content);
