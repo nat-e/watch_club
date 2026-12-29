@@ -8,6 +8,23 @@ export * from './generated';
 export * from './generated/@tanstack/react-query.gen';
 export {client};
 
+declare module './generated/core/types.gen' {
+  /** The settings of a request that this client passes on to its interceptors. */
+  interface ClientMeta {
+    /**
+     * The longest wait for the answer, in milliseconds, for a request that takes longer than most. Only
+     * the mobile app limits its requests
+     */
+    timeoutMs?: number;
+  }
+
+  // The generated client gives its interceptors the `meta` of a request, but leaves it out of their
+  // type
+  interface Config {
+    meta?: ClientMeta;
+  }
+}
+
 /**
  * Returns the URL that opens an API path, such as a stream's, without this client: a whole URL in the
  * mobile app, whose players, pictures and links need one, and the path itself in the web app, which is

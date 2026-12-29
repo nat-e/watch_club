@@ -71,6 +71,9 @@ interface Sending {
 
 const NOT_SENT: Sending = {status: 'ready', failure: null};
 
+/** The longest that the server takes to send a Book, 5 minutes, and a margin for its answer */
+const SEND_TIMEOUT_MS = 5.5 * 60_000;
+
 /**
  * Returns what the pop-up of Read shows of the Book whose Ebook is this Media. It asks for the files
  * each time it opens, as an import can change them.
@@ -194,8 +197,7 @@ const sendBookMutation = mutationOptions({
       path: {id: kindleId},
       // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
       body: {media_file_id: mediaFileId},
-      // Rather than the mobile app's, which gives up long before a large Book is sent
-      fetch: globalThis.fetch,
+      meta: {timeoutMs: SEND_TIMEOUT_MS},
       throwOnError: true,
     });
   },
