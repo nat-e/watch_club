@@ -48,7 +48,7 @@ export default {
     description_android:
       'Your WatchClub now runs version {{version}}. Update the app to get the same one.',
     description_ios:
-      'Your WatchClub now runs version {{version}}. Update the app in TestFlight to get the same one. Apple reviews it first, so it can take a day or two to get there.',
+      'Your WatchClub now runs version {{version}}. Update in TestFlight: Apple reviews new versions first, which can take a day or two.',
     later: 'Later',
     title: 'Update available',
     update: 'Update',

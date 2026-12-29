@@ -21,7 +21,7 @@ export default {
     installDescription_android:
       'Télécharge-la, puis ouvre le fichier. Ton téléphone demande si ton navigateur peut installer des applications : accepte.',
     installDescription_ios:
-      "Elle s'installe avec TestFlight, une application d'Apple. La page d'Apple te fait d'abord installer TestFlight, puis WatchClub dedans.",
+      "Elle s'installe avec TestFlight, une application d'Apple. La page d'Apple te fait d'abord installer TestFlight, puis WatchClub.",
     linkFailed: "On n'a pas pu créer de lien de connexion. Réessaie dans un instant.",
     notInstalled:
       "WatchClub n'est pas encore sur cet appareil. Installe d'abord l'application, puis reviens ici.",
@@ -31,7 +31,7 @@ export default {
     signIn: 'Connecte-toi',
     signInDescription_android: "L'application s'ouvre avec ton compte : tu n'as rien à taper.",
     signInDescription_ios:
-      "Une fois WatchClub installé, reviens ici pour l'ouvrir avec ton compte, sans rien taper. Avant, ce bouton affiche une erreur.",
+      "Reviens ici après l'installation : l'application s'ouvre déjà connectée, sans rien taper. Avant ça, tu verras une erreur.",
     title: "Obtenir l'application",
     typeAddress: 'Ouvre WatchClub, puis connecte-toi avec cette adresse :',
     typeAddressInstead:

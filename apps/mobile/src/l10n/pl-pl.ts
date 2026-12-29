@@ -50,7 +50,7 @@ export default {
     description_android:
       'Twój klub WatchClub działa już w wersji {{version}}. Zaktualizuj aplikację, aby mieć tę samą.',
     description_ios:
-      'Twój klub WatchClub działa już w wersji {{version}}. Zaktualizuj aplikację w TestFlight, aby mieć tę samą. Apple najpierw ją sprawdza, więc może się tam pojawić po dniu lub dwóch.',
+      'Twój klub WatchClub działa już w wersji {{version}}. Zaktualizuj aplikację w TestFlight: Apple sprawdza nowe wersje, co może potrwać dzień lub dwa.',
     later: 'Później',
     title: 'Dostępna aktualizacja',
     update: 'Zaktualizuj',
