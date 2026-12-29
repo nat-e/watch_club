@@ -83,8 +83,19 @@ test('A User signs in, changes their language, then signs out', async ({
     if (platform === 'web') {
       await openAccountItem('Se déconnecter');
     } else {
-      await screen.getByRole('button', 'Moi').tap();
-      await button('Se déconnecter').tap();
+      const frenchAvatar = screen.getByRole('button', 'Moi');
+      const signOut = button('Se déconnecter');
+      if (platform === 'android') {
+        // The toast of the saved language covers the avatar for 4 seconds and takes the taps, but UI
+        // Automator doesn't see toasts: the test can't wait until it leaves
+        await expect(async () => {
+          await frenchAvatar.tap();
+          await expect(signOut).toBeVisible({timeout: 5_000});
+        }).toPass({timeout: 30_000});
+      } else {
+        await frenchAvatar.tap();
+      }
+      await signOut.tap();
     }
     // Back in the device's language
     await expect(button('Sign in')).toBeVisible();
