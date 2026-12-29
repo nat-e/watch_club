@@ -8,8 +8,8 @@ import {useAppUpdate} from '@/app-update';
 import {useProfilePictureRows} from '@/components/accounts/profile-picture-rows';
 import {UserAvatar} from '@/components/accounts/user-avatar';
 import {ListScreen} from '@/components/layouts/list-screen';
-import {useOpenDownload} from '@/components/library/download-button';
 import {linkRow} from '@/components/lists/link-row';
+import {useOpenDownload} from '@/open-download';
 import {useSessionStore} from '@/session';
 
 /**

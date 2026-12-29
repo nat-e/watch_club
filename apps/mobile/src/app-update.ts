@@ -12,7 +12,7 @@ import * as secureStore from 'expo-secure-store';
 import {useEffect, useRef} from 'react';
 import {useTranslation} from 'react-i18next';
 import {Alert, Platform} from 'react-native';
-import {useOpenDownload} from '@/components/library/download-button';
+import {useOpenDownload} from '@/open-download';
 
 /** The version whose message the User last put off, on this device */
 const PUT_OFF_VERSION_KEY = 'put-off-update-version';

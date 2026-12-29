@@ -1,9 +1,9 @@
 import {type DownloadPress, useDownloadPress} from '@watchclub/core/library/downloads';
 import {router, useNavigation} from 'expo-router';
 import type {ReactNode} from 'react';
-import {useTranslation} from 'react-i18next';
-import {Linking, Platform} from 'react-native';
+import {Platform} from 'react-native';
 import {toast} from 'sonner-native';
+import {useOpenDownload} from '@/open-download';
 
 interface DownloadButtonProps {
   mediaId: string;
@@ -44,17 +44,4 @@ function PhoneDownloadButton({mediaId, render}: DownloadButtonProps) {
     },
   });
   return render(press);
-}
-
-/**
- * Returns the function that opens a download's URL in the phone's browser, which downloads it in the
- * background, or shows a toast when no app opens it.
- */
-export function useOpenDownload(): (url: string) => void {
-  const {t} = useTranslation('core');
-  return url => {
-    Linking.openURL(url).catch(() => {
-      toast.error(t($ => $.core.downloads.failed));
-    });
-  };
 }
