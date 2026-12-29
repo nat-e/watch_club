@@ -71,16 +71,19 @@ export function useAppUpdateMessage(): void {
     if (update === null) {
       return;
     }
+    const {version} = update;
     Alert.alert(
       t($ => $.mobile.update.title),
-      t($ => $.mobile.update.description, {version: update.version}),
+      Platform.OS === 'android'
+        ? t($ => $.mobile.update.description, {context: 'android', version})
+        : t($ => $.mobile.update.description, {context: 'ios', version}),
       [
         {
           text: t($ => $.mobile.update.later),
           style: 'cancel',
           onPress: () => {
             // When it fails, the message only comes back once the app restarts
-            secureStore.setItemAsync(PUT_OFF_VERSION_KEY, update.version).catch(() => undefined);
+            secureStore.setItemAsync(PUT_OFF_VERSION_KEY, version).catch(() => undefined);
           },
         },
         {text: t($ => $.mobile.update.update), onPress: update.open},

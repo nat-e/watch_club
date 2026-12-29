@@ -46,8 +46,10 @@ export default {
     tryAgain: 'Réessayer',
   },
   update: {
-    description:
+    description_android:
       "Ton WatchClub est passé à la version {{version}}. Mets l'application à jour pour avoir la même.",
+    description_ios:
+      "Ton WatchClub est passé à la version {{version}}. Mets l'application à jour dans TestFlight pour avoir la même. Apple la vérifie d'abord : elle peut mettre un jour ou deux à y arriver.",
     later: 'Plus tard',
     title: 'Mise à jour disponible',
     update: 'Mettre à jour',

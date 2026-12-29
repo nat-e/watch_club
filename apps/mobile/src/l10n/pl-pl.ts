@@ -47,8 +47,10 @@ export default {
     tryAgain: 'Spróbuj ponownie',
   },
   update: {
-    description:
+    description_android:
       'Twój klub WatchClub działa już w wersji {{version}}. Zaktualizuj aplikację, aby mieć tę samą.',
+    description_ios:
+      'Twój klub WatchClub działa już w wersji {{version}}. Zaktualizuj aplikację w TestFlight, aby mieć tę samą. Apple najpierw ją sprawdza, więc może się tam pojawić po dniu lub dwóch.',
     later: 'Później',
     title: 'Dostępna aktualizacja',
     update: 'Zaktualizuj',
