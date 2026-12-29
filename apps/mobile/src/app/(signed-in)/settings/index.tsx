@@ -9,6 +9,7 @@ import {
 import {kindlesQuery} from '@watchclub/core/kindles/kindles';
 import {useLocaleNames} from '@watchclub/core/l10n';
 import {useTranslation} from 'react-i18next';
+import {Platform} from 'react-native';
 import {toast} from 'sonner-native';
 import {ListScreen} from '@/components/layouts/list-screen';
 import {linkRow} from '@/components/lists/link-row';
@@ -26,7 +27,8 @@ export default function Settings() {
   const user = useCurrentUser();
   const {preferences} = user;
   const savePrefersSdh = useMutation(savePreferencesMutation);
-  const {data: kindles} = useQuery(kindlesQuery);
+  // A TV can't send Books, so it doesn't show the Kindles
+  const {data: kindles} = useQuery({...kindlesQuery, enabled: !Platform.isTV});
   const languagesWithoutSubtitles = options.languages
     .filter(option => preferences.languages_without_subtitles.includes(option.value))
     .map(option => option.label);

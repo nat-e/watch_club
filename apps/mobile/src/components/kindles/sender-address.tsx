@@ -1,4 +1,4 @@
-import {setStringAsync} from 'expo-clipboard';
+import type * as expoClipboard from 'expo-clipboard';
 import {SymbolView} from 'expo-symbols';
 import {useState} from 'react';
 import {useTranslation} from 'react-i18next';
@@ -21,7 +21,7 @@ export function SenderAddress({address}: {address: string}) {
           isCopied ? t($ => $.core.kindles.copied) : t($ => $.core.kindles.copyAddress)
         }
         onPress={() => {
-          void setStringAsync(address).then(setIsCopied);
+          void copyText(address).then(setIsCopied);
         }}
         className="size-touch-target items-center justify-center rounded-control active:bg-pressed focus:border focus:border-ring"
       >
@@ -37,4 +37,15 @@ export function SenderAddress({address}: {address: string}) {
       </Pressable>
     </View>
   );
+}
+
+/** Copies the text, and resolves to whether it did. */
+function copyText(text: string): Promise<boolean> {
+  // Only loaded here, as the TV build doesn't have it, and Expo Router loads every screen at start. Not
+  // with `import()`, which fails in development under react-native-tvos
+  // TODO: load it with `import()`, without the `biome-ignore`, once Expo releases a fix for
+  // https://github.com/expo/expo/issues/43627, such as https://github.com/expo/expo/pull/50785
+  // biome-ignore lint/style/noCommonJs: see above
+  const clipboard: typeof expoClipboard = require('expo-clipboard');
+  return clipboard.setStringAsync(text);
 }

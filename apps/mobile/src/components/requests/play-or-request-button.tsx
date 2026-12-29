@@ -98,10 +98,10 @@ function offerIcon(offer: LibraryOffer | RequestOffer) {
 }
 
 /**
- * The press on the offer, which `render` draws: Play plays the Media the API names, Read opens
- * a sheet with the Book's files, and Request asks for the Content. It has no `onPress` when there's nothing to do, such as
- * for an Episode that isn't in the Library, for a Content that no Source can download, or while the
- * app loads what the Content offers.
+ * The press on the offer, which `render` draws: Play plays the Media the API names, Read opens a
+ * sheet with the Book's files, and Request asks for the Content. It has no `onPress` when there's
+ * nothing to do, such as for an Episode that isn't in the Library, for a Content that no Source can
+ * download, or while the app loads what the Content offers.
  */
 function OfferPress({
   offer,

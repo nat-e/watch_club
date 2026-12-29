@@ -7,10 +7,12 @@ import {
   useEditKindleFormOptions,
 } from '@watchclub/core/kindles/kindles';
 import {useLocalSearchParams, useNavigation} from 'expo-router';
+import {useRef} from 'react';
 import {useTranslation} from 'react-i18next';
 import {toast} from 'sonner-native';
 import {useCSSVariable} from 'uniwind';
 import {useAppForm} from '@/components/forms/form';
+import {TEXT_FIELD_PROPS} from '@/components/forms/text-field-purpose';
 import {Feedback} from '@/components/text';
 
 /** A Kindle of the User, to change or to remove, which opens over Settings. */
@@ -62,10 +64,7 @@ function EditKindleForm({kindle}: {kindle: Kindle}) {
                       <TextInput
                         accessibilityLabel={t($ => $.core.kindles.address)}
                         defaultValue={addressField.value}
-                        inputMode="email"
-                        autoComplete="off"
-                        autoCapitalize="none"
-                        autoCorrect={false}
+                        {...TEXT_FIELD_PROPS.email}
                         onChangeText={text => {
                           addressField.handleChange(text);
                         }}
@@ -97,16 +96,25 @@ function useRemoveRow(kindle: Kindle) {
   const navigation = useNavigation();
   const destructive = useCSSVariable('--color-destructive');
   const removeKindle = useMutation(removeKindleMutation);
+  const isRemoving = useRef(false);
 
   const remove = async () => {
+    // A double tap removes it once
+    if (isRemoving.current) {
+      return;
+    }
+    isRemoving.current = true;
+
     // Back to Settings first, whose list the Kindle leaves once it's removed
     navigation.goBack();
+
     try {
       await removeKindle.mutateAsync(kindle.id);
-      toast.success(t($ => $.core.kindles.removed));
     } catch {
       toast.error(t($ => $.core.errors.somethingWentWrong));
+      return;
     }
+    toast.success(t($ => $.core.kindles.removed));
   };
 
   return (

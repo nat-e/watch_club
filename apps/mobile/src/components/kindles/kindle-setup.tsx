@@ -89,7 +89,13 @@ export function KindleSetup({
                   placeholder={t($ => $.core.kindles.addressPlaceholder)}
                   purpose="email"
                   returnKeyType={asksName ? 'next' : 'go'}
-                  onSubmitEditing={asksName ? () => nameInput.current?.focus() : submit}
+                  onSubmitEditing={() => {
+                    if (asksName) {
+                      nameInput.current?.focus();
+                    } else {
+                      submit();
+                    }
+                  }}
                 />
               )}
             </form.Field>
