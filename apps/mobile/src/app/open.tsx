@@ -28,20 +28,20 @@ type LinkCheck =
  * once the User agrees, as anyone can send them a link.
  */
 export default function OpenLink() {
-  const {server = '', token = ''} = useLocalSearchParams<{server?: string; token?: string}>();
+  const {address = '', token = ''} = useLocalSearchParams<{address?: string; token?: string}>();
   // Another screen for another link, which can open while this one shows
-  return <AppSignIn key={`${server} ${token}`} server={server} token={token} />;
+  return <AppSignIn key={`${address} ${token}`} address={address} token={token} />;
 }
 
 /** The steps of signing in with a link: checking it, then using it once the User agrees. */
-function AppSignIn({server, token}: {server: string; token: string}) {
+function AppSignIn({address, token}: {address: string; token: string}) {
   const sessionStore = useSessionStore();
   const signIn = useMutation({
     mutationFn: ({url}: LinkDestination) => sessionStore.signInWithLink(url, token),
   });
   const linkCheck = useQuery({
-    queryKey: ['app-sign-in-link', server, token],
-    queryFn: () => checkLink(server, token),
+    queryKey: ['app-sign-in-link', address, token],
+    queryFn: () => checkLink(address, token),
     // Signing in uses the link, and forgets the answers, such as this one
     enabled: signIn.isIdle,
     staleTime: Number.POSITIVE_INFINITY,
@@ -78,7 +78,7 @@ function AppSignIn({server, token}: {server: string; token: string}) {
   return (
     <CannotUseInstance
       error={check.error}
-      address={server}
+      address={address}
       onRetry={() => {
         void linkCheck.refetch();
       }}
@@ -91,8 +91,8 @@ function AppSignIn({server, token}: {server: string; token: string}) {
  * Returns where the link signs in, and as who, or why it can't: the app can't use the Instance, or the link
  * no longer works. Doesn't use the link.
  */
-async function checkLink(server: string, token: string): Promise<LinkCheck> {
-  const instance = await checkInstance(server);
+async function checkLink(address: string, token: string): Promise<LinkCheck> {
+  const instance = await checkInstance(address);
   if ('error' in instance) {
     return instance;
   }

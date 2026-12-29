@@ -40,7 +40,7 @@ export function openAppUrl(
 ): string {
   // As parameters rather than after a `#`, which Expo Router drops. This address never reaches a
   // server
-  const screen = `open?${new URLSearchParams({server: instanceUrl, token}).toString()}`;
+  const screen = `open?${new URLSearchParams({address: instanceUrl, token}).toString()}`;
   switch (platform) {
     // Names our app, so that the browser gives the token to no other one
     case 'android':

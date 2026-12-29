@@ -52,7 +52,7 @@ The mobile app runs in a development build made with `expo-dev-client`, not in E
 To sign in as a phone that scans the QR code of Get the app does, open the link in the running app, with a token from `POST /api/me/app-sign-in-link`:
 
 ```sh
-link='watchclub://open?server=http%3A%2F%2Flocalhost%3A<web port>&token=<token>'
+link='watchclub://open?address=http%3A%2F%2Flocalhost%3A<web port>&token=<token>'
 # The simulator
 xcrun simctl openurl booted "$link"
 # The emulator, which reaches the web app once adb forwards its port

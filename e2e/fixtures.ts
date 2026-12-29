@@ -152,7 +152,7 @@ export const test = base.extend<AppFixtures, object, typeof config>({
         throw new Error('only the mobile app opens App Sign-In Links');
       }
       const instanceUrl = platform === 'android' ? androidMetroUrl() : WORKTREE.metroUrl;
-      const params = new URLSearchParams({server: instanceUrl, token});
+      const params = new URLSearchParams({address: instanceUrl, token});
       await device.openLink(`watchclub://open?${params.toString()}`);
     });
   },
