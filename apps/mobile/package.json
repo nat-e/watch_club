@@ -6,6 +6,7 @@
     "android": "scripts/run-native.sh android",
     "ios": "scripts/run-native.sh ios",
     "build:android": "node scripts/development-build.mjs build android",
+    "build:android-release": "node scripts/android-release.mjs build",
     "build:ios": "node scripts/development-build.mjs build ios",
     "prebuild": "expo prebuild --clean",
     "prebuild:tv": "EXPO_TV=1 expo prebuild --clean",

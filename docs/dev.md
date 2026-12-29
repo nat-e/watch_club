@@ -74,3 +74,14 @@ They install a development build that all the worktrees share, in the primary wo
 Removing the worktree stops the test stack, and deletes the test database.
 
 A failed test leaves a trace, a screenshot and a video under `e2e/.e2e/results/`.
+
+## Release the Android app
+
+Merging release-please's pull request releases the mobile app and the server, with the same version. CI builds the Android app, signs it and attaches it to the GitHub release as `watchclub-{version}.apk`, then publishes the server's image. When a job fails, run it again: the image waits for the app.
+
+Android only installs an update signed with the same key as the app it replaces, so losing the key means that nobody can update. CI reads it from two secrets of the `android-release` GitHub environment. Before a release, that environment must exist, with a rule that only lets `v*` tags use it: otherwise, GitHub creates it, open to every branch. Its secrets are:
+
+- `ANDROID_KEYSTORE_BASE64`: the PKCS12 keystore that holds the key, and no other, in base64
+- `ANDROID_KEYSTORE_PASSWORD`: its password
+
+`turbo run build:android-release --filter=mobile` builds the same app on your computer, in `tmp/android-release`, without a signature. To install it, sign it with a key of your own, in the same two environment variables: `node apps/mobile/scripts/android-release.mjs sign`.

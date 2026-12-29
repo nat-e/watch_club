@@ -34,6 +34,12 @@
       "passThroughEnv": ["ANDROID_HOME", "ANDROID_SDK_ROOT", "JAVA_HOME"],
       "cache": false
     },
+    "build:android-release": {
+      "description": "Builds the Android app that we release, without a signature",
+      "dependsOn": ["^generate:client"],
+      "passThroughEnv": ["ANDROID_HOME", "ANDROID_SDK_ROOT", "JAVA_HOME"],
+      "cache": false
+    },
     "build:ios": {
       "description": "Builds the iOS app that the end-to-end tests install, unless a worktree already built this native code",
       "dependsOn": ["^generate:client"],
