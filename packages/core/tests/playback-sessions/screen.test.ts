@@ -146,6 +146,18 @@ describe('connecting', () => {
     client.setConfig({baseUrl: 'https://watchclub.example.com'});
   });
 
+  it('connects again to its own Instance once the app signed in to another one', () => {
+    play();
+    link.disconnect();
+
+    client.setConfig({baseUrl: 'https://other.example.com'});
+    link.connect();
+
+    expect(FakeSocket.opened).toHaveLength(2);
+    expect(FakeSocket.last().url).toBe('wss://watchclub.example.com/api/screen?token=a%20token');
+    client.setConfig({baseUrl: 'https://watchclub.example.com'});
+  });
+
   it('says again what it shows by then, once it connects again', () => {
     const {player, socket} = play();
     player.change({position_seconds: 600});

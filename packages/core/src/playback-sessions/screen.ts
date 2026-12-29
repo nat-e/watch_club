@@ -93,7 +93,10 @@ interface SentPlayback {
   sentAt: number;
 }
 
-/** Links the Screen to the server. It connects again by itself when it loses its connection. */
+/**
+ * Links the Screen to the Instance that the app is signed in to now, which gave it its token. It connects
+ * again by itself when it loses its connection.
+ */
 export function connectScreen({
   token,
   connectsAtOnce = false,
@@ -101,6 +104,8 @@ export function connectScreen({
   onStop,
   onReleased,
 }: ScreenOptions): ScreenLink {
+  // The same each time it connects, as the app can sign in to another Instance before the link closes
+  const url = socketUrl(`/api/screen?token=${encodeURIComponent(token)}`);
   let player: ScreenPlayer | null = null;
   let socket: ScreenSocket | null = null;
   let lastSent: SentPlayback | null = null;
@@ -114,7 +119,7 @@ export function connectScreen({
     if (socket !== null || isAway || isClosed || !canConnect) {
       return;
     }
-    socket = openSocket(token, {
+    socket = openSocket(url, {
       // The server may know nothing of the Screen
       onConnected: () => {
         lastSent = null;
@@ -262,10 +267,9 @@ interface ScreenSocket {
 }
 
 function openSocket(
-  token: string,
+  url: string,
   {onConnected, onMessage}: {onConnected: () => void; onMessage: (message: ScreenMessage) => void},
 ): ScreenSocket {
-  const url = socketUrl(`/api/screen?token=${encodeURIComponent(token)}`);
   let socket: WebSocket | null = null;
 
   const close = keepConnected(({onHeard, onLost}) => {

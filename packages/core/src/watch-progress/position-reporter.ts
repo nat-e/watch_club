@@ -3,7 +3,7 @@
  * can resume it, on any device. The Screen tells it what its video does, and it decides what to
  * save. Without React, as the TV's code uses it too.
  */
-import {hasCode, type Marker, recordPosition, type ScreenPosition} from '@watchclub/api';
+import {client, hasCode, type Marker, recordPosition, type ScreenPosition} from '@watchclub/api';
 import {creditsStartOf} from '../playback/credits';
 
 /** The seconds the video moves between two reports: at most what a crash loses. */
@@ -48,12 +48,15 @@ interface ReportedVideo {
 
 /**
  * Returns the reporter of the video of a Media File. It calls `onPlayingElsewhere` when the API
- * refuses a report because the User plays on another Screen, and then reports nothing more.
+ * refuses a report because the User plays on another Screen, and then reports nothing more. It only
+ * reports to the Instance that the app is signed in to now, which gave the Screen its token.
  */
 export function createPositionReporter(
   {screenToken, mediaFileId, startAt, markers, keepalive}: ReportedVideo,
   onPlayingElsewhere: () => void,
 ): PositionReporter {
+  // The last report leaves as the Player closes, which can be once the app signed in to another Instance
+  const {baseUrl} = client.getConfig();
   const creditsStart = creditsStartOf(markers) ?? Infinity;
   let position = startAt;
   let reportedPosition = startAt;
@@ -88,7 +91,7 @@ export function createPositionReporter(
         // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
       };
       // Resolves when it fails too: other failures stay silent, as the next report replaces it
-      const {error} = await recordPosition({auth: screenToken, body, keepalive});
+      const {error} = await recordPosition({baseUrl, auth: screenToken, body, keepalive});
       if (hasCode(error, 'playing_elsewhere')) {
         isRefused = true;
         onPlayingElsewhere();

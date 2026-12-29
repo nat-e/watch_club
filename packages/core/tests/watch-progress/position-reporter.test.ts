@@ -5,10 +5,13 @@ import {
   type PositionReporter,
 } from '../../src/watch-progress/position-reporter';
 
-client.setConfig({baseUrl: 'https://watchclub.example.com'});
+const INSTANCE = 'https://watchclub.example.com';
 
 /** The positions the API received, in order */
 let received: number[];
+
+/** The URL of each request, in order */
+let requestedUrls: string[];
 
 /** Answers a report. Tests replace it to fail, or to take their time */
 let answer: () => Promise<Response>;
@@ -17,12 +20,15 @@ let answer: () => Promise<Response>;
 const handlePlayingElsewhere = vi.fn<() => void>();
 
 beforeEach(() => {
+  client.setConfig({baseUrl: INSTANCE});
   received = [];
+  requestedUrls = [];
   handlePlayingElsewhere.mockClear();
   answer = async () => new Response(null, {status: 204});
   vi.stubGlobal('fetch', async (request: Request) => {
     const body: ScreenPosition = await request.json();
     received.push(body.position_seconds);
+    requestedUrls.push(request.url);
     return await answer();
   });
 });
@@ -77,6 +83,16 @@ describe('createPositionReporter', () => {
     }
 
     expect(received).toEqual([10, 20, 600, 30]);
+  });
+
+  it('saves the last position on its Instance once the app signed in to another one', async () => {
+    const reporter = reporterFrom(0);
+    reporter.handleTimeUpdate(4);
+
+    client.setConfig({baseUrl: 'https://other.example.com'});
+    await reporter.savePosition();
+
+    expect(requestedUrls).toEqual([`${INSTANCE}/api/screen/position`]);
   });
 
   it('saves a pause once, however often the app reports it', async () => {
