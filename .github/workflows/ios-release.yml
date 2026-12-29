@@ -48,15 +48,16 @@ jobs:
       - name: Pack the unsigned app and compute its checksum
         id: checksum
         run: |
-          tar -czf ios-app-unsigned.tar.gz tmp/ios-release
-          checksum=$(shasum -a 256 ios-app-unsigned.tar.gz)
+          mkdir tmp/ios-artifact
+          tar -czf tmp/ios-artifact/ios-app-unsigned.tar.gz -C tmp/ios-release .
+          checksum=$(shasum -a 256 tmp/ios-artifact/ios-app-unsigned.tar.gz)
           echo "checksum=$checksum" >> "$GITHUB_OUTPUT"
 
       - name: Hand the unsigned app over to the job that signs it
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ios-app-unsigned
-          path: ios-app-unsigned.tar.gz
+          path: tmp/ios-artifact/
           if-no-files-found: error
           # When the job runs again
           overwrite: true
@@ -77,15 +78,20 @@ jobs:
         with:
           persist-credentials: false
 
+      # The artifact stays in folders of its own in tmp/: the build job runs the app's dependencies, so
+      # one of them could put any file in it, such as a script that this job runs
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ios-app-unsigned
+          path: tmp/ios-artifact/
 
-      # Any job of the run can replace the artifact
+      # Any job of the run can replace the artifact. macOS's tar refuses to write outside the folder,
+      # with `..` or through a link
       - name: Check that the app is the one that was built, and unpack it
         run: |
           echo "$CHECKSUM" | shasum -a 256 --check --strict
-          tar -xzf ios-app-unsigned.tar.gz
+          mkdir tmp/ios-release
+          tar -xzf tmp/ios-artifact/ios-app-unsigned.tar.gz -C tmp/ios-release
         env:
           CHECKSUM: ${{ needs.build.outputs.unsigned-app-checksum }}
 
