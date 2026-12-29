@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.2](https://github.com/nat-e/watch_club/compare/v0.3.1...v0.3.2) (2026-12-29)
+
+
+### Features
+
+* give WatchClub a logo ([#336](https://github.com/nat-e/watch_club/issues/336)) ([041e919](https://github.com/nat-e/watch_club/commit/041e919db56d8db244c774a628f0d5b00a8ad53c))
+
 ## [0.3.1](https://github.com/nat-e/watch_club/compare/v0.3.0...v0.3.1) (2026-12-29)
 
 
