@@ -3,17 +3,14 @@
  * server as WatchClub's own do, but plays no video: it only says that it did what it's told to, at the
  * position it's told to be at. It's there for the tests of every target.
  */
-import {ADMIN, hasProperty, playOnNewScreen, savePosition, signIn} from './api.ts';
+import {type EpisodeRef, hasProperty, playOnNewScreen, savePosition, type TestUser} from './api.ts';
 import {WORKTREE} from './worktree.ts';
 
 /** An Episode to play on another Screen. */
-export interface ScreenPlay {
+export interface ScreenPlay extends EpisodeRef {
   kind: 'browser' | 'phone' | 'tv';
   /** Such as "Chrome on Mac" or "Living Room" */
   screenName: string;
-  /** The TMDB ID of its TV Show, whose season 1 it's in */
-  tvShowTmdbId: string;
-  episodeNumber: number;
   /** The second it plays from */
   positionSeconds: number;
 }
@@ -25,20 +22,12 @@ export interface FakeScreen {
   disconnect: () => void;
 }
 
-/**
- * Plays the Episode on a new Screen of the Instance Administrator, or of the User whose session's token it
- * is, and resolves once the Remote can control it.
- */
+/** Plays the Episode on a new Screen of the User, and resolves once the Remote can control it. */
 export async function playOnFakeScreen(
-  {kind, screenName, tvShowTmdbId, episodeNumber, positionSeconds: startSeconds}: ScreenPlay,
-  token?: string,
+  user: TestUser,
+  {kind, screenName, positionSeconds: startSeconds, ...episode}: ScreenPlay,
 ): Promise<FakeScreen> {
-  const played = await playOnNewScreen(
-    tvShowTmdbId,
-    episodeNumber,
-    {kind, name: screenName},
-    token ?? (await signIn(ADMIN)),
-  );
+  const played = await playOnNewScreen(user, episode, {kind, name: screenName});
   const url = new URL(`/api/screen?token=${played.screenToken}`, WORKTREE.apiUrl);
   url.protocol = 'ws:';
   const socket = new WebSocket(url);

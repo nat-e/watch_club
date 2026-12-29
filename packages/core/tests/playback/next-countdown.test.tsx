@@ -1,6 +1,18 @@
+// @vitest-environment jsdom
 import type {Marker} from '@watchclub/api';
-import {describe, expect, it} from 'vitest';
-import {type Countdown, countdownAt} from '../../src/playback/next-countdown';
+import {act, type ReactNode} from 'react';
+import {createRoot, type Root} from 'react-dom/client';
+import {I18nextProvider} from 'react-i18next';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import {createI18n} from '../../src/l10n';
+import {
+  type AutomaticNext,
+  type Countdown,
+  countdownAt,
+  type NextCountdown,
+  useAutomaticNext,
+  useNextCountdown,
+} from '../../src/playback/next-countdown';
 
 function marker(kind: Marker['kind'], start: number, end: number): Marker {
   // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
@@ -96,5 +108,94 @@ describe('countdownAt', () => {
       position: 240,
       progress: 1,
     });
+  });
+});
+
+const playNext = vi.fn<() => void>();
+const handleMediaFileEnded = vi.fn<() => void>();
+let automaticNext: AutomaticNext;
+let prompt: NextCountdown | null;
+let root: Root;
+
+/** A Player that only runs the hooks, on a video of 4 minutes without Credits. */
+function TestPlayer({
+  positionSeconds,
+  isPromptHidden = false,
+}: {
+  positionSeconds: number;
+  isPromptHidden?: boolean;
+}) {
+  automaticNext = useAutomaticNext({
+    next: {name: 'S01E07', play: playNext, missingEpisodeMessage: null},
+    handleMediaFileEnded,
+    handleTimeUpdate: () => undefined,
+    savePosition: () => undefined,
+  });
+  prompt = useNextCountdown(
+    automaticNext,
+    isPromptHidden ? null : {...videoWith(), positionSeconds},
+  );
+  return null;
+}
+
+async function show(player: ReactNode) {
+  await act(() => {
+    root.render(<I18nextProvider i18n={createI18n('en-US')}>{player}</I18nextProvider>);
+  });
+}
+
+/** Plays the video from one second to another. */
+async function playVideo(from: number, to: number) {
+  for (let second = from; second <= to; second++) {
+    await show(<TestPlayer positionSeconds={second} />);
+  }
+}
+
+describe('the countdown in the Player', () => {
+  beforeEach(() => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    playNext.mockClear();
+    handleMediaFileEnded.mockClear();
+    root = createRoot(document.createElement('div'));
+  });
+
+  afterEach(async () => {
+    await act(() => {
+      root.unmount();
+    });
+    vi.unstubAllGlobals();
+  });
+
+  it('plays the next Media File once it is over, and only once', async () => {
+    await playVideo(234, 239);
+    expect(prompt?.label).toBe('Play S01E07');
+    expect(playNext).not.toHaveBeenCalled();
+
+    // The Player still draws the end of the video until the next one loads
+    await playVideo(240, 242);
+
+    expect(playNext).toHaveBeenCalledOnce();
+  });
+
+  it('leaves once canceled, and the end of the video stays on the Media File', async () => {
+    await playVideo(234, 237);
+
+    await act(() => {
+      prompt?.cancel();
+    });
+    expect(prompt).toBeNull();
+    await playVideo(238, 240);
+
+    expect(automaticNext.handleEnded()).toBe(true);
+    expect(playNext).not.toHaveBeenCalled();
+    expect(handleMediaFileEnded).not.toHaveBeenCalled();
+  });
+
+  it('moves on at the end of the video without a countdown', async () => {
+    await show(<TestPlayer positionSeconds={240} isPromptHidden />);
+    expect(prompt).toBeNull();
+
+    expect(automaticNext.handleEnded()).toBe(false);
+    expect(handleMediaFileEnded).toHaveBeenCalledOnce();
   });
 });

@@ -1,6 +1,6 @@
 /**
- * The test stack's API, which tests use to set up or put back what they don't test, signed in as
- * the Instance Administrator, or as another User they create.
+ * The test stack's API, which tests use to create their User, and to set up what they don't test. It
+ * acts as that User, and as the Instance Administrator only for what the User can't do.
  */
 import {randomUUID} from 'node:crypto';
 import {WORKTREE} from './worktree.ts';
@@ -8,78 +8,22 @@ import {WORKTREE} from './worktree.ts';
 /** The Instance Administrator, whom the dev seed creates. */
 export const ADMIN = {username: 'admin', password: 'passw0rd'};
 
-/** A language of WatchClub's interface, as the API names it. */
-type Locale = 'en-US' | 'fr-FR' | 'pl-PL';
-
-/** Sets the Instance Administrator's language. */
-export async function setAdminLocale(locale: Locale): Promise<void> {
-  await changeAdminPreferences({locale});
+/** A User that a test creates for itself, signed in to the API. */
+export interface TestUser {
+  username: string;
+  password: string;
+  /** Their session's token */
+  token: string;
 }
 
-/** Sets the audio language that videos start with for the Instance Administrator. */
-export async function setAdminAudioLanguage(audioLanguage: 'original' | 'fr'): Promise<void> {
-  // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
-  await changeAdminPreferences({audio_language: audioLanguage});
+/** An Episode of season 1 of a TV Show. */
+export interface EpisodeRef {
+  tvShowTmdbId: string;
+  episodeNumber: number;
 }
 
-/** Changes these preferences of the Instance Administrator, and keeps the others. */
-async function changeAdminPreferences(changes: object): Promise<void> {
-  const token = await signIn(ADMIN);
-  const user = await call('GET', '/api/me', undefined, token);
-  if (
-    !hasProperty(user, 'preferences') ||
-    typeof user.preferences !== 'object' ||
-    user.preferences === null
-  ) {
-    throw new Error("the API answered without the User's preferences");
-  }
-  await call('PUT', '/api/me/preferences', {...user.preferences, ...changes}, token);
-}
-
-/**
- * Makes one Episode of season 1 the only one the Instance Administrator watched of the TV Show with
- * this TMDB ID.
- */
-export async function watchOnlyEpisode(tvShowTmdbId: string, episodeNumber: number): Promise<void> {
-  const token = await signIn(ADMIN);
-  const {tvShowId, episodeId} = await findEpisode(tvShowTmdbId, episodeNumber, token);
-
-  const watchedPath = `/api/contents/${tvShowId}/watched`;
-  // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
-  await call('PUT', watchedPath, {is_watched: false, scope: {kind: 'all'}}, token);
-  const scope = {kind: 'media', media_id: episodeId};
-  await call('PUT', watchedPath, {is_watched: true, scope}, token);
-  // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
-}
-
-/** Makes the Movie with this TMDB ID one that the Instance Administrator hasn't watched. */
-export async function markMovieNotWatched(movieTmdbId: string): Promise<void> {
-  await markMovie(movieTmdbId, /* isWatched= */ false, await signIn(ADMIN));
-}
-
-/** Creates a User with this username, who marks the Movie with this TMDB ID as watched. */
-export async function watchMovieAsNewUser(movieTmdbId: string, username: string): Promise<void> {
-  await markMovie(movieTmdbId, /* isWatched= */ true, await createUser(username));
-}
-
-/**
- * Plays an Episode of season 1 of the TV Show with this TMDB ID to its end, as the User whose session's
- * token it is.
- */
-export async function finishEpisodeAs(
-  token: string,
-  tvShowTmdbId: string,
-  episodeNumber: number,
-): Promise<void> {
-  const {episodeId} = await findEpisode(tvShowTmdbId, episodeNumber, token);
-  const version = await suggestedVersion(episodeId, token);
-  // A second into it first, as it only counts as finished by playing
-  await stopAt(version, /* seconds= */ 1, token);
-  await stopAt(version, /* seconds= */ 86_400, token);
-}
-
-/** Creates a User with this username, and returns their session's token. */
-export async function createUser(username: string): Promise<string> {
+/** Creates a User. */
+export async function createUser(): Promise<TestUser> {
   const adminToken = await signIn(ADMIN);
   // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
   const invitation = await call('POST', '/api/invitations', {max_uses: 1}, adminToken);
@@ -87,48 +31,42 @@ export async function createUser(username: string): Promise<string> {
     throw new Error("the API answered without the Invitation's code");
   }
 
-  const credentials = {username, password: ADMIN.password};
+  // The tests of a run, and their retries, share the test database
+  const username = `lea_${randomUUID().slice(0, 8)}`;
+  const credentials = {username, password: 'passw0rd'};
   const account = {...credentials, code: invitation.code, locale: 'en-US'};
   await call('POST', '/api/invitations/redeem', account);
-  return signIn(credentials);
+  return {...credentials, token: await signIn(credentials)};
 }
 
-/** Marks the Movie with this TMDB ID as watched, or not, by the User whose session's token it is. */
-async function markMovie(movieTmdbId: string, isWatched: boolean, token: string): Promise<void> {
-  const movieId = idOf(await call('GET', `/api/contents/movie/${movieTmdbId}`, undefined, token));
+/** Marks the Episode as watched by the User. */
+export async function markEpisodeWatched(user: TestUser, episode: EpisodeRef): Promise<void> {
+  const {tvShowId, episodeId} = await findEpisode(episode, user.token);
+
   // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
-  const mark = {is_watched: isWatched, scope: {kind: 'all'}};
-  await call('PUT', `/api/contents/${movieId}/watched`, mark, token);
+  const watched = {is_watched: true, scope: {kind: 'media', media_id: episodeId}};
+  await call('PUT', `/api/contents/${tvShowId}/watched`, watched, user.token);
 }
 
-/** An Episode that the Instance Administrator stopped in the middle of. */
+/** An Episode that a User stopped in the middle of. */
 interface StartedEpisode {
   /** Returns how far they are into it, from 0 to 100, or null once they finished it */
   watchedPercent: () => Promise<number | null>;
 }
 
-/**
- * Makes one Episode of season 1 the only one the Instance Administrator started of the TV Show with
- * this TMDB ID: they stopped at this second of its video.
- */
+/** Has the User stop at this second of the Episode's video. */
 export async function stopInEpisode(
-  tvShowTmdbId: string,
-  episodeNumber: number,
+  user: TestUser,
+  episode: EpisodeRef,
   seconds: number,
 ): Promise<StartedEpisode> {
-  const token = await signIn(ADMIN);
-  const {tvShowId, episodeId} = await findEpisode(tvShowTmdbId, episodeNumber, token);
-
-  // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
-  const notWatched = {is_watched: false, scope: {kind: 'all'}};
-  await call('PUT', `/api/contents/${tvShowId}/watched`, notWatched, token);
-
-  await stopAt(await suggestedVersion(episodeId, token), seconds, token);
+  const {tvShowId, episodeId} = await findEpisode(episode, user.token);
+  await stopAt(user, await suggestedVersion(episodeId, user.token), seconds);
 
   return {
     watchedPercent: async () => {
       const progressPath = `/api/contents/${tvShowId}/watch-progress`;
-      const progressByMedia = await call('GET', progressPath, undefined, token);
+      const progressByMedia = await call('GET', progressPath, undefined, user.token);
       const progress = hasProperty(progressByMedia, episodeId) ? progressByMedia[episodeId] : null;
       return hasProperty(progress, 'percent') && typeof progress.percent === 'number'
         ? progress.percent
@@ -137,36 +75,33 @@ export async function stopInEpisode(
   };
 }
 
-/**
- * Makes one Episode of season 1 the only one the Instance Administrator watched of the TV Show with
- * this TMDB ID, as they played this file of it to its end.
- */
+/** Has the User play the Episode to its end, in this file or the one that Play suggests. */
 export async function finishEpisode(
-  tvShowTmdbId: string,
-  episodeNumber: number,
-  fileName: string,
+  user: TestUser,
+  episode: EpisodeRef,
+  fileName?: string,
 ): Promise<void> {
-  const token = await signIn(ADMIN);
-  const {tvShowId, episodeId} = await findEpisode(tvShowTmdbId, episodeNumber, token);
-  // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
-  const notWatched = {is_watched: false, scope: {kind: 'all'}};
-  await call('PUT', `/api/contents/${tvShowId}/watched`, notWatched, token);
-
-  const version = (await listVersions(episodeId, token)).find(each => each.fileName === fileName);
+  const {episodeId} = await findEpisode(episode, user.token);
+  const version =
+    fileName === undefined
+      ? await suggestedVersion(episodeId, user.token)
+      : (await listVersions(episodeId, user.token)).find(each => each.fileName === fileName);
   if (version === undefined) {
-    throw new Error(`Episode ${episodeNumber} has no file ${fileName}`);
+    throw new Error(`Episode ${episode.episodeNumber} has no file ${fileName}`);
   }
-  await stopAt(version, /* seconds= */ 86_400, token);
+
+  // A second into it first, as it only counts as finished by playing
+  await stopAt(user, version, /* seconds= */ 1);
+  await stopAt(user, version, /* seconds= */ 86_400);
 }
 
 /**
- * Returns the name of the file that Play suggests to the Instance Administrator, for an Episode of
- * season 1 of the TV Show with this TMDB ID: the one they last played, once they played one.
+ * Returns the name of the file that Play suggests to the User for the Episode: the one they last
+ * played, once they played one.
  */
-export async function suggestedFile(tvShowTmdbId: string, episodeNumber: number): Promise<string> {
-  const token = await signIn(ADMIN);
-  const {episodeId} = await findEpisode(tvShowTmdbId, episodeNumber, token);
-  return (await suggestedVersion(episodeId, token)).fileName;
+export async function suggestedFile(user: TestUser, episode: EpisodeRef): Promise<string> {
+  const {episodeId} = await findEpisode(episode, user.token);
+  return (await suggestedVersion(episodeId, user.token)).fileName;
 }
 
 /** A Screen, as the API describes it. */
@@ -182,43 +117,14 @@ interface PlayedOnScreen {
   screenToken: string;
 }
 
-/**
- * Plays an Episode of season 1 of the TV Show with this TMDB ID on a new Screen of the User whose
- * session's token it is, which takes over from the one that plays.
- */
+/** Plays the Episode on a new Screen of the User, which takes over from the one that plays. */
 export async function playOnNewScreen(
-  tvShowTmdbId: string,
-  episodeNumber: number,
+  user: TestUser,
+  episode: EpisodeRef,
   screen: NamedScreen,
-  token: string,
 ): Promise<PlayedOnScreen> {
-  const {episodeId} = await findEpisode(tvShowTmdbId, episodeNumber, token);
-  const version = await suggestedVersion(episodeId, token);
-  return playVersion(version, screen, token);
-}
-
-/**
- * Creates a Playlist of the Instance Administrator, with this name, and puts this many of the
- * Library's Movies in it.
- */
-export async function createPlaylist(name: string, movieCount = 0): Promise<void> {
-  const token = await signIn(ADMIN);
-  const playlistId = idOf(await call('POST', '/api/playlists', {name}, token));
-  if (movieCount === 0) {
-    return;
-  }
-
-  const library = await call('GET', '/api/library?content_type=movie', undefined, token);
-  if (!hasProperty(library, 'contents') || !Array.isArray(library.contents)) {
-    throw new Error("the API answered without the Library's Movies");
-  }
-  const movies: unknown[] = library.contents;
-  if (movies.length < movieCount) {
-    throw new Error(`the Library has ${movies.length} Movies, not the ${movieCount} to add`);
-  }
-  for (const movie of movies.slice(0, movieCount)) {
-    await call('PUT', `/api/playlists/${playlistId}/items/${idOf(movie)}`, undefined, token);
-  }
+  const {episodeId} = await findEpisode(episode, user.token);
+  return playVersion(user, await suggestedVersion(episodeId, user.token), screen);
 }
 
 /** The address that the test stack's emails come from. */
@@ -240,19 +146,6 @@ export async function setUpMailServer(port: number): Promise<void> {
 /** Leaves the test stack without a Mail Server, as it starts. */
 export async function turnOffMailServer(): Promise<void> {
   await call('DELETE', '/api/instance/mail-server', undefined, await signIn(ADMIN));
-}
-
-/** Removes every Kindle of the Instance Administrator. */
-export async function removeAdminKindles(): Promise<void> {
-  const token = await signIn(ADMIN);
-  const answer = await call('GET', '/api/me/kindles', undefined, token);
-  if (!hasProperty(answer, 'kindles') || !Array.isArray(answer.kindles)) {
-    throw new Error('the API answered without the Kindles');
-  }
-  const kindles: unknown[] = answer.kindles;
-  for (const kindle of kindles) {
-    await call('DELETE', `/api/me/kindles/${idOf(kindle)}`, undefined, token);
-  }
 }
 
 /** A Problem Report, as the Instance Administrator reads it. */
@@ -291,10 +184,10 @@ interface Version {
   fileName: string;
 }
 
-/** Plays a Version up to this second, or to its end, on a new Screen that then leaves. */
-async function stopAt(version: Version, seconds: number, token: string): Promise<void> {
+/** Has the User play a Version up to this second, or to its end, on a new Screen that then leaves. */
+async function stopAt(user: TestUser, version: Version, seconds: number): Promise<void> {
   const screen: NamedScreen = {kind: 'browser', name: 'Firefox on Linux'};
-  const {screenToken} = await playVersion(version, screen, token);
+  const {screenToken} = await playVersion(user, version, screen);
   await savePosition(version.mediaFileId, seconds, screenToken);
 }
 
@@ -309,11 +202,11 @@ export async function savePosition(
   await call('PUT', '/api/screen/position', position, screenToken);
 }
 
-/** Plays a Version on a new Screen, in place of the one that plays. */
+/** Plays a Version on a new Screen of the User, in place of the one that plays. */
 async function playVersion(
+  user: TestUser,
   {mediaFileId}: Version,
   screen: NamedScreen,
-  token: string,
 ): Promise<PlayedOnScreen> {
   const toPlay = {
     screen: {id: randomUUID(), ...screen},
@@ -322,7 +215,7 @@ async function playVersion(
     take_over: true,
     // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
   };
-  const played = await call('PUT', '/api/me/playback-session', toPlay, token);
+  const played = await call('PUT', '/api/me/playback-session', toPlay, user.token);
   if (!hasProperty(played, 'screen_token') || typeof played.screen_token !== 'string') {
     throw new Error('the API answered without a Screen token');
   }
@@ -357,10 +250,9 @@ async function listVersions(mediaId: string, token: string): Promise<Version[]> 
   });
 }
 
-/** Finds an Episode of season 1 of the TV Show with this TMDB ID. */
+/** Finds the Episode and its TV Show. */
 async function findEpisode(
-  tvShowTmdbId: string,
-  episodeNumber: number,
+  {tvShowTmdbId, episodeNumber}: EpisodeRef,
   token: string,
 ): Promise<{tvShowId: string; episodeId: string}> {
   const tvShowPath = `/api/contents/tv_show/${tvShowTmdbId}`;
@@ -385,7 +277,7 @@ async function findEpisode(
 }
 
 /** Signs a User in, and returns their session's token. */
-export async function signIn(credentials: {username: string; password: string}): Promise<string> {
+async function signIn(credentials: {username: string; password: string}): Promise<string> {
   return tokenOf(await call('POST', '/api/auth/login/token', credentials));
 }
 
