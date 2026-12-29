@@ -27,7 +27,7 @@ jobs:
         run: |
           tag=$(gh release list --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName')
           run_id=$(gh api "repos/$GH_REPO/actions/workflows/ios-release.yml/dispatches" \
-            --raw-field "ref=$tag" --field return_run_details=true --jq .workflow_run_id)
+            --header "X-GitHub-Api-Version: 2026-03-10" --raw-field "ref=$tag" --jq .workflow_run_id)
           gh run watch "$run_id" --interval 60 --exit-status
         env:
           GH_REPO: ${{ github.repository }}
