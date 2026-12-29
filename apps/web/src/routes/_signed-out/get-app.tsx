@@ -1,7 +1,11 @@
 import {useSuspenseQuery} from '@tanstack/react-query';
-import {createFileRoute, Link, useLocation, useRouter} from '@tanstack/react-router';
+import {createFileRoute, useLocation, useRouter} from '@tanstack/react-router';
 import {getInstanceOptions} from '@watchclub/api';
-import {appDownloadUrl, openAppUrl} from '@watchclub/core/mobile-app/mobile-app';
+import {
+  appDownloadUrl,
+  type MobilePlatform,
+  openAppUrl,
+} from '@watchclub/core/mobile-app/mobile-app';
 import {DownloadIcon} from 'lucide-react';
 import type {ReactNode} from 'react';
 import {useTranslation} from 'react-i18next';
@@ -11,7 +15,7 @@ import {thisMobilePlatform} from '@/lib/browser-name';
 import {cn} from '@/lib/utils';
 
 interface GetAppSearch {
-  /** Whether the browser came back from opening the app, as it isn't installed */
+  /** Whether the browser came back from opening the app, as it isn't installed. Only on Android */
   // biome-ignore lint/style/useNamingConvention: URL parameters are snake_case
   not_installed?: true;
 }
@@ -32,24 +36,20 @@ export const Route = createFileRoute('/_signed-out/get-app')({
 function GetApp() {
   const {data: instance} = useSuspenseQuery(getInstanceOptions());
   const platform = thisMobilePlatform();
-  if (platform === null) {
-    return <OpenOnPhone />;
-  }
-
-  const downloadUrl = appDownloadUrl(platform, instance.version);
-  // The steps are Android's own: an iPhone needs others, even once its app is available
-  return platform === 'android' && downloadUrl !== null ? (
-    <AndroidSteps downloadUrl={downloadUrl} />
+  return platform === null ? (
+    <OpenOnPhone />
   ) : (
-    <NotAvailable />
+    <InstallSteps platform={platform} downloadUrl={appDownloadUrl(platform, instance.version)} />
   );
 }
 
 /**
- * The two steps on Android: installing the app, then opening it, or typing the Instance's address in it.
+ * The two steps on a phone or a tablet: installing the app, then opening it, or typing the Instance's
+ * address in it.
  */
-function AndroidSteps({downloadUrl}: {downloadUrl: string}) {
+function InstallSteps({platform, downloadUrl}: {platform: MobilePlatform; downloadUrl: string}) {
   const {t} = useTranslation('web');
+  const texts = usePlatformTexts(platform);
   const {not_installed: isNotInstalled = false} = Route.useSearch();
   const hash = useLocation({select: location => location.hash});
   const token = new URLSearchParams(hash).get('token');
@@ -70,10 +70,10 @@ function AndroidSteps({downloadUrl}: {downloadUrl: string}) {
         )}
         <ol className="flex flex-col gap-8">
           <Step number={1} title={t($ => $.web.getApp.install)}>
-            <p className="text-muted-foreground">{t($ => $.web.getApp.installDescription)}</p>
+            <p className="text-muted-foreground">{texts.installDescription}</p>
             <a href={downloadUrl} className={cn(buttonVariants({size: 'lg'}), 'w-full')}>
               <DownloadIcon />
-              {t($ => $.web.getApp.download)}
+              {texts.download}
             </a>
           </Step>
           <Step number={2} title={t($ => $.web.getApp.signIn)}>
@@ -84,8 +84,8 @@ function AndroidSteps({downloadUrl}: {downloadUrl: string}) {
               </>
             ) : (
               <>
-                <p className="text-muted-foreground">{t($ => $.web.getApp.signInDescription)}</p>
-                <OpenAppLink token={token} />
+                <p className="text-muted-foreground">{texts.signInDescription}</p>
+                <OpenAppLink platform={platform} token={token} />
               </>
             )}
           </Step>
@@ -100,6 +100,25 @@ function AndroidSteps({downloadUrl}: {downloadUrl: string}) {
       </CardContent>
     </Card>
   );
+}
+
+/** Returns the texts of the steps that each platform has its own of. */
+function usePlatformTexts(platform: MobilePlatform) {
+  const {t} = useTranslation('web');
+  switch (platform) {
+    case 'android':
+      return {
+        installDescription: t($ => $.web.getApp.installDescription, {context: 'android'}),
+        download: t($ => $.web.getApp.download, {context: 'android'}),
+        signInDescription: t($ => $.web.getApp.signInDescription, {context: 'android'}),
+      };
+    case 'ios':
+      return {
+        installDescription: t($ => $.web.getApp.installDescription, {context: 'ios'}),
+        download: t($ => $.web.getApp.download, {context: 'ios'}),
+        signInDescription: t($ => $.web.getApp.signInDescription, {context: 'ios'}),
+      };
+  }
 }
 
 /** A numbered step of the list, with its title and what to do. */
@@ -120,8 +139,8 @@ function Step({number, title, children}: {number: number; title: string; childre
   );
 }
 
-/** The link that opens the Android app, to sign in with the token of the User's App Sign-In Link. */
-function OpenAppLink({token}: {token: string}) {
+/** The link that opens the app, to sign in with the token of the User's App Sign-In Link. */
+function OpenAppLink({platform, token}: {platform: MobilePlatform; token: string}) {
   const {t} = useTranslation('web');
   const router = useRouter();
   const {href} = router.buildLocation({
@@ -130,7 +149,7 @@ function OpenAppLink({token}: {token: string}) {
     search: {not_installed: true},
     hash: `token=${token}`,
   });
-  const url = openAppUrl('android', {
+  const url = openAppUrl(platform, {
     instanceUrl: window.location.origin,
     token,
     notInstalledUrl: new URL(href, window.location.origin).href,
@@ -139,24 +158,6 @@ function OpenAppLink({token}: {token: string}) {
     <a href={url} className={cn(buttonVariants({variant: 'secondary', size: 'lg'}), 'w-full')}>
       {t($ => $.web.getApp.openApp)}
     </a>
-  );
-}
-
-/** The page on an iPhone or an iPad, whose app isn't available yet. */
-function NotAvailable() {
-  const {t} = useTranslation('web');
-  return (
-    <Card>
-      <CardHeader className="gap-3">
-        <h1 className="font-heading text-xl font-semibold">{t($ => $.web.getApp.notAvailable)}</h1>
-        <CardDescription>{t($ => $.web.getApp.notAvailableDescription)}</CardDescription>
-      </CardHeader>
-      <CardContent>
-        <Link to="/" className={cn(buttonVariants(), 'w-full')}>
-          {t($ => $.web.getApp.useBrowser)}
-        </Link>
-      </CardContent>
-    </Card>
   );
 }
 
