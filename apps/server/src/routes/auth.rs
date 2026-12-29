@@ -95,32 +95,32 @@ impl IntoResponse for LoginRequestError {
     path = "/auth/login/token",
     request_body = LoginRequest,
     responses(
-        (status = CREATED, body = LoginTokenResponse),
+        (status = CREATED, body = AppSessionResponse),
         (status = UNPROCESSABLE_ENTITY, body = ErrorBody<LoginRequestError>, description = "Wrong username or password"),
     ),
 )]
 async fn login_token(
     State(context): State<AppContext>,
     Json(credentials): Json<LoginRequest>,
-) -> Result<(StatusCode, Json<LoginTokenResponse>), LoginRequestError> {
+) -> Result<(StatusCode, Json<AppSessionResponse>), LoginRequestError> {
     let (user, token) =
         sessions::sign_in(&context, &credentials.username, credentials.password).await?;
     Ok((
         StatusCode::CREATED,
-        Json(LoginTokenResponse::new(user, &token)),
+        Json(AppSessionResponse::new(user, &token)),
     ))
 }
 
 /// The session token a mobile app signed in with, and its User.
 #[derive(Serialize, ToSchema)]
 #[schema(as = AppSession)]
-pub(super) struct LoginTokenResponse {
+pub(super) struct AppSessionResponse {
     /// The token to send as `Authorization: Bearer <token>`
     token: String,
     user: CurrentUserResponse,
 }
 
-impl LoginTokenResponse {
+impl AppSessionResponse {
     pub(super) fn new(user: CurrentUser, token: &SessionToken) -> Self {
         Self {
             token: token.encode(),

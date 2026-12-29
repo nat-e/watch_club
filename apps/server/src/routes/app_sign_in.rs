@@ -8,6 +8,7 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
+use secrecy::{ExposeSecret, SecretString};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
@@ -17,7 +18,7 @@ use crate::{
     db::Pool,
     domain::accounts::app_sign_in_links::{self, AppSignInError},
     error::{self, ApiError, ErrorBody},
-    routes::{Json, auth::LoginTokenResponse},
+    routes::{Json, auth::AppSessionResponse},
 };
 
 pub(super) fn routes() -> OpenApiRouter<AppContext> {
@@ -38,7 +39,7 @@ async fn check_app_sign_in_link(
     State(db): State<Pool>,
     Json(request): Json<AppSignInRequest>,
 ) -> Result<Json<AppSignInLinkCheck>, ApiError> {
-    let username = app_sign_in_links::username(&db, &request.token).await?;
+    let username = app_sign_in_links::username(&db, request.token.expose_secret()).await?;
     Ok(Json(AppSignInLinkCheck { username }))
 }
 
@@ -47,7 +48,8 @@ async fn check_app_sign_in_link(
 #[schema(as = AppSignIn)]
 struct AppSignInRequest {
     /// The token in the App Sign-In Link
-    token: String,
+    #[schema(value_type = String)]
+    token: SecretString,
 }
 
 /// Who an App Sign-In Link signs in.
@@ -66,18 +68,18 @@ struct AppSignInLinkCheck {
     path = "/app-sign-in",
     request_body = AppSignInRequest,
     responses(
-        (status = CREATED, body = LoginTokenResponse),
+        (status = CREATED, body = AppSessionResponse),
         (status = UNPROCESSABLE_ENTITY, body = ErrorBody<AppSignInRequestError>, description = "The link no longer works"),
     ),
 )]
 async fn sign_in_with_link(
     State(context): State<AppContext>,
     Json(request): Json<AppSignInRequest>,
-) -> Result<(StatusCode, Json<LoginTokenResponse>), AppSignInRequestError> {
-    let (user, token) = app_sign_in_links::sign_in(&context, &request.token).await?;
+) -> Result<(StatusCode, Json<AppSessionResponse>), AppSignInRequestError> {
+    let (user, token) = app_sign_in_links::sign_in(&context, request.token.expose_secret()).await?;
     Ok((
         StatusCode::CREATED,
-        Json(LoginTokenResponse::new(user, &token)),
+        Json(AppSessionResponse::new(user, &token)),
     ))
 }
 
