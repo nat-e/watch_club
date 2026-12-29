@@ -44,6 +44,11 @@
       "description": "Builds the iOS app that the end-to-end tests install, unless a worktree already built this native code",
       "dependsOn": ["^generate:client"],
       "cache": false
+    },
+    "build:ios-release": {
+      "description": "Builds the iPhone and iPad app that we release, without a signature",
+      "dependsOn": ["^generate:client"],
+      "cache": false
     }
   }
 }
