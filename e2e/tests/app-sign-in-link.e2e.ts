@@ -15,7 +15,9 @@ test('Get the app shows the QR code that a phone scans', async ({
 
   await openAccountItem('Get the app');
 
-  await expect(screen.getByRole('img', 'QR code that opens this page on your phone')).toBeVisible();
+  await expect(
+    screen.getByRole('img', 'QR code to install WatchClub and sign in on your phone or tablet'),
+  ).toBeVisible();
 });
 
 test('an App Sign-In Link signs in once the User agrees, and only once', async ({

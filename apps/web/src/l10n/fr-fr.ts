@@ -10,7 +10,7 @@ export default {
   },
   getApp: {
     address: 'Adresse de ton WatchClub',
-    code: 'QR code qui ouvre cette page sur ton téléphone',
+    code: 'QR code pour installer WatchClub et te connecter sur ton téléphone ou ta tablette',
     codeLifetime: 'Il marche une seule fois, pendant 30 minutes.',
     description:
       'Scanne ce code avec ton téléphone ou ta tablette pour installer WatchClub et te connecter, sans rien taper.',
@@ -19,6 +19,7 @@ export default {
     install: "Installe l'application",
     installDescription:
       'Télécharge-la, puis ouvre le fichier. Ton téléphone demande si ton navigateur peut installer des applications : accepte.',
+    linkFailed: "On n'a pas pu créer de lien de connexion. Réessaie dans un instant.",
     notAvailable: 'Pas encore sur iPhone et iPad',
     notAvailableDescription:
       "On travaille encore sur l'application pour iPhone et iPad. En attendant, utilise WatchClub dans ton navigateur.",
@@ -26,7 +27,7 @@ export default {
       "WatchClub n'est pas encore sur cet appareil. Installe d'abord l'application, puis reviens ici.",
     openApp: 'Ouvrir WatchClub',
     openOnPhone:
-      "L'application WatchClub est faite pour les téléphones et les tablettes. Ouvre cette page sur le tien :",
+      "L'application WatchClub est faite pour les téléphones et les tablettes. Ouvre cette page sur ton appareil :",
     signIn: 'Connecte-toi',
     signInDescription: "L'application s'ouvre avec ton compte : tu n'as rien à taper.",
     title: "Obtenir l'application",

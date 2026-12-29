@@ -11,7 +11,7 @@ export default {
   },
   getApp: {
     address: 'Adres twojego klubu WatchClub',
-    code: 'Kod QR, który otwiera tę stronę na telefonie',
+    code: 'Kod QR do zainstalowania WatchClub i zalogowania się na telefonie lub tablecie',
     codeLifetime: 'Działa jeden raz, przez 30 minut.',
     description:
       'Zeskanuj ten kod telefonem lub tabletem, aby zainstalować WatchClub i zalogować się bez wpisywania czegokolwiek.',
@@ -20,9 +20,10 @@ export default {
     install: 'Zainstaluj aplikację',
     installDescription:
       'Pobierz ją, a potem otwórz plik. Telefon zapyta, czy przeglądarka może instalować aplikacje: zezwól na to.',
-    notAvailable: 'Jeszcze niedostępna na iPhone i iPad',
+    linkFailed: 'Nie udało nam się utworzyć linku do logowania. Spróbuj ponownie za chwilę.',
+    notAvailable: "Nie ma jeszcze aplikacji na iPhone'a i iPada",
     notAvailableDescription:
-      'Wciąż pracujemy nad aplikacją na iPhone i iPad. Do tego czasu korzystaj z WatchClub w przeglądarce.',
+      "Wciąż pracujemy nad aplikacją na iPhone'a i iPada. Do tego czasu korzystaj z WatchClub w przeglądarce.",
     notInstalled:
       'Na tym urządzeniu nie ma jeszcze WatchClub. Najpierw zainstaluj aplikację, a potem wróć tutaj.',
     openApp: 'Otwórz WatchClub',

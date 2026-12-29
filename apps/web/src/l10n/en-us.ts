@@ -10,7 +10,7 @@ export default {
   },
   getApp: {
     address: 'Address of your WatchClub',
-    code: 'QR code that opens this page on your phone',
+    code: 'QR code to install WatchClub and sign in on your phone or tablet',
     codeLifetime: 'It works once, for 30 minutes.',
     description:
       'Scan this code with your phone or tablet to install WatchClub and sign in, without typing anything.',
@@ -19,6 +19,7 @@ export default {
     install: 'Install the app',
     installDescription:
       'Download it, then open the file. Your phone asks if your browser can install apps: allow it.',
+    linkFailed: "We couldn't create a sign-in link. Try again in a moment.",
     notAvailable: 'Not on iPhone and iPad yet',
     notAvailableDescription:
       "We're still working on the app for iPhone and iPad. Until it's ready, use WatchClub in your browser.",
