@@ -21,13 +21,16 @@ test('A User downloads a Book, then sends it to their Kindle', async ({
   const readButton = screen.getByRole('button', `Read ${BOOK}`).first();
   const sendButton = screen.getByRole('button', 'Send to Kindle');
   const downloadLink = screen.getByRole('link', 'Download').first();
+  const openReadPopup = async () => {
+    const book = screen.getByRole(platform === 'web' ? 'link' : 'button', BOOK).first();
+    await revealPosterAction(book, readButton);
+    await readButton.tap();
+  };
 
   await test.step('Without a Mail Server, Read only downloads the files', async () => {
     await openSection('Browse');
     await screen.getByRole('radio', 'Books').tap();
-    const book = screen.getByRole(platform === 'web' ? 'link' : 'button', BOOK).first();
-    await revealPosterAction(book, readButton);
-    await readButton.tap();
+    await openReadPopup();
 
     await expect(screen.getByText('EPUB')).toBeVisible();
     await expect(screen.getByText('AZW3')).toBeVisible();
@@ -51,8 +54,7 @@ test('A User downloads a Book, then sends it to their Kindle', async ({
     await closePopup();
     await expect(downloadLink).not.toBeVisible();
     const mailServer = await startMailServer();
-    // On mobile, the poster still shows it
-    await readButton.tap();
+    await openReadPopup();
 
     // Only the EPUB has Send to Kindle: Kindles don't take an AZW3
     await expect(screen.getByText("AZW3 files can't be sent to a Kindle.")).toBeVisible();
