@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.3](https://github.com/nat-e/watch_club/compare/v0.3.2...v0.3.3) (2026-12-30)
+
+
+### Features
+
+* **mobile:** change the app's ID: on Android, install it again and delete the old one ([#342](https://github.com/nat-e/watch_club/issues/342)) ([d309f53](https://github.com/nat-e/watch_club/commit/d309f5362d0c2c6cc1def0defea476cf5498614c))
+* **mobile:** release the iPhone app on TestFlight ([#338](https://github.com/nat-e/watch_club/issues/338)) ([df8e075](https://github.com/nat-e/watch_club/commit/df8e075bd96419013e07a1c086dbcb07847da6d2))
+
 ## [0.3.2](https://github.com/nat-e/watch_club/compare/v0.3.1...v0.3.2) (2026-12-29)
 
 
