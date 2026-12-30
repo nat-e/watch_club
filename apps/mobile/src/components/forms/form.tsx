@@ -3,7 +3,7 @@
  */
 import {Button, Text} from '@expo/ui';
 import {fillMaxWidth} from '@expo/ui/jetpack-compose/modifiers';
-import {controlSize, frame} from '@expo/ui/swift-ui/modifiers';
+import {controlSize, font, foregroundStyle, frame} from '@expo/ui/swift-ui/modifiers';
 import {
   createFormHook,
   type FieldWithValue,
@@ -11,6 +11,7 @@ import {
   useSelector,
 } from '@tanstack/react-form';
 import type {ReactNode} from 'react';
+import {useCSSVariable} from 'uniwind';
 import {TextField, type TextFieldProps} from '@/components/forms/text-field';
 import {EditScreen} from '@/components/layouts/edit-screen';
 import {Feedback} from '@/components/text';
@@ -52,6 +53,7 @@ function FormFeedback({hint}: {hint?: string}) {
 function SubmitButton({children}: {children: string}) {
   const form = useFormContext();
   const isSubmitting = useSelector(form.atom, state => state.isSubmitting);
+  const primaryForeground = String(useCSSVariable('--color-primary-foreground'));
   return (
     <Button
       variant="filled"
@@ -62,8 +64,18 @@ function SubmitButton({children}: {children: string}) {
       // Each platform reads its own modifiers
       modifiers={[fillMaxWidth(), controlSize('large')]}
     >
-      {/* SwiftUI sizes a button to its label, so the label takes the whole width */}
-      <Text modifiers={[frame({maxWidth: Number.POSITIVE_INFINITY})]}>{children}</Text>
+      <Text
+        // Only iOS reads these: Android already writes in its own color and weight
+        modifiers={[
+          font({textStyle: 'body', weight: 'semibold'}),
+          // iOS would write in white on the pink. Disabled, the platform's own faded color
+          ...(isSubmitting ? [] : [foregroundStyle(primaryForeground)]),
+          // SwiftUI sizes a button to its label, so the label takes the whole width
+          frame({maxWidth: Number.POSITIVE_INFINITY}),
+        ]}
+      >
+        {children}
+      </Text>
     </Button>
   );
 }
