@@ -88,9 +88,9 @@ export function openAppUrl(
   // server
   const screen = `open?${new URLSearchParams({address: instanceUrl, token}).toString()}`;
   switch (platform) {
-    // Names our app, so that the browser gives the token to no other one
+    // Names our app, by its ID in app.json, so that the browser gives the token to no other one
     case 'android':
-      return `intent://${screen}#Intent;scheme=watchclub;package=club.watch.app;S.browser_fallback_url=${encodeURIComponent(notInstalledUrl)};end`;
+      return `intent://${screen}#Intent;scheme=watchclub;package=io.klabs.watchclub;S.browser_fallback_url=${encodeURIComponent(notInstalledUrl)};end`;
     case 'ios':
       return `watchclub://${screen}`;
   }
