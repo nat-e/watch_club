@@ -67,7 +67,7 @@ describe('openAppUrl', () => {
     expect(intent?.split(';')).toEqual([
       'Intent',
       'scheme=watchclub',
-      'package=club.watch.app',
+      'package=io.klabs.watchclub',
       `S.browser_fallback_url=${encodeURIComponent(DESTINATION.notInstalledUrl)}`,
       'end',
     ]);
