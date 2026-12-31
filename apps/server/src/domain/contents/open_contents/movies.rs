@@ -399,6 +399,7 @@ pub(super) const MOVIES: &[TmdbId] = &[
     TmdbId::new(104_214), // The Divine Lady (1928): published before 1931
     TmdbId::new(885),   // The Docks of New York (1928): published before 1931
     TmdbId::new(28189), // The Fall of the House of Usher (1928): published before 1931
+    TmdbId::new(106_394), // The Fall of the House of Usher (1928): published before 1931
     TmdbId::new(35832), // The Farmer's Wife (1928): published before 1931
     TmdbId::new(48816), // The Finishing Touch (1928): published before 1931
     TmdbId::new(113_252), // The Gallopin' Gaucho (1928): published before 1931
@@ -439,7 +440,6 @@ pub(super) const MOVIES: &[TmdbId] = &[
     TmdbId::new(113_254), // The Barn Dance (1929): published before 1931
     TmdbId::new(65203), // The Broadway Melody (1929): published before 1931
     TmdbId::new(20625), // The Cocoanuts (1929): published before 1931
-    TmdbId::new(106_394), // The Fall of the House of Usher (1929): published before 1931
     TmdbId::new(110_741), // The General Line (1929): published before 1931
     TmdbId::new(77022), // The Haunted House (1929): published before 1931
     TmdbId::new(31678), // The Hollywood Revue of 1929 (1929): published before 1931
@@ -507,31 +507,31 @@ pub(super) const MOVIES: &[TmdbId] = &[
     TmdbId::new(386_502), // Fox Tale (2015): CC BY 3.0, https://commons.wikimedia.org/wiki/File:Fox_Tale_-_Official_(2015).webm
     TmdbId::new(1_605_817), // Beware of Bunny (2015): CC BY 3.0, https://commons.wikimedia.org/wiki/File:Becky_Gill_-_Beware_of_Bunny_(2015).webm
     TmdbId::new(358_332), // Cosmos Laundromat (2015): CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Cosmos_Laundromat_-_First_Cycle_-_Official_Blender_Foundation_release.webm
-    TmdbId::new(420_577), // Glass Half (2015): CC BY 4.0, https://studio.blender.org/terms-and-conditions/
+    TmdbId::new(420_577), // Glass Half (2015): CC BY 3.0, https://studio.blender.org/projects/glass-half/pages/licensing/
+    TmdbId::new(505_920), // Other Lily (2015): CC BY 3.0, https://commons.wikimedia.org/wiki/File:David_Romero_-_Other_Lily_(2015).webm
     TmdbId::new(406_956), // Caminandes: Llamigos (2016): CC BY 3.0, https://commons.wikimedia.org/wiki/File:Caminandes_3_-_Llamigos_-_Blender_Animated_Short.webm
     TmdbId::new(435_704), // Pine Devil (2016): CC BY 3.0, https://commons.wikimedia.org/wiki/File:David_Romero_-_Pine_Devil_(2016).webm
     TmdbId::new(1_119_357), // Spirit Chaser (2016): CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Karl_Pajak_-_Spirit_Chaser_(2016).webm
-    TmdbId::new(505_920), // Other Lily (2017): CC BY 3.0, https://commons.wikimedia.org/wiki/File:David_Romero_-_Other_Lily_(2015).webm
     TmdbId::new(498_193), // My Moon (2017): CC BY 4.0, https://commons.wikimedia.org/wiki/File:Nikolay_Prodanov_-_My_Moon.webm
     TmdbId::new(477_375), // Orang-U: An Ape Goes to College (2017): CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Orang-U_--_An_Ape_Goes_To_College_(2017).ogv
-    TmdbId::new(498_482), // The Daily Dweebs (2017): CC BY 4.0, https://studio.blender.org/terms-and-conditions/
+    TmdbId::new(498_482), // The Daily Dweebs (2017): CC BY 4.0, https://commons.wikimedia.org/wiki/File:The_Daily_Dweebs_-_Blender_Open_Movie-full_movie.webm
     TmdbId::new(472_796), // Dominion (2018): CC BY 4.0, https://commons.wikimedia.org/wiki/File:Dominion_(2018)_–_full_documentary.webm
-    TmdbId::new(615_324), // HERO (2018): CC BY 4.0, https://studio.blender.org/terms-and-conditions/
+    TmdbId::new(615_324), // HERO (2018): CC BY 4.0, https://commons.wikimedia.org/wiki/File:HERO_-_Blender_Open_Movie-full_movie.webm
     TmdbId::new(885_487), // Butterflies (2018): CC BY 3.0, https://commons.wikimedia.org/wiki/File:Abby_Boyce_-_Butterflies_(2018).webm
     TmdbId::new(548_013), // Paywall: The Business of Scholarship (2018): CC BY 4.0, https://web.archive.org/web/20200101012423/https://paywallthemovie.com/
     TmdbId::new(1_123_203), // Colourful (2018): CC BY 3.0, https://commons.wikimedia.org/wiki/File:Seryung_Lee_-_Colourful_(2018).webm
+    TmdbId::new(596_433), // Roadkill (2018): CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Leszek_Mozga_-_Roadkill_(2018).webm
     TmdbId::new(593_048), // Spring (2019): CC BY 4.0, https://commons.wikimedia.org/wiki/File:Spring_-_Blender_Open_Movie.webm
-    TmdbId::new(596_433), // Roadkill (2019): CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Leszek_Mozga_-_Roadkill_(2018).webm
     TmdbId::new(1_696_028), // 096 (2020): CC BY 3.0, https://commons.wikimedia.org/wiki/File:096_-_SCP_Short_Film.webm
     TmdbId::new(688_900),   // Sol Levante (2020): CC BY 4.0, https://opencontent.netflix.com/
     TmdbId::new(717_986), // Coffee Run (2020): CC BY 4.0, https://commons.wikimedia.org/wiki/File:Coffee_Run_-_Blender_Open_Movie-full_movie.webm
+    TmdbId::new(891_761), // Sprite Fright (2021): CC BY 1.0, https://studio.blender.org/projects/sprite-fright/pages/about/
     TmdbId::new(1_631_991), // No Need to Rush Life (2022): CC BY 3.0, https://commons.wikimedia.org/wiki/File:Jona_Melvin_Grobe_-_No_Need_to_Rush_Life_(2022).webm
-    TmdbId::new(1_062_079), // Charge (2022): CC BY 4.0, https://studio.blender.org/terms-and-conditions/
-    TmdbId::new(1_177_628), // Wing It! (2023): CC BY 4.0, https://studio.blender.org/terms-and-conditions/
+    TmdbId::new(1_062_079), // Charge (2022): CC BY 4.0, https://commons.wikimedia.org/wiki/File:Charge_-_Blender_Open_Movie-full_movie.webm
+    TmdbId::new(1_177_628), // Wing It! (2023): CC BY 4.0, https://studio.blender.org/projects/wing-it/pages/licensing/
     TmdbId::new(1_072_528), // Pendatang (2023): CC BY 3.0, https://commons.wikimedia.org/wiki/File:PENDATANG_(2023)_full_movie.webm
-    TmdbId::new(891_761), // Sprite Fright (2024): CC BY 4.0, https://studio.blender.org/terms-and-conditions/
-    TmdbId::new(1_385_292), // Ada & Zangemann: A Tale of Software, Skateboards, and Raspberry Icre Cream (2024): CC BY-SA 4.0, https://fsfe.org/activities/ada-zangemann/movie.en.html
-    TmdbId::new(1_687_677), // Singularity (2026): CC BY 4.0, https://studio.blender.org/terms-and-conditions/
+    TmdbId::new(1_385_292), // Ada & Zangemann: A Tale of Software, Skateboards, and Raspberry Ice Cream (2024): CC BY-SA 4.0, https://fsfe.org/activities/ada-zangemann/movie.en.html
+    TmdbId::new(1_687_677), // Singularity (2026): CC BY 4.0, https://studio.blender.org/projects/singularity/pages/licensing/
     // American, without a valid copyright notice, or whose copyright was never renewed
     TmdbId::new(22649), // A Farewell to Arms (1932): copyright not renewed, https://en.wikipedia.org/wiki/A_Farewell_to_Arms_(1932_film)
     TmdbId::new(92341), // Bird of Paradise (1932): copyright not renewed, https://en.wikipedia.org/wiki/Bird_of_Paradise_(1932_film)
@@ -549,8 +549,6 @@ pub(super) const MOVIES: &[TmdbId] = &[
     TmdbId::new(3085), // His Girl Friday (1940): copyright not renewed, https://en.wikipedia.org/wiki/His_Girl_Friday
     TmdbId::new(1718), // Santa Fe Trail (1940): copyright not renewed, https://en.wikipedia.org/wiki/Santa_Fe_Trail_(film)
     TmdbId::new(32574), // Meet John Doe (1941): copyright not renewed, https://en.wikipedia.org/wiki/Meet_John_Doe
-    TmdbId::new(44875), // Topper Returns (1941): copyright not renewed, https://en.wikipedia.org/wiki/Topper_Returns
-    TmdbId::new(22613), // The Outlaw (1943): copyright not renewed, https://en.wikipedia.org/wiki/The_Outlaw
     TmdbId::new(75888), // Blood on the Sun (1945): copyright not renewed, https://en.wikipedia.org/wiki/Blood_on_the_Sun
     TmdbId::new(15401), // Captain Kidd (1945): copyright not renewed, https://en.wikipedia.org/wiki/Captain_Kidd_(film)
     TmdbId::new(20246), // The Stranger (1946): copyright not renewed, https://en.wikipedia.org/wiki/The_Stranger_(1946_film)
@@ -561,17 +559,15 @@ pub(super) const MOVIES: &[TmdbId] = &[
     TmdbId::new(20278), // Africa Screams (1949): copyright not renewed, https://en.wikipedia.org/wiki/Africa_Screams
     TmdbId::new(18995), // D.O.A. (1949): copyright not renewed, https://en.wikipedia.org/wiki/D.O.A._(1950_film)
     TmdbId::new(72007), // Malice in the Palace (1949): copyright not renewed, https://en.wikipedia.org/wiki/Malice_in_the_Palace
-    TmdbId::new(37214), // Go for Broke! (1951): copyright not renewed, https://en.wikipedia.org/wiki/Go_for_Broke!_(1951_film)
-    TmdbId::new(61855), // The Painted Hills (1951): copyright not renewed, https://en.wikipedia.org/wiki/The_Painted_Hills
     TmdbId::new(21296), // Kansas City Confidential (1952): copyright not renewed, https://en.wikipedia.org/wiki/Kansas_City_Confidential
     TmdbId::new(10165), // Fear and Desire (1953): copyright not renewed, https://en.wikipedia.org/wiki/List_of_films_in_the_public_domain_in_the_United_States
-    TmdbId::new(41462), // The Hitch-Hiker (1953): no copyright notice, https://commons.wikimedia.org/wiki/File:Hitch-Hiker1953-square.mpeg
+    TmdbId::new(41462), // The Hitch-Hiker (1953): copyright not renewed, registration LP2463 in https://archive.org/details/catalogofcopyrig371213lib
     TmdbId::new(23620), // Salt of the Earth (1954): copyright not renewed, https://en.wikipedia.org/wiki/Salt_of_the_Earth_(1954_film)
     TmdbId::new(22718), // Attack of the Giant Leeches (1959): copyright not renewed, https://en.wikipedia.org/wiki/Attack_of_the_Giant_Leeches
     TmdbId::new(35139), // Teenagers from Outer Space (1959): copyright not renewed, https://en.wikipedia.org/wiki/Teenagers_from_Outer_Space_(film)
     TmdbId::new(24452), // The Little Shop of Horrors (1960): copyright not renewed, https://davidpiercefilm.com/wp-content/uploads/2019/05/2007_film_history_pierce_forgotten_faces_copyright-pd.pdf
     TmdbId::new(16093), // Carnival of Souls (1962): no copyright notice, https://en.wikipedia.org/wiki/Carnival_of_Souls
-    TmdbId::new(33468), // The Brain That Wouldn't Die (1962): invalid copyright notice, https://en.wikipedia.org/wiki/The_Brain_That_Wouldn't_Die
+    TmdbId::new(33468), // The Brain That Wouldn't Die (1962): copyright not renewed, https://publicrecords.copyright.gov/detailed-record/voyager_11253435
     TmdbId::new(31655), // The Terror (1963): no copyright notice, https://en.wikipedia.org/wiki/The_Terror_(1963_film)
     TmdbId::new(10331), // Night of the Living Dead (1968): no copyright notice, https://davidpiercefilm.com/wp-content/uploads/2019/05/2007_film_history_pierce_forgotten_faces_copyright-pd.pdf
 ];

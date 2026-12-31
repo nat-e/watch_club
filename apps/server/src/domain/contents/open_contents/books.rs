@@ -147,8 +147,8 @@ pub(super) const BOOKS: &[HardcoverId] = &[
     HardcoverId::new(277_543), // Martin Chuzzlewit, Charles Dickens (1844): published before 1931
     HardcoverId::new(598_289), // The Three Musketeers, Alexandre Dumas (1844): published before 1931
     HardcoverId::new(436_203), // Narrative of the Life of Frederick Douglass, Frederick Douglass (1845): published before 1931
-    HardcoverId::new(447_477), // Poor Folk, Fyodor Dostoevsky (1845): published before 1931
     HardcoverId::new(817_346), // Twenty Years After, Alexandre Dumas (1845): published before 1931
+    HardcoverId::new(447_477), // Poor Folk, Fyodor Dostoevsky (1846): published before 1931
     HardcoverId::new(354_686), // The Cask of Amontillado - an Edgar Allan Poe Short Story, Edgar Allan Poe (1846): published before 1931
     HardcoverId::new(473_869), // The Count of Monte Cristo, Alexandre Dumas (1846): published before 1931
     HardcoverId::new(447_674), // Agnes Grey, Anne Brontë (1847): published before 1931
@@ -407,7 +407,6 @@ pub(super) const BOOKS: &[HardcoverId] = &[
     HardcoverId::new(434_213), // Winesburg, Ohio, Sherwood Anderson (1919): published before 1931
     HardcoverId::new(482_833), // A Voyage to Arcturus, David Lindsay (1920): published before 1931
     HardcoverId::new(469_659), // R.U.R., Karel Čapek (1920): published before 1931
-    HardcoverId::new(441_860), // Storm of Steel, Ernst Jünger (1920): published before 1931
     HardcoverId::new(369_458), // The Age of Innocence, Edith Wharton (1920): published before 1931
     HardcoverId::new(385_180), // The Mysterious Affair at Styles, Agatha Christie (1920): published before 1931
     HardcoverId::new(433_776), // The Story of Doctor Dolittle, Hugh Lofting (1920): published before 1931
@@ -438,7 +437,6 @@ pub(super) const BOOKS: &[HardcoverId] = &[
     HardcoverId::new(442_321), // Whose Body?, Dorothy L. Sayers (1923): published before 1931
     HardcoverId::new(591_277), // Zeno's Conscience, Italo Svevo (1923): published before 1931
     HardcoverId::new(376_405), // A Passage to India, E. M. Forster (1924): published before 1931
-    HardcoverId::new(132_477), // Billy Budd, Sailor, Herman Melville (1924): published before 1931
     HardcoverId::new(58006),   // Poirot Investigates, Agatha Christie (1924): published before 1931
     HardcoverId::new(447_537), // The King of Elfland's Daughter, Lord Dunsany (1924): published before 1931
     HardcoverId::new(431_177), // The Magic Mountain, Thomas Mann (1924): published before 1931
@@ -466,7 +464,6 @@ pub(super) const BOOKS: &[HardcoverId] = &[
     HardcoverId::new(701_501), // An Autobiography or The Story of My Experiments with Truth, Mahatma Gandhi (1927): published before 1931
     HardcoverId::new(431_146), // Death Comes for the Archbishop, Willa Cather (1927): published before 1931
     HardcoverId::new(633_127), // Oil!, Upton Sinclair (1927): published before 1931
-    HardcoverId::new(439_891), // Red Harvest, Dashiell Hammett (1927): published before 1931
     HardcoverId::new(435_859), // Steppenwolf, Hermann Hesse (1927): published before 1931
     HardcoverId::new(66711),   // The Big Four, Agatha Christie (1927): published before 1931
     HardcoverId::new(116_230), // The Bridge of San Luis Rey, Thornton Wilder (1927): published before 1931
@@ -486,6 +483,7 @@ pub(super) const BOOKS: &[HardcoverId] = &[
     HardcoverId::new(442_314), // A High Wind in Jamaica, Richard Hughes (1929): published before 1931
     HardcoverId::new(442_219), // Look Homeward, Angel, Thomas Wolfe (1929): published before 1931
     HardcoverId::new(143_862), // Partners in Crime, Agatha Christie (1929): published before 1931
+    HardcoverId::new(439_891), // Red Harvest, Dashiell Hammett (1929): published before 1931
     HardcoverId::new(785_159), // The Dunwich Horror, H. P. Lovecraft (1929): published before 1931
     HardcoverId::new(106_050), // The Seven Dials Mystery, Agatha Christie (1929): published before 1931
     HardcoverId::new(61065), // The Sound and the Fury, William Faulkner (1929): published before 1931
