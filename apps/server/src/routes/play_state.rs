@@ -19,7 +19,7 @@ use crate::{
     domain::{
         accounts::users::CurrentUser,
         contents::ContentId,
-        requests::{self, Availability, AvailabilityError},
+        requests::{self, Availability, AvailabilityError, RequestableContents},
         watch_progress::{self, ContentWatchProgress},
     },
     error::{self, ApiError, ErrorBody},
@@ -52,6 +52,7 @@ struct PlayState {
 )]
 async fn get_play_state_by_content(
     State(db): State<Pool>,
+    State(requestable_contents): State<RequestableContents>,
     current_user: CurrentUser,
     Query(params): Query<PlayStateParams>,
 ) -> Result<Json<HashMap<ContentId, PlayState>>, GetPlayStateByContentRequestError> {
@@ -62,7 +63,8 @@ async fn get_play_state_by_content(
 
     // Fails for an unknown Content, which `watch_progress` leaves out
     let availabilities =
-        requests::availability_by_content(&db, current_user.id, &content_ids).await?;
+        requests::availability_by_content(&db, requestable_contents, current_user.id, &content_ids)
+            .await?;
     let mut progress_by_content =
         watch_progress::progress_by_content(&db, current_user.id, &content_ids).await?;
 

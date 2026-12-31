@@ -63,6 +63,7 @@ export default {
       sportsEvent: 'Sports',
       tvShow: 'TV shows',
     },
+    copyrighted: 'This content is protected by copyright and cannot be requested',
     creditKinds: {
       artist: 'Artist',
       author: 'Author',

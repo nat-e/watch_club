@@ -9,7 +9,7 @@ use secrecy::SecretString;
 use sentry::types::Dsn;
 use tracing_subscriber::EnvFilter;
 
-use crate::utils::encryption::EncryptionKey;
+use crate::{domain::requests::RequestableContents, utils::encryption::EncryptionKey};
 
 /// The server's settings.
 #[derive(Debug)]
@@ -31,6 +31,9 @@ pub struct Config {
     /// The folder of the files WatchClub keeps for good, from `DATA_DIR`: `data` in the working
     /// directory when it's unset. Each feature owns one of its subfolders
     pub data_dir: PathBuf,
+    /// The Contents that Users can request, from `ALLOW_REQUEST_ALL_CONTENT`: only Open Content when
+    /// it's unset or `false`, all of them when it's `true`
+    pub requestable_contents: RequestableContents,
     /// The settings of the server's logs, telemetry and error reports
     pub observability: ObservabilityConfig,
 }
@@ -105,6 +108,9 @@ impl Config {
             encryption_key: encryption_key()?,
             cache_dir: cache_dir(),
             data_dir: data_dir(),
+            requestable_contents: parse_requestable_contents(
+                optional_var("ALLOW_REQUEST_ALL_CONTENT").as_deref(),
+            )?,
             observability: ObservabilityConfig::from_env()?,
         })
     }
@@ -187,6 +193,19 @@ fn data_dir() -> PathBuf {
     optional_var("DATA_DIR").map_or_else(|| PathBuf::from("data"), PathBuf::from)
 }
 
+/// Parses `ALLOW_REQUEST_ALL_CONTENT`, whose value is None when it's unset. Upper and lower case count
+/// as the same.
+fn parse_requestable_contents(value: Option<&str>) -> anyhow::Result<RequestableContents> {
+    match value {
+        None => Ok(RequestableContents::OpenContentsOnly),
+        Some(value) if value.eq_ignore_ascii_case("false") => {
+            Ok(RequestableContents::OpenContentsOnly)
+        }
+        Some(value) if value.eq_ignore_ascii_case("true") => Ok(RequestableContents::All),
+        Some(other) => bail!("ALLOW_REQUEST_ALL_CONTENT must be true or false, not {other}"),
+    }
+}
+
 /// Returns whether `OTEL_{signal}_EXPORTER` turns the signal on.
 fn exports(signal: &str) -> anyhow::Result<bool> {
     let name = format!("OTEL_{signal}_EXPORTER");
@@ -221,4 +240,31 @@ fn required_var(name: &str) -> anyhow::Result<String> {
 /// Returns the value of the environment variable `name`, or None when it's unset or empty.
 pub fn optional_var(name: &str) -> Option<String> {
     env::var(name).ok().filter(|value| !value.is_empty())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_lets_users_request_open_content_by_default() {
+        for value in [None, Some("false"), Some("FALSE")] {
+            assert_eq!(
+                parse_requestable_contents(value).unwrap(),
+                RequestableContents::OpenContentsOnly,
+                "{value:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn lets_users_request_every_content_when_the_host_allows_it() {
+        for value in ["true", "TRUE"] {
+            assert_eq!(
+                parse_requestable_contents(Some(value)).unwrap(),
+                RequestableContents::All,
+                "{value}"
+            );
+        }
+    }
 }

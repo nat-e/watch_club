@@ -84,6 +84,9 @@ VOLUME /cache
 ENV DATA_DIR=/data
 RUN mkdir /data && chown nobody /data
 VOLUME /data
+# Whether users can request any content, rather than only works in the US public domain or under a
+# Creative Commons license
+ENV ALLOW_REQUEST_ALL_CONTENT=false
 USER nobody
 ENV PORT=4000
 EXPOSE 4000

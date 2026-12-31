@@ -10,6 +10,7 @@ pub mod jobs;
 mod localizations;
 pub mod matching;
 pub mod metadata;
+mod open_contents;
 mod search;
 mod store;
 
@@ -28,6 +29,7 @@ use uuid::Uuid;
 pub use self::{
     image::{Image, ImageSource},
     localizations::{ContentTranslations, Language, MediaTranslations, Translations},
+    open_contents::is_open_content,
     search::{SearchResult, SearchResults, search, search_in_library},
     store::list_media,
 };

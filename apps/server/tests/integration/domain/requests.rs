@@ -9,6 +9,7 @@ use serde_json::json;
 use sqlx::PgPool;
 use tempfile::TempDir;
 use watch_club::{
+    AppContext,
     changes::Change,
     db::Pool,
     domain::{
@@ -16,7 +17,7 @@ use watch_club::{
         contents::{ContentId, ContentType, MediaId, MediaType, metadata::MetadataProviders},
         requests::{
             self, Availability, ContentRequestStatus, EpisodeCounts, MyRequests,
-            RequestContentError,
+            NotRequestableReason, RequestContentError, RequestableContents,
         },
         sources::{self, SourceId, servarr::ServarrAppKind},
     },
@@ -115,11 +116,29 @@ async fn accept_icf_events(sportarr: &FakeServarr, event_id: i32) {
     sportarr.accept_new_events(event_id).await;
 }
 
-/// Returns what the Content's Play or Request button offers the User.
+/// What the button offers for a Content that no Source can download
+const NO_SOURCE: Availability = Availability::NotRequestable {
+    reason: NotRequestableReason::NoSource,
+};
+
+/// Returns what the Content's Play or Request button offers the User, on an Instance that lets them
+/// request every Content.
 async fn availability(db: &Pool, user: &CurrentUser, content_id: ContentId) -> Availability {
-    let mut availabilities = requests::availability_by_content(db, user.id, &[content_id])
-        .await
-        .unwrap();
+    availability_among(db, RequestableContents::All, user, content_id).await
+}
+
+/// Returns what the Content's Play or Request button offers the User, on an Instance that lets them
+/// request these Contents.
+async fn availability_among(
+    db: &Pool,
+    requestable_contents: RequestableContents,
+    user: &CurrentUser,
+    content_id: ContentId,
+) -> Availability {
+    let mut availabilities =
+        requests::availability_by_content(db, requestable_contents, user.id, &[content_id])
+            .await
+            .unwrap();
     availabilities.remove(&content_id).unwrap()
 }
 
@@ -256,7 +275,7 @@ mod availability_by_content {
                 let expected = if downloader == connected_app {
                     Availability::Requestable
                 } else {
-                    Availability::NotRequestable
+                    NO_SOURCE
                 };
                 assert_eq!(
                     availability(&db, &user, content_id).await,
@@ -278,7 +297,7 @@ mod availability_by_content {
         for (content_id, downloader) in create_content_of_each_type(&db).await {
             assert_eq!(
                 availability(&db, &user, content_id).await,
-                Availability::NotRequestable,
+                NO_SOURCE,
                 "{downloader:?}'s Content"
             );
         }
@@ -311,10 +330,7 @@ mod availability_by_content {
             status(&db, &requester, content_id).await,
             ContentRequestStatus::Searching
         );
-        assert_eq!(
-            availability(&db, &other, content_id).await,
-            Availability::NotRequestable
-        );
+        assert_eq!(availability(&db, &other, content_id).await, NO_SOURCE);
     }
 
     #[database_test]
@@ -371,6 +387,7 @@ mod availability_by_content {
 
         let availabilities = requests::availability_by_content(
             &db,
+            RequestableContents::All,
             user.id,
             &[requested_id, in_library_id, requestable_id],
         )
@@ -543,13 +560,187 @@ mod request_content {
 
         let result = try_to_request(&db, &user, content_id).await;
 
-        assert_eq!(
-            availability(&db, &user, content_id).await,
-            Availability::NotRequestable
-        );
+        assert_eq!(availability(&db, &user, content_id).await, NO_SOURCE);
         assert!(
             matches!(result, Err(RequestContentError::NotRequestable)),
             "{result:?}"
+        );
+    }
+}
+
+/// On an Instance that only lets Users request Open Content, as by default.
+mod open_contents_only {
+    use super::*;
+
+    /// What the button offers for a Content that isn't Open Content
+    const NOT_OPEN_CONTENT: Availability = Availability::NotRequestable {
+        reason: NotRequestableReason::NotOpenContent,
+    };
+
+    /// Battleship Potemkin's TMDB ID, which is on the list of Movies
+    const OPEN_MOVIE_TMDB_ID: &str = "643";
+
+    /// Saves an Open Content of each type that has some, and returns their IDs.
+    async fn create_open_contents(db: &Pool) -> [ContentId; 3] {
+        [
+            support::create_content(
+                db,
+                ContentType::Movie,
+                OPEN_MOVIE_TMDB_ID,
+                "Battleship Potemkin",
+                None,
+            )
+            .await,
+            support::create_content(
+                db,
+                ContentType::TvShow,
+                "84836",
+                "BBS: The Documentary",
+                None,
+            )
+            .await,
+            create_frankenstein(db).await,
+        ]
+    }
+
+    /// Creates a Source of every app, so that every type of Content can be downloaded.
+    async fn create_every_source(db: &Pool) {
+        for app in [
+            ServarrAppKind::Radarr,
+            ServarrAppKind::Sonarr,
+            ServarrAppKind::Sportarr,
+            ServarrAppKind::Chaptarr,
+        ] {
+            support::create_unreachable_app_source(db, app).await;
+        }
+    }
+
+    /// Returns what the Content's Play or Request button offers the User.
+    async fn availability(db: &Pool, user: &CurrentUser, content_id: ContentId) -> Availability {
+        availability_among(db, RequestableContents::OpenContentsOnly, user, content_id).await
+    }
+
+    /// Has the User request the Content, whether they can or not.
+    async fn try_to_request(
+        db: &Pool,
+        user: &CurrentUser,
+        content_id: ContentId,
+    ) -> Result<(), RequestContentError> {
+        let context = AppContext {
+            requestable_contents: RequestableContents::OpenContentsOnly,
+            ..support::app_context(db).await
+        };
+        requests::request_content(&context, user.id, content_id).await
+    }
+
+    #[database_test]
+    async fn lets_users_request_the_open_content_of_each_list(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let user = support::create_user(&db, "remy").await;
+        create_every_source(&db).await;
+
+        for content_id in create_open_contents(&db).await {
+            assert_eq!(
+                availability(&db, &user, content_id).await,
+                Availability::Requestable
+            );
+            try_to_request(&db, &user, content_id).await.unwrap();
+            assert_eq!(
+                status(&db, &user, content_id).await,
+                ContentRequestStatus::Searching
+            );
+        }
+    }
+
+    #[database_test]
+    async fn refuses_other_content_and_every_sports_event(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let user = support::create_user(&db, "remy").await;
+        create_every_source(&db).await;
+        // TMDB numbers Movies and TV Shows apart
+        let numbered_like_an_open_movie = support::create_content(
+            &db,
+            ContentType::TvShow,
+            OPEN_MOVIE_TMDB_ID,
+            "Cinder Cove",
+            None,
+        )
+        .await;
+
+        for content_id in [
+            create_adelie(&db).await,
+            create_icf_109(&db).await,
+            numbered_like_an_open_movie,
+        ] {
+            let result = try_to_request(&db, &user, content_id).await;
+
+            assert_eq!(availability(&db, &user, content_id).await, NOT_OPEN_CONTENT);
+            assert!(
+                matches!(result, Err(RequestContentError::NotRequestable)),
+                "{result:?}"
+            );
+        }
+        assert_eq!(
+            requests::list_for_user(&db, user.id, Locale::EnUs)
+                .await
+                .unwrap(),
+            MyRequests::default()
+        );
+        assert_eq!(submit_jobs(&db).await, []);
+    }
+
+    #[database_test]
+    async fn says_no_source_can_download_only_open_content(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let user = support::create_user(&db, "remy").await;
+        let protected_id = create_adelie(&db).await;
+
+        for open_id in create_open_contents(&db).await {
+            assert_eq!(availability(&db, &user, open_id).await, NO_SOURCE);
+        }
+        assert_eq!(
+            availability(&db, &user, protected_id).await,
+            NOT_OPEN_CONTENT
+        );
+    }
+
+    #[database_test]
+    async fn still_plays_protected_content_in_the_library(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let user = support::create_user(&db, "remy").await;
+        let content_id = create_adelie(&db).await;
+        support::add_to_library(&db, content_id).await;
+
+        assert_eq!(
+            availability(&db, &user, content_id).await,
+            Availability::InLibrary
+        );
+    }
+
+    #[database_test]
+    async fn keeps_an_earlier_request_but_refuses_new_subscribers(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let requester = support::create_user(&db, "remy").await;
+        let other = support::create_user(&db, "colette").await;
+        let content_id = create_adelie(&db).await;
+        // From when the Instance let Users request every Content
+        request(&db, &requester, content_id).await;
+
+        let by_another = try_to_request(&db, &other, content_id).await;
+
+        assert_eq!(
+            availability(&db, &requester, content_id).await,
+            Availability::Requested {
+                status: ContentRequestStatus::Searching,
+            }
+        );
+        assert_eq!(
+            availability(&db, &other, content_id).await,
+            NOT_OPEN_CONTENT
+        );
+        assert!(
+            matches!(by_another, Err(RequestContentError::NotRequestable)),
+            "{by_another:?}"
         );
     }
 }

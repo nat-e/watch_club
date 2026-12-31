@@ -2,9 +2,13 @@ use axum::http::StatusCode;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
-use watch_club::domain::{
-    contents::{ContentType, MediaId},
-    sources::servarr::ServarrAppKind,
+use watch_club::{
+    AppContext,
+    domain::{
+        contents::{ContentType, MediaId},
+        requests::RequestableContents,
+        sources::servarr::ServarrAppKind,
+    },
 };
 use watch_club_test_macros::database_test;
 
@@ -109,10 +113,35 @@ async fn answers_for_every_content_at_once(db: PgPool) {
                 "watch_progress": not_started(brambles_media_id, true),
             },
             frankenstein_id.to_string(): {
-                "availability": { "kind": "not_requestable" },
+                "availability": { "kind": "not_requestable", "reason": "no_source" },
                 "watch_progress": not_started(frankenstein_media_id, false),
             },
         })
+    );
+}
+
+#[database_test]
+async fn says_that_a_movie_is_not_open_content(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let user = support::create_user(&db, "ada").await;
+    let content_id =
+        support::create_content(&db, ContentType::Movie, "9000001", "Adélie", None).await;
+    support::create_unreachable_app_source(&db, ServarrAppKind::Radarr).await;
+    let mut browser = Client::with_context(AppContext {
+        requestable_contents: RequestableContents::OpenContentsOnly,
+        ..support::app_context(&db).await
+    });
+    browser.sign_in(&user).await;
+
+    let response = browser
+        .get(&format!(
+            "/api/contents/play-state?content_ids={content_id}"
+        ))
+        .await;
+
+    assert_eq!(
+        response.body[content_id.to_string()]["availability"],
+        json!({ "kind": "not_requestable", "reason": "not_open_content" })
     );
 }
 
