@@ -102,8 +102,8 @@ export type PlayOrRequest = LibraryOffer | RequestOffer | RequestedOffer;
 export type OfferAction = () => Promise<RequestMessage>;
 
 /**
- * Request the Content, or nothing to do while the app loads what it offers, or when no Source can
- * download it.
+ * Request the Content, or nothing to do while the app loads what it offers, or when nobody can
+ * request it.
  */
 export interface RequestOffer {
   kind: 'request';
@@ -113,11 +113,11 @@ export interface RequestOffer {
   labelWithTitle: string;
   /**
    * Requests the Content and returns what to tell the User. Null while the app loads what the
-   * Content offers, while it's sending the request, and when no Source can download the Content: the
+   * Content offers, while it's sending the request, and when nobody can request the Content: the
    * button then shows as disabled.
    */
   action: OfferAction | null;
-  /** The reason the User can't request the Content, which no Source can download, or null */
+  /** The reason nobody can request the Content, or null */
   disabledReason: string | null;
 }
 
@@ -199,13 +199,25 @@ export function usePlayOrRequest(content: RequestableContent): PlayOrRequest {
       : null,
     disabledReason:
       availability?.kind === 'not_requestable'
-        ? notRequestableMessage(content.content_type, t)
+        ? notRequestableMessage(availability.reason, content.content_type, t)
         : null,
   };
 }
 
-/** Returns the message that says the Instance has no Source to download this type of Content. */
-function notRequestableMessage(contentType: api.ContentType, t: TFunction<'core'>): string {
+/**
+ * Returns the message that says why nobody can request a Content of this type: it's protected by
+ * copyright, or the Instance has no Source to download it. Older servers give no reason, as that was
+ * the only one.
+ */
+function notRequestableMessage(
+  reason: api.NotRequestableReason,
+  contentType: api.ContentType,
+  t: TFunction<'core'>,
+): string {
+  if (reason === 'not_open_content') {
+    return t($ => $.core.contents.copyrighted);
+  }
+
   switch (contentType) {
     case 'movie':
       return t($ => $.core.contents.notRequestable, {context: 'movie'});

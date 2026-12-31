@@ -65,6 +65,7 @@ export default {
       sportsEvent: 'Sport',
       tvShow: 'Seriale',
     },
+    copyrighted: 'Ta treść jest chroniona prawem autorskim i nie można o nią prosić',
     creditKinds: {
       artist: 'Rysunki',
       author: 'Tekst',

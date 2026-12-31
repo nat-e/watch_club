@@ -77,7 +77,7 @@ const LOOKS_BY_SIZE: Record<PlayOrRequestSize, PlayOrRequestLook> = {
 /**
  * A Content's main action: Play once it's in the Library, or Read for a Book, Request while the User
  * can request it, or how far the Content Request they follow got, in Play's spot. It says why
- * it's disabled: the Episode they watch next is missing, or no Source can download the Content.
+ * it's disabled: the Episode they watch next is missing, or nobody can request the Content.
  */
 export function PlayOrRequestButton({
   content,
@@ -97,7 +97,7 @@ export function PlayOrRequestButton({
 /**
  * The button that plays, reads or requests the Content, disabled while it can't, which it says:
  * while the app loads what the Content offers, for an Episode that isn't in the Library, and for a
- * Content that no Source can download.
+ * Content that nobody can request.
  */
 export function OfferButton({
   offer,

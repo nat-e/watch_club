@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT c.id AS \"id!\", c.content_type AS \"content_type!\", c.release_date,\n                r.inserted_at AS \"requested_at?\", r.completed_at,\n                s.user_id IS NOT NULL AS \"is_subscriber!\",\n                EXISTS (\n                    SELECT FROM media_in_library i WHERE i.content_id = c.id\n                ) AS \"is_in_library!\"\n            FROM contents c\n            LEFT JOIN content_requests r ON r.content_id = c.id\n            LEFT JOIN request_subscribers s ON s.content_id = c.id AND s.user_id = $2\n            WHERE c.id = ANY($1)\n            ",
+  "query": "\n            SELECT c.id AS \"id!\", c.content_type AS \"content_type!\",\n                c.main_external_id AS \"main_external_id!\", c.release_date,\n                r.inserted_at AS \"requested_at?\", r.completed_at,\n                s.user_id IS NOT NULL AS \"is_subscriber!\",\n                EXISTS (\n                    SELECT FROM media_in_library i WHERE i.content_id = c.id\n                ) AS \"is_in_library!\"\n            FROM contents c\n            LEFT JOIN content_requests r ON r.content_id = c.id\n            LEFT JOIN request_subscribers s ON s.content_id = c.id AND s.user_id = $2\n            WHERE c.id = ANY($1)\n            ",
   "describe": {
     "columns": [
       {
@@ -39,6 +39,17 @@
       },
       {
         "ordinal": 2,
+        "name": "main_external_id!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "contents",
+            "name": "main_external_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
         "name": "release_date",
         "type_info": "Date",
         "origin": {
@@ -49,7 +60,7 @@
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 4,
         "name": "requested_at?",
         "type_info": "Timestamptz",
         "origin": {
@@ -60,7 +71,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "completed_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -71,13 +82,13 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "is_subscriber!",
         "type_info": "Bool",
         "origin": "Expression"
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "is_in_library!",
         "type_info": "Bool",
         "origin": "Expression"
@@ -93,11 +104,12 @@
       true,
       true,
       true,
+      true,
       false,
       true,
       null,
       null
     ]
   },
-  "hash": "4e2bcac75c3bbe64dbeadcac2d590a398339604d35876b1bdb55fd1817a20846"
+  "hash": "6eec6f01fb718bb03799f3e98f12d2ab1d513b441a4337e330ca4257d05e2d3a"
 }

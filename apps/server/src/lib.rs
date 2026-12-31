@@ -33,6 +33,8 @@ pub struct AppContext {
     pub apps_sentry: AppsSentry,
     pub metadata_providers: domain::contents::metadata::MetadataProviders,
     pub encryption_key: utils::encryption::EncryptionKey,
+    /// The Contents that the host lets Users request
+    pub requestable_contents: domain::requests::RequestableContents,
     /// The files of the Users' Profile Pictures, in the data folder
     pub profile_picture_files: domain::accounts::profile_pictures::ProfilePictureFiles,
     /// The streams of the Media Files being played, which the Player's requests read. The server
@@ -86,6 +88,7 @@ impl AppContext {
             },
             metadata_providers,
             encryption_key: config.encryption_key,
+            requestable_contents: config.requestable_contents,
             profile_picture_files:
                 domain::accounts::profile_pictures::ProfilePictureFiles::in_data_folder(
                     &config.data_dir,

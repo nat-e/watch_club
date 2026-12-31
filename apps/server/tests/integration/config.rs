@@ -74,10 +74,21 @@ fn starts_without_the_optional_settings() {
         ("SENTRY_DSN", ""),
         ("OTEL_TRACES_EXPORTER", ""),
         ("ENCRYPTION_KEY", ""),
+        ("ALLOW_REQUEST_ALL_CONTENT", ""),
     ]);
 
     assert!(
         errors.contains("failed to connect to the database"),
+        "{errors}"
+    );
+}
+
+#[test]
+fn fails_when_the_requestable_contents_are_neither_true_nor_false() {
+    let errors = startup_error_with(&[("ALLOW_REQUEST_ALL_CONTENT", "yes")]);
+
+    assert!(
+        errors.contains("ALLOW_REQUEST_ALL_CONTENT must be true or false, not yes"),
         "{errors}"
     );
 }

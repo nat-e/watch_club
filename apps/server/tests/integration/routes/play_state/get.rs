@@ -109,7 +109,7 @@ async fn answers_for_every_content_at_once(db: PgPool) {
                 "watch_progress": not_started(brambles_media_id, true),
             },
             frankenstein_id.to_string(): {
-                "availability": { "kind": "not_requestable" },
+                "availability": { "kind": "not_requestable", "reason": "no_source" },
                 "watch_progress": not_started(frankenstein_media_id, false),
             },
         })

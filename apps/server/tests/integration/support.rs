@@ -50,7 +50,7 @@ use watch_club::{
             self, PlayOutcome, PlayerSnapshot, Screen, ScreenConnection, ScreenKind, ScreenReport,
             ScreenTicket, Screens, ShownPlayback,
         },
-        requests,
+        requests::{self, RequestableContents},
         sources::{
             self, SourceId,
             servarr::{CommonServarrConfiguration, QualityProfile, ServarrAppKind},
@@ -152,6 +152,7 @@ pub async fn app_context_with(db: &Pool, metadata_providers: MetadataProviders) 
         },
         metadata_providers,
         encryption_key: encryption_key(),
+        requestable_contents: RequestableContents::All,
         profile_picture_files: ProfilePictureFiles::in_data_folder(&temporary_folder()),
         streams: streams(db),
         thumbnails: Thumbnails::in_data_folder(&temporary_folder(), CancellationToken::new()),

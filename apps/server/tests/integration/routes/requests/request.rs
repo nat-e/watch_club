@@ -1,7 +1,12 @@
 use axum::http::StatusCode;
 use serde_json::json;
 use sqlx::PgPool;
-use watch_club::domain::{contents::ContentType, sources::servarr::ServarrAppKind};
+use watch_club::{
+    AppContext,
+    domain::{
+        contents::ContentType, requests::RequestableContents, sources::servarr::ServarrAppKind,
+    },
+};
 use watch_club_test_macros::database_test;
 
 use crate::support::{self, Client};
@@ -61,6 +66,42 @@ async fn refuses_a_content_no_source_can_download(db: PgPool) {
     assert_eq!(response.body["code"], "not_requestable");
     let my_requests = browser.get("/api/me/requests").await;
     assert_eq!(my_requests.body, json!({ "ready": [], "on_the_way": [] }));
+}
+
+#[database_test]
+async fn only_takes_open_content_unless_the_host_allows_all(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let user = support::create_user(&db, "ada").await;
+    let protected_id =
+        support::create_content(&db, ContentType::Movie, "9000001", "Adélie", None).await;
+    let open_id =
+        support::create_content(&db, ContentType::Movie, "643", "Battleship Potemkin", None).await;
+    support::create_unreachable_app_source(&db, ServarrAppKind::Radarr).await;
+    let mut browser = Client::with_context(AppContext {
+        requestable_contents: RequestableContents::OpenContentsOnly,
+        ..support::app_context(&db).await
+    });
+    browser.sign_in(&user).await;
+
+    let play_state = browser
+        .get(&format!(
+            "/api/contents/play-state?content_ids={protected_id}"
+        ))
+        .await;
+    let protected = browser
+        .put(&format!("/api/me/requests/{protected_id}"), json!(null))
+        .await;
+    let open = browser
+        .put(&format!("/api/me/requests/{open_id}"), json!(null))
+        .await;
+
+    assert_eq!(
+        play_state.body[protected_id.to_string()]["availability"],
+        json!({ "kind": "not_requestable", "reason": "not_open_content" })
+    );
+    assert_eq!(protected.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(protected.body["code"], "not_requestable");
+    assert_eq!(open.status, StatusCode::NO_CONTENT, "{open:?}");
 }
 
 #[database_test]

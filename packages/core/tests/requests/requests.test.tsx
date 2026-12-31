@@ -116,7 +116,25 @@ describe('usePlayOrRequest', () => {
     ['pl-PL', 'sports_event', 'Na tej instancji nie można prosić o wydarzenia sportowe'],
     ['pl-PL', 'book', 'Na tej instancji nie można prosić o książki'],
   ])('says in %s that no Source can download a %s', async (locale, contentType, reason) => {
-    const offer = await offerOf(contentType, {kind: 'not_requestable'}, locale);
+    const offer = await offerOf(
+      contentType,
+      {kind: 'not_requestable', reason: 'no_source'},
+      locale,
+    );
+
+    expect(offer).toMatchObject({kind: 'request', action: null, disabledReason: reason});
+  });
+
+  it.each<[Locale, string]>([
+    ['en-US', 'This content is protected by copyright and cannot be requested'],
+    ['fr-FR', "Ce contenu est protégé par le droit d'auteur et ne peut pas être demandé"],
+    ['pl-PL', 'Ta treść jest chroniona prawem autorskim i nie można o nią prosić'],
+  ])('says in %s that a Content is protected by copyright', async (locale, reason) => {
+    const offer = await offerOf(
+      'movie',
+      {kind: 'not_requestable', reason: 'not_open_content'},
+      locale,
+    );
 
     expect(offer).toMatchObject({kind: 'request', action: null, disabledReason: reason});
   });

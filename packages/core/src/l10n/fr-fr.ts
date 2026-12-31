@@ -63,6 +63,7 @@ export default {
       sportsEvent: 'Sport',
       tvShow: 'Séries',
     },
+    copyrighted: "Ce contenu est protégé par le droit d'auteur et ne peut pas être demandé",
     creditKinds: {
       artist: 'Dessin',
       author: 'Écriture',

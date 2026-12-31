@@ -7447,7 +7447,7 @@
     },
     "/api/me/requests/{content_id}": {
       "put": {
-        "summary": "Requests the Content for the signed-in User: Request Content, or Get Notified when somebody else\nrequested it already. Doing it again changes nothing. Refuses a Content that no Source can\ndownload, even once somebody else requested it.",
+        "summary": "Requests the Content for the signed-in User: Request Content, or Get Notified when somebody else\nrequested it already. Doing it again changes nothing. Refuses a Content that no Source can\ndownload, or that the Instance doesn't let Users request, even once somebody else requested it.",
         "operationId": "request_content",
         "parameters": [
           {
@@ -7527,7 +7527,7 @@
             }
           },
           "422": {
-            "description": "The Content is in the Library, or no Source can download it",
+            "description": "The Content is in the Library, no Source can download it, or the Instance doesn't let Users request it",
             "content": {
               "application/json": {
                 "schema": {
@@ -14611,8 +14611,9 @@
           },
           {
             "type": "object",
-            "description": "The Instance has no Source of the app that downloads its Content Type, so the User can\nneither request it nor Get Notified",
+            "description": "The User can neither request it nor Get Notified",
             "required": [
+              "reason",
               "kind"
             ],
             "properties": {
@@ -14621,11 +14622,14 @@
                 "enum": [
                   "not_requestable"
                 ]
+              },
+              "reason": {
+                "$ref": "#/components/schemas/NotRequestableReason"
               }
             }
           }
         ],
-        "description": "What a Content's Play or Request button offers a User, on its page or on its poster: Play once\nit's in the Library, Request while they can request it, or the Content Request Status of the\none they follow. It offers nothing when no Source can download the Content."
+        "description": "What a Content's Play or Request button offers a User, on its page or on its poster: Play once\nit's in the Library, Request while they can request it, or the Content Request Status of the\none they follow. It offers nothing when nobody can request the Content."
       },
       "BookToSend": {
         "type": "object",
@@ -17865,7 +17869,7 @@
               },
               {
                 "type": "object",
-                "description": "It's in the Library, or no Source can download it",
+                "description": "It's in the Library, no Source can download it, or the Instance doesn't let Users request it",
                 "required": [
                   "code"
                 ],
@@ -20499,6 +20503,14 @@
           }
         }
       },
+      "NotRequestableReason": {
+        "type": "string",
+        "description": "The reason nobody can request a Content.",
+        "enum": [
+          "no_source",
+          "not_open_content"
+        ]
+      },
       "PasswordChange": {
         "type": "object",
         "description": "The signed-in User's current password, and the one they choose instead.",
@@ -22073,7 +22085,7 @@
           },
           {
             "type": "object",
-            "description": "It's in the Library, or no Source can download it",
+            "description": "It's in the Library, no Source can download it, or the Instance doesn't let Users request it",
             "required": [
               "code"
             ],

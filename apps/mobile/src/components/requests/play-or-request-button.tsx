@@ -38,8 +38,8 @@ const READ_ICON = Icon.select({
 /**
  * A Content's main action on its screen and in its Conversations: Play once it's in the Library, or
  * Read for a Book, Request while the User can request it, or how far the Content Request they
- * follow got. It says why it's disabled: the Episode the User watches next is missing, or no Source
- * can download the Content.
+ * follow got. It says why it's disabled: the Episode the User watches next is missing, or nobody
+ * can request the Content.
  */
 export function PlayOrRequestButton({content}: {content: RequestableContent}) {
   const offer = usePlayOrRequest(content);
@@ -100,8 +100,8 @@ function offerIcon(offer: LibraryOffer | RequestOffer) {
 /**
  * The press on the offer, which `render` draws: Play plays the Media the API names, Read opens a
  * sheet with the Book's files, and Request asks for the Content. It has no `onPress` when there's
- * nothing to do, such as for an Episode that isn't in the Library, for a Content that no Source can
- * download, or while the app loads what the Content offers.
+ * nothing to do, such as for an Episode that isn't in the Library, for a Content that nobody can
+ * request, or while the app loads what the Content offers.
  */
 function OfferPress({
   offer,
