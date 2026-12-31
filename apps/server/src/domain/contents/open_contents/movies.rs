@@ -534,7 +534,6 @@ pub(super) const MOVIES: &[TmdbId] = &[
     TmdbId::new(1_687_677), // Singularity (2026): CC BY 4.0, https://studio.blender.org/projects/singularity/pages/licensing/
     // American, without a valid copyright notice, or whose copyright was never renewed
     TmdbId::new(22649), // A Farewell to Arms (1932): copyright not renewed, https://en.wikipedia.org/wiki/A_Farewell_to_Arms_(1932_film)
-    TmdbId::new(92341), // Bird of Paradise (1932): copyright not renewed, https://en.wikipedia.org/wiki/Bird_of_Paradise_(1932_film)
     TmdbId::new(61369), // Rain (1932): copyright not renewed, https://en.wikipedia.org/wiki/Rain_(1932_film)
     TmdbId::new(26860), // White Zombie (1932): copyright not renewed, https://en.wikipedia.org/wiki/White_Zombie_(film)
     TmdbId::new(43594), // Emperor Jones (1933): copyright not renewed, https://en.wikipedia.org/wiki/The_Emperor_Jones_(1933_film)
@@ -542,9 +541,7 @@ pub(super) const MOVIES: &[TmdbId] = &[
     TmdbId::new(43905), // Of Human Bondage (1934): copyright not renewed, https://en.wikipedia.org/wiki/Of_Human_Bondage_(1934_film)
     TmdbId::new(43888), // Becky Sharp (1935): copyright not renewed, https://en.wikipedia.org/wiki/Becky_Sharp_(film)
     TmdbId::new(22950), // Disorder in the Court (1936): copyright not renewed, https://en.wikipedia.org/wiki/Disorder_in_the_Court
-    TmdbId::new(22692), // A Star Is Born (1937): copyright not renewed, https://en.wikipedia.org/wiki/A_Star_Is_Born_(1937_film)
     TmdbId::new(37833), // Tell Your Children (1938): invalid copyright notice, https://en.wikipedia.org/wiki/Reefer_Madness
-    TmdbId::new(43739), // Love Affair (1939): copyright not renewed, https://en.wikipedia.org/wiki/Love_Affair_(1939_film)
     TmdbId::new(26531), // The Little Princess (1939): copyright not renewed, https://en.wikipedia.org/wiki/The_Little_Princess_(1939_film)
     TmdbId::new(3085), // His Girl Friday (1940): copyright not renewed, https://en.wikipedia.org/wiki/His_Girl_Friday
     TmdbId::new(1718), // Santa Fe Trail (1940): copyright not renewed, https://en.wikipedia.org/wiki/Santa_Fe_Trail_(film)
@@ -554,7 +551,6 @@ pub(super) const MOVIES: &[TmdbId] = &[
     TmdbId::new(20246), // The Stranger (1946): copyright not renewed, https://en.wikipedia.org/wiki/The_Stranger_(1946_film)
     TmdbId::new(22356), // Angel and the Badman (1947): copyright not renewed, https://en.wikipedia.org/wiki/Angel_and_the_Badman
     TmdbId::new(72012), // Brideless Groom (1947): copyright not renewed, https://en.wikipedia.org/wiki/Brideless_Groom
-    TmdbId::new(18649), // My Favorite Brunette (1947): copyright not renewed, https://en.wikipedia.org/wiki/My_Favorite_Brunette
     TmdbId::new(72010), // Sing a Song of Six Pants (1947): copyright not renewed, https://en.wikipedia.org/wiki/Sing_a_Song_of_Six_Pants
     TmdbId::new(20278), // Africa Screams (1949): copyright not renewed, https://en.wikipedia.org/wiki/Africa_Screams
     TmdbId::new(18995), // D.O.A. (1949): copyright not renewed, https://en.wikipedia.org/wiki/D.O.A._(1950_film)
