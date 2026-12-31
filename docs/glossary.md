@@ -149,6 +149,9 @@ A numbered part of a **TV Show**, in one of its seasons.
 **Content Type**:
 The kind of **Content**: Movie, TV Show, Sports Event or Book.
 
+**Open Content**:
+A **Content** in the US public domain, or under a Creative Commons license. WatchClub keeps a list of them for each **Content Type** but **Sports Events**.
+
 **Metadata Provider**:
 A catalog where **Content** metadata comes from, such as TMDB, sportarr.net (for **Sports Events**) or Hardcover.
 
@@ -564,7 +567,7 @@ The WatchClub interface where a **User** follows the **Content Requests** they'r
 
 ### Rules
 
-- Only a **Content** that isn't in the **Library** can be requested, while the **Instance** has a **Source** that can download it: Radarr's for a **Movie**, Sonarr's for a **TV Show**, Sportarr's for a **Sports Event** and Chaptarr's for a **Book**
+- Only a **Content** that isn't in the **Library** can be requested, while the **Instance** has a **Source** that can download it: Radarr's for a **Movie**, Sonarr's for a **TV Show**, Sportarr's for a **Sports Event** and Chaptarr's for a **Book**. The **Instance** only lets **Users** request **Open Content**, unless its host allows all **Content**
 - A **Content** has at most one **Content Request**, made by the first **User** who requests it
 - Request does **Request Content** while the **Content** has no **Content Request**, and **Get Notified** once it has one
 - The **User** who makes a **Content Request** becomes its first **Request Subscriber**. Any **Request Subscriber** can **Stop Getting Notified**
