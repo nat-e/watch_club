@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.3.4](https://github.com/nat-e/watch_club/compare/v0.3.3...v0.3.4) (2026-12-31)
+
+
+### Features
+
+* **requests:** only allow requests for content that's free to share ([#345](https://github.com/nat-e/watch_club/issues/345)) ([7c1095c](https://github.com/nat-e/watch_club/commit/7c1095c1621a99a700fffef84c56d71b881b3838))
+
+
+### Bug Fixes
+
+* **mobile:** draw iPhone text fields in full width, in the app's colors ([#343](https://github.com/nat-e/watch_club/issues/343)) ([ab2de58](https://github.com/nat-e/watch_club/commit/ab2de58a0459f0b7ee15919f1f15334a6f018844))
+
 ## [0.3.3](https://github.com/nat-e/watch_club/compare/v0.3.2...v0.3.3) (2026-12-30)
 
 
