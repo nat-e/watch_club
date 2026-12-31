@@ -131,12 +131,14 @@ pub async fn saved_api_key(db: &Pool, source_id: &str) -> EncryptedSecret {
 }
 
 /// Returns the context a test app runs with: this database, an Instance with the default settings,
-/// Metadata Providers that nothing answers, and the tests' `ENCRYPTION_KEY`.
+/// Metadata Providers that nothing answers, and the tests' `ENCRYPTION_KEY`. It lets Users request
+/// every Content, unlike the server's default.
 pub async fn app_context(db: &Pool) -> AppContext {
     app_context_with(db, unreachable_metadata_providers()).await
 }
 
-/// Returns the context a test app runs with, which finds Content at these Metadata Providers.
+/// Returns the context a test app runs with, which finds Content at these Metadata Providers. It lets
+/// Users request every Content, unlike the server's default.
 #[expect(
     clippy::unused_async,
     reason = "nearly every test waits for it, here or through `app_context` and `Client`"

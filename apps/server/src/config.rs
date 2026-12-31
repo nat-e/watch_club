@@ -196,9 +196,12 @@ fn data_dir() -> PathBuf {
 /// Parses `ALLOW_REQUEST_ALL_CONTENT`, whose value is None when it's unset. Upper and lower case count
 /// as the same.
 fn parse_requestable_contents(value: Option<&str>) -> anyhow::Result<RequestableContents> {
-    match value.map(str::to_ascii_lowercase).as_deref() {
-        None | Some("false") => Ok(RequestableContents::OpenContentsOnly),
-        Some("true") => Ok(RequestableContents::All),
+    match value {
+        None => Ok(RequestableContents::OpenContentsOnly),
+        Some(value) if value.eq_ignore_ascii_case("false") => {
+            Ok(RequestableContents::OpenContentsOnly)
+        }
+        Some(value) if value.eq_ignore_ascii_case("true") => Ok(RequestableContents::All),
         Some(other) => bail!("ALLOW_REQUEST_ALL_CONTENT must be true or false, not {other}"),
     }
 }

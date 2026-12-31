@@ -74,6 +74,16 @@ pub enum RequestableContents {
     OpenContentsOnly,
 }
 
+impl RequestableContents {
+    /// Returns whether the Instance lets its Users request the Content.
+    fn allows(self, id: &ExternalContentId) -> bool {
+        match self {
+            Self::All => true,
+            Self::OpenContentsOnly => contents::is_open_content(id),
+        }
+    }
+}
+
 /// How far a Content Request got, which its Request Subscribers see.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -211,11 +221,15 @@ pub async fn availability_by_content(
     let furthest_downloads =
         source_requests::furthest_downloads(db, &downloading_content_ids).await?;
 
-    // Only a Content left to request needs a Source to download it
-    let is_any_left_to_request = contents
-        .values()
-        .any(|content| matches!(content, AvailabilityRow::LeftToRequest { .. }));
-    let downloadable_content_types = if is_any_left_to_request {
+    // Only a Content left to request, which the Instance allows, needs a Source to download it
+    let does_any_need_source = contents.values().any(|content| {
+        matches!(
+            content,
+            AvailabilityRow::LeftToRequest { external_content_id }
+                if requestable_contents.allows(external_content_id)
+        )
+    });
+    let downloadable_content_types = if does_any_need_source {
         servarr::downloadable_content_types(db).await?
     } else {
         HashSet::new()
@@ -655,8 +669,8 @@ pub(super) fn publish_availability_changes(context: &AppContext, content_ids: &[
 enum AvailabilityRow {
     /// It has Media Files
     InLibrary,
-    /// The User is a Request Subscriber of its Content Request, which shows its status even once no
-    /// Source can download the Content
+    /// The User is a Request Subscriber of its Content Request, which shows its status even once
+    /// nobody can request the Content
     Followed {
         request: FollowedRequest,
         /// The day it comes out, when its Metadata Provider knows it
@@ -754,15 +768,8 @@ impl Availability {
             AvailabilityRow::LeftToRequest {
                 external_content_id,
             } => {
-                let is_allowed = match requestable_contents {
-                    RequestableContents::All => true,
-                    RequestableContents::OpenContentsOnly => {
-                        contents::is_open_content(&external_content_id)
-                    }
-                };
-
                 // Before the Sources, as adding one wouldn't let Users request it
-                if !is_allowed {
+                if !requestable_contents.allows(&external_content_id) {
                     Self::NotRequestable {
                         reason: NotRequestableReason::NotOpenContent,
                     }

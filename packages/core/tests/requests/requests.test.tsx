@@ -128,7 +128,7 @@ describe('usePlayOrRequest', () => {
   it.each<[Locale, string]>([
     ['en-US', 'This content is protected by copyright and cannot be requested'],
     ['fr-FR', "Ce contenu est protégé par le droit d'auteur et ne peut pas être demandé"],
-    ['pl-PL', 'Ta treść jest chroniona prawem autorskim i nie można o nią prosić'],
+    ['pl-PL', 'Ta pozycja jest chroniona prawem autorskim i nie można o nią poprosić'],
   ])('says in %s that a Content is protected by copyright', async (locale, reason) => {
     const offer = await offerOf(
       'movie',

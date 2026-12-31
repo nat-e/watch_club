@@ -199,25 +199,31 @@ export function usePlayOrRequest(content: RequestableContent): PlayOrRequest {
       : null,
     disabledReason:
       availability?.kind === 'not_requestable'
-        ? notRequestableMessage(availability.reason, content.content_type, t)
+        ? notRequestableMessage(availability, content.content_type, t)
         : null,
   };
 }
 
 /**
- * Returns the message that says why nobody can request a Content of this type: it's protected by
- * copyright, or the Instance has no Source to download it. Older servers give no reason, as that was
- * the only one.
+ * Returns the message that says why nobody can request a Content of this type. Older servers give no
+ * reason, as the only one was that the Instance has no Source to download it.
  */
 function notRequestableMessage(
-  reason: api.NotRequestableReason,
+  {reason}: {reason?: api.NotRequestableReason},
   contentType: api.ContentType,
   t: TFunction<'core'>,
 ): string {
-  if (reason === 'not_open_content') {
-    return t($ => $.core.contents.copyrighted);
+  switch (reason) {
+    case 'not_open_content':
+      return t($ => $.core.contents.copyrighted);
+    case 'no_source':
+    case undefined:
+      return noSourceMessage(contentType, t);
   }
+}
 
+/** Returns the message that says the Instance has no Source to download this type of Content. */
+function noSourceMessage(contentType: api.ContentType, t: TFunction<'core'>): string {
   switch (contentType) {
     case 'movie':
       return t($ => $.core.contents.notRequestable, {context: 'movie'});

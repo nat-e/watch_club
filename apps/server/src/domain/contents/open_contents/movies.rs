@@ -6,24 +6,25 @@ use crate::domain::contents::metadata::TmdbId;
 /// Creative Commons license, then American ones without a valid copyright notice, or whose copyright
 /// was never renewed. In each part, the oldest come first.
 pub(super) const MOVIES: &[TmdbId] = &[
-    TmdbId::new(88013),     // Poor Pierrot (1892): published before 1931
-    TmdbId::new(16624),     // Blacksmith Scene (1893): published before 1931
-    TmdbId::new(105_160),   // Annabelle Butterfly Dance (1894): published before 1931
-    TmdbId::new(144_393),   // Annie Oakley (1894): published before 1931
-    TmdbId::new(159_896),   // Around a Cabin (1894): published before 1931
-    TmdbId::new(16612),     // Carmencita (1894): published before 1931
-    TmdbId::new(105_158),   // Edison Kinetoscopic Record of a Sneeze (1894): published before 1931
-    TmdbId::new(186_019),   // Sandow: The Strong Man (1894): published before 1931
-    TmdbId::new(159_898),   // The Boxing Cats (Prof. Welton's) (1894): published before 1931
-    TmdbId::new(122_134),   // Baby's Meal (1895): published before 1931
-    TmdbId::new(127_792),   // Cordeliers Square (1895): published before 1931
-    TmdbId::new(144_410),   // Danse serpentine (Annabelle) (1895): published before 1931
-    TmdbId::new(127_764),   // Fishing for Goldfish (1895): published before 1931
-    TmdbId::new(127_773),   // Jumping the Blanket (1895): published before 1931
-    TmdbId::new(127_762),   // Swimming in the Sea (1895): published before 1931
-    TmdbId::new(127_777),   // The Blacksmiths (1895): published before 1931
-    TmdbId::new(34372),     // The Execution of Mary, Queen of Scots (1895): published before 1931
-    TmdbId::new(189_571),   // The Mechanical Butcher (1895): published before 1931
+    // Published before 1931
+    TmdbId::new(88013),   // Poor Pierrot (1892): published before 1931
+    TmdbId::new(16624),   // Blacksmith Scene (1893): published before 1931
+    TmdbId::new(105_160), // Annabelle Butterfly Dance (1894): published before 1931
+    TmdbId::new(144_393), // Annie Oakley (1894): published before 1931
+    TmdbId::new(159_896), // Around a Cabin (1894): published before 1931
+    TmdbId::new(16612),   // Carmencita (1894): published before 1931
+    TmdbId::new(105_158), // Edison Kinetoscopic Record of a Sneeze (1894): published before 1931
+    TmdbId::new(186_019), // Sandow: The Strong Man (1894): published before 1931
+    TmdbId::new(159_898), // The Boxing Cats (Prof. Welton's) (1894): published before 1931
+    TmdbId::new(122_134), // Baby's Meal (1895): published before 1931
+    TmdbId::new(127_792), // Cordeliers Square (1895): published before 1931
+    TmdbId::new(144_410), // Danse serpentine (Annabelle) (1895): published before 1931
+    TmdbId::new(127_764), // Fishing for Goldfish (1895): published before 1931
+    TmdbId::new(127_773), // Jumping the Blanket (1895): published before 1931
+    TmdbId::new(127_762), // Swimming in the Sea (1895): published before 1931
+    TmdbId::new(127_777), // The Blacksmiths (1895): published before 1931
+    TmdbId::new(34372),   // The Execution of Mary, Queen of Scots (1895): published before 1931
+    TmdbId::new(189_571), // The Mechanical Butcher (1895): published before 1931
     TmdbId::new(208_234), // The Photographical Congress Arrives in Lyon (1895): published before 1931
     TmdbId::new(82120),   // The Sprinkler Sprinkled (1895): published before 1931
     TmdbId::new(127_157), // Voltige (1895): published before 1931
@@ -485,6 +486,7 @@ pub(super) const MOVIES: &[TmdbId] = &[
     TmdbId::new(72602), // Up the River (1930): published before 1931
     TmdbId::new(80705), // Westfront 1918 (1930): published before 1931
     TmdbId::new(47831), // À propos de Nice (1930): published before 1931
+    // Released under a Creative Commons license by their rights holder
     TmdbId::new(14091), // Code Rush (2000): CC BY-NC-SA 3.0, https://web.archive.org/web/20110107021456/http://clickmovement.org/coderush
     TmdbId::new(498_198), // Reticulum Rex (2003): CC BY-SA 1.0, https://creativecommons.org/reticulum-rex/
     TmdbId::new(15493), // Star Wreck: In the Pirkinning (2005): CC BY-NC-ND 1.0, https://web.archive.org/web/20130113224458/http://www.starwreck.com/
@@ -530,6 +532,7 @@ pub(super) const MOVIES: &[TmdbId] = &[
     TmdbId::new(891_761), // Sprite Fright (2024): CC BY 4.0, https://studio.blender.org/terms-and-conditions/
     TmdbId::new(1_385_292), // Ada & Zangemann: A Tale of Software, Skateboards, and Raspberry Icre Cream (2024): CC BY-SA 4.0, https://fsfe.org/activities/ada-zangemann/movie.en.html
     TmdbId::new(1_687_677), // Singularity (2026): CC BY 4.0, https://studio.blender.org/terms-and-conditions/
+    // American, without a valid copyright notice, or whose copyright was never renewed
     TmdbId::new(22649), // A Farewell to Arms (1932): copyright not renewed, https://en.wikipedia.org/wiki/A_Farewell_to_Arms_(1932_film)
     TmdbId::new(92341), // Bird of Paradise (1932): copyright not renewed, https://en.wikipedia.org/wiki/Bird_of_Paradise_(1932_film)
     TmdbId::new(61369), // Rain (1932): copyright not renewed, https://en.wikipedia.org/wiki/Rain_(1932_film)

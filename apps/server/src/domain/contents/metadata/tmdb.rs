@@ -45,7 +45,7 @@ const STILL_WIDTHS: [u32; 3] = [92, 185, 300];
 
 /// The ID of a Movie or a TV Show at TMDB, which numbers Movies and TV Shows apart: a Movie and a TV
 /// Show can have the same. It goes in JSON as a number, as TMDB and Radarr take it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
 pub struct TmdbId(u32);
 
 impl TmdbId {

@@ -2,7 +2,7 @@
 model {
   extend watchclub.server.domains {
     contents = component 'Contents' {
-      description 'Content metadata, saved from the Metadata Providers'
+      description 'Content metadata, saved from the Metadata Providers, and the lists of Open Content'
       link ../../apps/server/src/domain/contents.rs 'Server code'
       link ../../packages/core/src/contents 'Apps code'
     }

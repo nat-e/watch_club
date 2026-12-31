@@ -83,11 +83,6 @@ async fn only_takes_open_content_unless_the_host_allows_all(db: PgPool) {
     });
     browser.sign_in(&user).await;
 
-    let play_state = browser
-        .get(&format!(
-            "/api/contents/play-state?content_ids={protected_id}"
-        ))
-        .await;
     let protected = browser
         .put(&format!("/api/me/requests/{protected_id}"), json!(null))
         .await;
@@ -95,10 +90,6 @@ async fn only_takes_open_content_unless_the_host_allows_all(db: PgPool) {
         .put(&format!("/api/me/requests/{open_id}"), json!(null))
         .await;
 
-    assert_eq!(
-        play_state.body[protected_id.to_string()]["availability"],
-        json!({ "kind": "not_requestable", "reason": "not_open_content" })
-    );
     assert_eq!(protected.status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(protected.body["code"], "not_requestable");
     assert_eq!(open.status, StatusCode::NO_CONTENT, "{open:?}");

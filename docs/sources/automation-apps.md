@@ -25,7 +25,7 @@ WatchClub then finds the Content at its Metadata Provider, as [Matching](matchin
 
 ## Requests
 
-A User requests a Movie, a TV Show, a Sports Event or a Book from its page, when it isn't in the Library and WatchClub has a Source of the app that downloads it: without Chaptarr, for instance, Request is disabled on Books. Every Radarr Source adds the Movie, every Sonarr Source the TV Show, every Sportarr Source the Sports Event, and every Chaptarr Source the Book's ebook, and searches for it, in its quality profile and root folder. The Users who want it follow it in My Requests, which shows whether the app is searching for it, downloading it or failed, until it's ready.
+A User requests a Movie, a TV Show, a Sports Event or a Book from its page, when it isn't in the Library and WatchClub has a Source of the app that downloads it: without Chaptarr, for instance, Request is disabled on Books. By default, Users can only request Open Content, which has no Sports Events yet, unless the host sets `ALLOW_REQUEST_ALL_CONTENT` to `true`. Every Radarr Source adds the Movie, every Sonarr Source the TV Show, every Sportarr Source the Sports Event, and every Chaptarr Source the Book's ebook, and searches for it, in its quality profile and root folder. The Users who want it follow it in My Requests, which shows whether the app is searching for it, downloading it or failed, until it's ready.
 
 Every 30 seconds, WatchClub asks the apps how the downloads are going. Once one has downloaded a Movie, a Book, an episode or a Part of a Sports Event, WatchClub imports it then, without waiting for the next import.
 

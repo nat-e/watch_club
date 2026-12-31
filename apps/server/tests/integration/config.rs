@@ -85,10 +85,10 @@ fn starts_without_the_optional_settings() {
 
 #[test]
 fn fails_when_the_requestable_contents_are_neither_true_nor_false() {
-    let errors = startup_error_with(&[("ALLOW_REQUEST_ALL_CONTENT", "yes")]);
+    let errors = startup_error_with(&[("ALLOW_REQUEST_ALL_CONTENT", "YES")]);
 
     assert!(
-        errors.contains("ALLOW_REQUEST_ALL_CONTENT must be true or false, not yes"),
+        errors.contains("ALLOW_REQUEST_ALL_CONTENT must be true or false, not YES"),
         "{errors}"
     );
 }

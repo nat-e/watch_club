@@ -26,23 +26,20 @@ pub fn is_open_content(id: &ExternalContentId) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use std::{collections::HashSet, fmt::Display};
+    use std::{collections::HashSet, hash::Hash};
 
     use super::*;
 
     /// Returns the IDs that a list has more than once.
-    fn duplicates(ids: &[impl Display]) -> Vec<String> {
+    fn duplicates<Id: Copy + Eq + Hash>(ids: &[Id]) -> Vec<Id> {
         let mut seen = HashSet::new();
-        ids.iter()
-            .map(ToString::to_string)
-            .filter(|id| !seen.insert(id.clone()))
-            .collect()
+        ids.iter().copied().filter(|id| !seen.insert(*id)).collect()
     }
 
     #[test]
     fn no_list_has_a_duplicate() {
-        assert_eq!(duplicates(MOVIES), Vec::<String>::new());
-        assert_eq!(duplicates(TV_SHOWS), Vec::<String>::new());
-        assert_eq!(duplicates(BOOKS), Vec::<String>::new());
+        assert_eq!(duplicates(MOVIES), []);
+        assert_eq!(duplicates(TV_SHOWS), []);
+        assert_eq!(duplicates(BOOKS), []);
     }
 }
