@@ -7,12 +7,10 @@
 export type MobilePlatform = 'android' | 'ios';
 
 /**
- * TestFlight's public link, where Apple has the User install TestFlight, then the iPhone and iPad app.
- *
- * TODO: replace it before the first iPhone release, with the link that App Store Connect gives the public
- * group of testers. `.invalid` addresses never open.
+ * TestFlight's public link, where Apple has the User install TestFlight, then the iPhone and iPad app. App
+ * Store Connect gives it to our group of external testers.
  */
-const TESTFLIGHT_PUBLIC_LINK = 'https://testflight.invalid/replace-with-the-public-link';
+const TESTFLIGHT_PUBLIC_LINK = 'https://testflight.apple.com/join/twf7r5z9';
 
 /**
  * Returns the URL where the User gets the platform's app: on Android, the app in this version, which is the
