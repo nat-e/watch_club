@@ -15,27 +15,28 @@ export default {
     codeLifetime: 'Działa jeden raz, przez 30 minut.',
     description:
       'Zeskanuj ten kod telefonem lub tabletem, aby zainstalować WatchClub i zalogować się bez wpisywania czegokolwiek.',
-    download: 'Pobierz na Androida',
+    download_android: 'Pobierz na Androida',
+    download_ios: 'Pobierz przez TestFlight',
     failed: 'Nie udało nam się utworzyć kodu. Spróbuj ponownie za chwilę.',
     install: 'Zainstaluj aplikację',
-    installDescription:
+    installDescription_android:
       'Pobierz ją, a potem otwórz plik. Telefon zapyta, czy przeglądarka może instalować aplikacje: zezwól na to.',
+    installDescription_ios:
+      'Zainstalujesz ją przez TestFlight, aplikację od Apple. Na stronie Apple najpierw pobierzesz TestFlight, a potem WatchClub.',
     linkFailed: 'Nie udało nam się utworzyć linku do logowania. Spróbuj ponownie za chwilę.',
-    notAvailable: "Nie ma jeszcze aplikacji na iPhone'a i iPada",
-    notAvailableDescription:
-      "Wciąż pracujemy nad aplikacją na iPhone'a i iPada. Do tego czasu korzystaj z WatchClub w przeglądarce.",
     notInstalled:
       'Na tym urządzeniu nie ma jeszcze WatchClub. Najpierw zainstaluj aplikację, a potem wróć tutaj.',
     openApp: 'Otwórz WatchClub',
     openOnPhone:
       'Aplikacja WatchClub jest na telefony i tablety. Otwórz tę stronę na swoim urządzeniu:',
     signIn: 'Zaloguj się',
-    signInDescription: 'Aplikacja otworzy się z twoim kontem: nie musisz nic wpisywać.',
+    signInDescription_android: 'Aplikacja otworzy się z twoim kontem: nie musisz nic wpisywać.',
+    signInDescription_ios:
+      'Wróć tu po instalacji: aplikacja otworzy się już zalogowana, nic nie musisz wpisywać. Wcześniej zobaczysz błąd.',
     title: 'Pobierz aplikację',
     typeAddress: 'Otwórz WatchClub, a potem zaloguj się, używając tego adresu:',
     typeAddressInstead:
       'Jeśli aplikacja się nie otworzy, otwórz ją samodzielnie i zaloguj się, używając tego adresu:',
-    useBrowser: 'Przejdź do WatchClub',
   },
   instanceSettings: {
     description: 'Określ, jak twoja instancja się prezentuje i jak wysyła e-maile.',

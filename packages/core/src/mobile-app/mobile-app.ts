@@ -7,16 +7,22 @@
 export type MobilePlatform = 'android' | 'ios';
 
 /**
- * Returns the URL that downloads the platform's app, in this version, which is the Instance's, or null for
- * iPhones and iPads, whose app isn't available yet.
+ * TestFlight's public link, where Apple has the User install TestFlight, then the iPhone and iPad app. App
+ * Store Connect gives it to our group of external testers.
  */
-export function appDownloadUrl(platform: MobilePlatform, version: string): string | null {
+const TESTFLIGHT_PUBLIC_LINK = 'https://testflight.apple.com/join/twf7r5z9';
+
+/**
+ * Returns the URL where the User gets the platform's app: on Android, the app in this version, which is the
+ * Instance's, and on iPhones and iPads, TestFlight, which only offers the newest version.
+ */
+export function appDownloadUrl(platform: MobilePlatform, version: string): string {
   switch (platform) {
     // GitHub's "latest" address would skip our releases, which are marked as pre-releases
     case 'android':
       return `https://github.com/nat-e/watch_club/releases/download/v${version}/watchclub-${version}.apk`;
     case 'ios':
-      return null;
+      return TESTFLIGHT_PUBLIC_LINK;
   }
 }
 
@@ -27,18 +33,17 @@ interface AppUpdate {
 }
 
 /**
- * Returns the update for an app that's older than its Instance, or null when there's none to download or
- * when either version isn't `major.minor.patch`. The app follows its own Instance rather than the newest
- * release, so that nobody gets an app newer than their server.
+ * Returns the update for an app that's older than its Instance, or null when it isn't, or when either
+ * version isn't `major.minor.patch`. The app follows its own Instance rather than the newest release, so that
+ * nobody is sent to an app newer than their server. TestFlight can get the version a day or two late.
  */
 export function availableAppUpdate(
   platform: MobilePlatform,
   appVersion: string,
   instanceVersion: string,
 ): AppUpdate | null {
-  const downloadUrl = appDownloadUrl(platform, instanceVersion);
-  return downloadUrl !== null && isLaterVersion(instanceVersion, appVersion)
-    ? {version: instanceVersion, downloadUrl}
+  return isLaterVersion(instanceVersion, appVersion)
+    ? {version: instanceVersion, downloadUrl: appDownloadUrl(platform, instanceVersion)}
     : null;
 }
 

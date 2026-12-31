@@ -14,27 +14,28 @@ export default {
     codeLifetime: 'Il marche une seule fois, pendant 30 minutes.',
     description:
       'Scanne ce code avec ton téléphone ou ta tablette pour installer WatchClub et te connecter, sans rien taper.',
-    download: 'Télécharger pour Android',
+    download_android: 'Télécharger pour Android',
+    download_ios: 'Obtenir avec TestFlight',
     failed: "On n'a pas pu te créer un code. Réessaie dans un instant.",
     install: "Installe l'application",
-    installDescription:
+    installDescription_android:
       'Télécharge-la, puis ouvre le fichier. Ton téléphone demande si ton navigateur peut installer des applications : accepte.',
+    installDescription_ios:
+      "Elle s'installe avec TestFlight, une application d'Apple. La page d'Apple te fait d'abord installer TestFlight, puis WatchClub.",
     linkFailed: "On n'a pas pu créer de lien de connexion. Réessaie dans un instant.",
-    notAvailable: 'Pas encore sur iPhone et iPad',
-    notAvailableDescription:
-      "On travaille encore sur l'application pour iPhone et iPad. En attendant, utilise WatchClub dans ton navigateur.",
     notInstalled:
       "WatchClub n'est pas encore sur cet appareil. Installe d'abord l'application, puis reviens ici.",
     openApp: 'Ouvrir WatchClub',
     openOnPhone:
       "L'application WatchClub est faite pour les téléphones et les tablettes. Ouvre cette page sur ton appareil :",
     signIn: 'Connecte-toi',
-    signInDescription: "L'application s'ouvre avec ton compte : tu n'as rien à taper.",
+    signInDescription_android: "L'application s'ouvre avec ton compte : tu n'as rien à taper.",
+    signInDescription_ios:
+      "Reviens ici après l'installation : l'application s'ouvre déjà connectée, sans rien taper. Avant ça, tu verras une erreur.",
     title: "Obtenir l'application",
     typeAddress: 'Ouvre WatchClub, puis connecte-toi avec cette adresse :',
     typeAddressInstead:
       "Si l'application ne s'ouvre pas, ouvre-la toi-même et connecte-toi avec cette adresse :",
-    useBrowser: 'Aller sur WatchClub',
   },
   instanceSettings: {
     description: 'Choisis comment ton instance se présente et envoie des e-mails.',

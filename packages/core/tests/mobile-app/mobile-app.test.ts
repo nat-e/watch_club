@@ -14,8 +14,9 @@ describe('appDownloadUrl', () => {
     );
   });
 
-  it('has nothing for iPhones and iPads yet', () => {
-    expect(appDownloadUrl('ios', '0.3.0')).toBeNull();
+  it('opens the same TestFlight page on iPhones and iPads for every version', () => {
+    expect(new URL(appDownloadUrl('ios', '0.3.0')).protocol).toBe('https:');
+    expect(appDownloadUrl('ios', '0.4.0')).toBe(appDownloadUrl('ios', '0.3.0'));
   });
 });
 
@@ -51,8 +52,11 @@ describe('availableAppUpdate', () => {
     expect(availableAppUpdate('android', appVersion, instanceVersion)).toBeNull();
   });
 
-  it('has nothing for iPhones and iPads yet', () => {
-    expect(availableAppUpdate('ios', '0.3.0', '0.4.0')).toBeNull();
+  it('updates an iPhone or iPad app from TestFlight', () => {
+    expect(availableAppUpdate('ios', '0.3.0', '0.4.0')).toEqual({
+      version: '0.4.0',
+      downloadUrl: appDownloadUrl('ios', '0.4.0'),
+    });
   });
 });
 

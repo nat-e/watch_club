@@ -50,21 +50,12 @@ export function useGetApp(): {getApp: () => void; dialog: ReactNode} {
   }
 
   function getApp() {
-    switch (thisMobilePlatform()) {
-      case 'android':
-        // As for the dialog, another link would cancel the one on its way, which opens the page
-        if (!createLink.isPending) {
-          void openPageWithLink();
-        }
-        break;
-      case 'ios':
-        // Without a link, as the page only says that the app isn't available yet
-        void navigate({to: '/get-app'});
-        break;
-      case null:
-        createNewLink();
-        setIsOpen(true);
-        break;
+    if (thisMobilePlatform() === null) {
+      createNewLink();
+      setIsOpen(true);
+    } else if (!createLink.isPending) {
+      // As for the dialog, another link would cancel the one on its way, which opens the page
+      void openPageWithLink();
     }
   }
 
