@@ -20,6 +20,7 @@ docker run --detach --publish 4000:4000 \
   --env DATABASE_URL=postgres://user:password@host:5432/watch_club \
   --env TMDB_API_TOKEN=your-token \
   --env HARDCOVER_API_TOKEN=your-token \
+  --env ALLOW_REQUEST_ALL_CONTENT=false \
   --volume watch_club_data:/data \
   --volume watch_club_cache:/cache \
   ghcr.io/nat-e/watch_club:latest
@@ -28,6 +29,8 @@ docker run --detach --publish 4000:4000 \
 `/data` holds the pictures that users add to their profile: back it up together with the database. It also holds the small pictures that the seek bars show, 5 to 15 MB per film, in its `thumbnails` folder, and what finds the intros of episodes, in its `fingerprints` folder. WatchClub makes both again when they're missing, so you can leave them out.
 
 `/cache` holds the pieces of video the Player streams, which WatchClub keeps for 30 minutes: give it a few gigabytes, more for 4K, as [docs/playback/streaming.md](docs/playback/streaming.md) explains.
+
+By default, users can only request works that are in the public domain in the United States or under a Creative Commons license, from a list that comes with WatchClub, which has no sports events yet. Some are still protected in other countries: check your own country's law. To let users request any content, set `ALLOW_REQUEST_ALL_CONTENT` to `true`.
 
 Database migrations run on start.
 
