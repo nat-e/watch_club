@@ -1,21 +1,26 @@
-// Builds the iPhone and iPad app that we release, in the repository's tmp/ios-release, then signs it
-// and uploads it to TestFlight. They're two steps so that Apple's key only reaches the second one,
-// which runs none of the app's dependencies.
+// Builds the iPhone and iPad app that we release, in the repository's tmp/ios-release, signs it and
+// uploads it to TestFlight, then gives it to the testers. They're separate steps so that Apple's key
+// only reaches the last two, which run none of the app's dependencies, and so that the last one can run
+// again without another upload.
 //
 // `turbo run build:ios-release --filter=mobile` runs the first step.
-// Usage: ios-release.mjs build|upload
+// Usage: ios-release.mjs build|upload|distribute
 import {execFileSync} from 'node:child_process';
-import {globSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {appendFileSync, globSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
+import {giveBuildToTesters} from './testflight.mjs';
 
 const APP_ROOT = path.resolve(import.meta.dirname, '..');
-const VERSION = JSON.parse(readFileSync(path.join(APP_ROOT, 'app.json'), 'utf8')).expo.version;
+const {version: VERSION, ios: IOS_CONFIG} = JSON.parse(
+  readFileSync(path.join(APP_ROOT, 'app.json'), 'utf8'),
+).expo;
 
 const UNSIGNED_ARCHIVE = path.resolve(
   APP_ROOT,
   `../../tmp/ios-release/watchclub-${VERSION}-unsigned.xcarchive`,
 );
+const ARCHIVED_APP = path.join(UNSIGNED_ARCHIVE, 'Products/Applications/WatchClub.app');
 
 const [action] = process.argv.slice(2);
 
@@ -27,8 +32,11 @@ switch (action) {
   case 'upload':
     uploadToTestFlight();
     break;
+  case 'distribute':
+    await distributeToTesters();
+    break;
   default:
-    exitWithError('Usage: ios-release.mjs build|upload');
+    exitWithError('Usage: ios-release.mjs build|upload|distribute');
 }
 
 /** Builds the app without a signature, in an Xcode archive, which also holds its debug symbols. */
@@ -91,8 +99,7 @@ function exitIfAppHasEntitlements() {
 function exitIfSdWebImageLacksItsPrivacyManifest() {
   // TODO: remove `buildFromSource` from package.json and this check once Expo's precompiled SDWebImage
   // has its privacy manifest. Expo has no issue about it yet
-  const appFolder = path.join(UNSIGNED_ARCHIVE, 'Products/Applications/WatchClub.app');
-  if (globSync('**/SDWebImage.bundle/PrivacyInfo.xcprivacy', {cwd: appFolder}).length === 0) {
+  if (globSync('**/SDWebImage.bundle/PrivacyInfo.xcprivacy', {cwd: ARCHIVED_APP}).length === 0) {
     exitWithError("SDWebImage's privacy manifest is missing from the app");
   }
 }
@@ -100,20 +107,16 @@ function exitIfSdWebImageLacksItsPrivacyManifest() {
 /**
  * Signs the archive with the distribution certificate that Apple keeps for the team, and uploads it to
  * TestFlight. The App Store Connect API key in APP_STORE_CONNECT_KEY, a .p8 file's content, gives
- * access to both.
+ * access to both. In GitHub Actions, it sets the step's `build-number` output, for `distribute`.
  */
 function uploadToTestFlight() {
-  const {
-    APPLE_TEAM_ID: teamId,
-    APP_STORE_CONNECT_ISSUER_ID: issuerId,
-    APP_STORE_CONNECT_KEY: key,
-    APP_STORE_CONNECT_KEY_ID: keyId,
-  } = process.env;
-  if (!(teamId && issuerId && key && keyId)) {
-    exitWithError(
-      'Set APPLE_TEAM_ID, APP_STORE_CONNECT_ISSUER_ID, APP_STORE_CONNECT_KEY and APP_STORE_CONNECT_KEY_ID to upload the app',
-    );
-  }
+  const [teamId, issuerId, key, keyId] = requiredEnvironment(
+    'APPLE_TEAM_ID',
+    'APP_STORE_CONNECT_ISSUER_ID',
+    'APP_STORE_CONNECT_KEY',
+    'APP_STORE_CONNECT_KEY_ID',
+  );
+  const buildNumber = archivedBuildNumber();
 
   const exportOptions = {
     method: 'app-store-connect',
@@ -149,6 +152,53 @@ function uploadToTestFlight() {
   } finally {
     rmSync(exportFolder, {recursive: true, force: true});
   }
+
+  // biome-ignore lint/suspicious/noUndeclaredEnvVars: GitHub Actions sets it, and turbo doesn't run this
+  const outputFile = process.env.GITHUB_OUTPUT;
+  if (outputFile) {
+    appendFileSync(outputFile, `build-number=${buildNumber}\n`);
+  }
+}
+
+/**
+ * Returns the build number that the archive's app has. The app's dependencies ran during the build, so
+ * they could have written anything there: stops unless it looks like one of our numbers.
+ */
+function archivedBuildNumber() {
+  const buildNumber = execFileSync(
+    'plutil',
+    ['-extract', 'CFBundleVersion', 'raw', path.join(ARCHIVED_APP, 'Info.plist')],
+    {encoding: 'utf8'},
+  ).trim();
+  if (!/^\d{12}$/.test(buildNumber)) {
+    exitWithError("The archive's build number isn't a date and time, such as 202612291608");
+  }
+  return buildNumber;
+}
+
+/** Gives the uploaded build to TestFlight's testers. Its number is in BUILD_NUMBER. */
+async function distributeToTesters() {
+  const [number, issuerId, privateKey, keyId] = requiredEnvironment(
+    'BUILD_NUMBER',
+    'APP_STORE_CONNECT_ISSUER_ID',
+    'APP_STORE_CONNECT_KEY',
+    'APP_STORE_CONNECT_KEY_ID',
+  );
+
+  await giveBuildToTesters({
+    build: {bundleId: IOS_CONFIG.bundleIdentifier, version: VERSION, number},
+    whatToTest: `See what's new in WatchClub ${VERSION}: https://github.com/nat-e/watch_club/releases/tag/v${VERSION}`,
+    apiKey: {id: keyId, issuerId, privateKey},
+  });
+}
+
+/** Returns the values of environment variables, and stops when one is missing. */
+function requiredEnvironment(...names) {
+  const missingNames = names.filter(name => !process.env[name]);
+  if (missingNames.length > 0) {
+    exitWithError(`Set ${missingNames.join(', ')}`);
+  }
+  return names.map(name => process.env[name]);
 }
 
 function exitWithError(message) {
