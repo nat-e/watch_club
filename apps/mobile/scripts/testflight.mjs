@@ -6,10 +6,10 @@ import {sign} from 'node:crypto';
 
 const API_URL = 'https://api.appstoreconnect.apple.com';
 
-/** Apple refuses tokens that live longer than 20 minutes. */
+/** The lifetime of a token. Apple refuses those that live longer than 20 minutes. */
 const TOKEN_LIFETIME_SECONDS = 10 * 60;
 
-/** Apple usually takes minutes to process a build, and sometimes an hour. */
+/** The longest wait for Apple to process a build, which usually takes minutes, and sometimes an hour. */
 const MAX_PROCESSING_MINUTES = 90;
 const POLL_INTERVAL_MS = 30_000;
 
@@ -38,8 +38,9 @@ const SUBMITTED_STATES = new Set([
  *   file's content
  */
 export async function giveBuildToTesters({build, whatToTest, apiKey}) {
-  const app = await findApp(apiKey, build.bundleId);
-  const {buildId, betaDetail} = await waitUntilProcessed(apiKey, app.id, build);
+  const api = createApiClient(apiKey);
+  const app = await findApp(api, build.bundleId);
+  const {buildId, betaDetail} = await waitUntilProcessed(api, app.id, build);
 
   const state = betaDetail.attributes.externalBuildState;
   const isReadyToSubmit = state === 'READY_FOR_BETA_SUBMISSION';
@@ -52,12 +53,12 @@ export async function giveBuildToTesters({build, whatToTest, apiKey}) {
   // Before the review, which can be instant. Without it, an approved build waits for someone to click
   // Notify Testers
   if (!betaDetail.attributes.autoNotifyEnabled) {
-    await updateResource(apiKey, betaDetail, {autoNotifyEnabled: true});
+    await api.patch(betaDetail, {autoNotifyEnabled: true});
   }
-  await describeWhatToTest(apiKey, {app, buildId, whatToTest});
+  await describeWhatToTest(api, {buildId, whatToTest, mainLocale: app.attributes.primaryLocale});
 
   if (isReadyToSubmit) {
-    await sendRequest(apiKey, 'POST', '/v1/betaAppReviewSubmissions', {
+    await api.post('/v1/betaAppReviewSubmissions', {
       type: 'betaAppReviewSubmissions',
       relationships: {build: {data: {type: 'builds', id: buildId}}},
     });
@@ -66,11 +67,11 @@ export async function giveBuildToTesters({build, whatToTest, apiKey}) {
     console.log(`The build was already submitted to TestFlight App Review: ${state}`);
   }
 
-  await addToAllGroups(apiKey, app.id, buildId);
+  await addToAllGroups(api, app.id, buildId);
 }
 
-async function findApp(apiKey, bundleId) {
-  const apps = await getResource(apiKey, '/v1/apps', {'filter[bundleId]': bundleId});
+async function findApp(api, bundleId) {
+  const apps = await api.get('/v1/apps', {'filter[bundleId]': bundleId});
   const app = apps.find(({attributes}) => attributes.bundleId === bundleId);
   if (app === undefined) {
     throw new Error(`App Store Connect has no app ${bundleId} that this key can use`);
@@ -79,13 +80,13 @@ async function findApp(apiKey, bundleId) {
 }
 
 /** Waits until Apple has processed the build, and returns its ID and its TestFlight details. */
-async function waitUntilProcessed(apiKey, appId, {version, number}) {
+async function waitUntilProcessed(api, appId, {version, number}) {
   const deadline = Date.now() + MAX_PROCESSING_MINUTES * 60_000;
   console.log(`Waiting for Apple to process build ${number} of version ${version}`);
 
   while (Date.now() < deadline) {
     // Apple doesn't list the build right after its upload
-    const [build] = await getResource(apiKey, '/v1/builds', {
+    const [build] = await api.get('/v1/builds', {
       'filter[app]': appId,
       'filter[preReleaseVersion.version]': version,
       'filter[preReleaseVersion.platform]': 'IOS',
@@ -102,7 +103,7 @@ async function waitUntilProcessed(apiKey, appId, {version, number}) {
 
     if (processingState === 'VALID') {
       // TestFlight can take a little longer than the build itself
-      const betaDetail = await getResource(apiKey, `/v1/builds/${build.id}/buildBetaDetail`);
+      const betaDetail = await api.get(`/v1/builds/${build.id}/buildBetaDetail`);
       if (betaDetail.attributes.externalBuildState !== 'PROCESSING') {
         return {buildId: build.id, betaDetail};
       }
@@ -116,30 +117,33 @@ async function waitUntilProcessed(apiKey, appId, {version, number}) {
   );
 }
 
-/** Fills in the build's "What to Test", in each of its languages that has none. */
-async function describeWhatToTest(apiKey, {app, buildId, whatToTest}) {
-  const localizations = await getResource(apiKey, `/v1/builds/${buildId}/betaBuildLocalizations`, {
+/**
+ * Fills in the build's "What to Test", in each of its languages that has none, or in the app's main
+ * one when the build has no language yet.
+ */
+async function describeWhatToTest(api, {buildId, whatToTest, mainLocale}) {
+  const localizations = await api.get(`/v1/builds/${buildId}/betaBuildLocalizations`, {
     limit: 200,
   });
 
   for (const localization of localizations) {
     if (!localization.attributes.whatsNew) {
-      await updateResource(apiKey, localization, {whatsNew: whatToTest});
+      await api.patch(localization, {whatsNew: whatToTest});
     }
   }
 
   if (localizations.length === 0) {
-    await sendRequest(apiKey, 'POST', '/v1/betaBuildLocalizations', {
+    await api.post('/v1/betaBuildLocalizations', {
       type: 'betaBuildLocalizations',
-      attributes: {locale: app.attributes.primaryLocale, whatsNew: whatToTest},
+      attributes: {locale: mainLocale, whatsNew: whatToTest},
       relationships: {build: {data: {type: 'builds', id: buildId}}},
     });
   }
 }
 
-async function addToAllGroups(apiKey, appId, buildId) {
-  const groups = await getResource(apiKey, '/v1/betaGroups', {'filter[app]': appId, limit: 200});
-  const groupsWithBuild = await getResource(apiKey, '/v1/betaGroups', {
+async function addToAllGroups(api, appId, buildId) {
+  const groups = await api.get('/v1/betaGroups', {'filter[app]': appId, limit: 200});
+  const groupsWithBuild = await api.get('/v1/betaGroups', {
     'filter[builds]': buildId,
     limit: 200,
   });
@@ -152,9 +156,7 @@ async function addToAllGroups(apiKey, appId, buildId) {
   });
 
   if (missingGroups.length > 0) {
-    await sendRequest(
-      apiKey,
-      'POST',
+    await api.post(
       `/v1/builds/${buildId}/relationships/betaGroups`,
       missingGroups.map(({id}) => ({type: 'betaGroups', id})),
     );
@@ -163,54 +165,64 @@ async function addToAllGroups(apiKey, appId, buildId) {
   console.log(`Added the build to ${missingGroups.length} of the app's ${groups.length} groups`);
 }
 
-/**
- * Returns the resource at a path of Apple's API, or the list of them. It tries again when the API is
- * briefly unavailable, as waiting for a build takes many requests.
- */
-async function getResource(apiKey, path, query = {}) {
-  for (let attempt = 1; ; attempt++) {
+/** Creates a client of Apple's API, which signs in with the key and returns the data of the answers. */
+function createApiClient(apiKey) {
+  async function send(method, path, data) {
+    const request = `${method} ${path}`;
+    const token = createToken(apiKey);
+
+    let response;
+    let body;
     try {
-      return await sendRequest(apiKey, 'GET', `${path}?${new URLSearchParams(query)}`);
-    } catch (error) {
-      if (!(error instanceof ApiUnavailableError) || attempt === MAX_READ_ATTEMPTS) {
-        throw error;
-      }
-      console.log(`${error.message}\nTrying again`);
-      await sleep(POLL_INTERVAL_MS);
+      response = await fetch(`${API_URL}${path}`, {
+        method,
+        headers: {authorization: `Bearer ${token}`, 'content-type': 'application/json'},
+        body: data && JSON.stringify({data}),
+      });
+      body = await response.text();
+    } catch (cause) {
+      throw new ApiUnavailableError(`${request} got no answer from Apple`, {cause});
     }
-  }
-}
 
-/** Changes some attributes of a resource that Apple returned. */
-async function updateResource(apiKey, {type, id}, attributes) {
-  await sendRequest(apiKey, 'PATCH', `/v1/${type}/${id}`, {type, id, attributes});
-}
-
-/** Sends a request to Apple's API, and returns the data of its answer, if any. */
-async function sendRequest(apiKey, method, path, data) {
-  const request = `${method} ${path}`;
-  const token = createToken(apiKey);
-
-  let response;
-  let body;
-  try {
-    response = await fetch(`${API_URL}${path}`, {
-      method,
-      headers: {authorization: `Bearer ${token}`, 'content-type': 'application/json'},
-      body: data && JSON.stringify({data}),
-    });
-    body = await response.text();
-  } catch (cause) {
-    throw new ApiUnavailableError(`${request} got no answer from Apple`, {cause});
+    if (!response.ok) {
+      // The body has Apple's explanation, sometimes with the details of related errors
+      const message = `Apple answered ${request} with ${response.status}: ${body}`;
+      const isUnavailable = response.status === 429 || response.status >= 500;
+      throw isUnavailable ? new ApiUnavailableError(message) : new Error(message);
+    }
+    return body === '' ? undefined : JSON.parse(body).data;
   }
 
-  if (!response.ok) {
-    // The body has Apple's explanation, sometimes with the details of related errors
-    const message = `Apple answered ${request} with ${response.status}: ${body}`;
-    const isUnavailable = response.status === 429 || response.status >= 500;
-    throw isUnavailable ? new ApiUnavailableError(message) : new Error(message);
-  }
-  return body === '' ? undefined : JSON.parse(body).data;
+  return {
+    /**
+     * Returns the resource at a path, or the list of them. It tries again when the API is briefly
+     * unavailable, as waiting for a build takes many requests.
+     */
+    async get(path, query) {
+      const pathWithQuery = query ? `${path}?${new URLSearchParams(query)}` : path;
+      for (let attempt = 1; ; attempt++) {
+        try {
+          return await send('GET', pathWithQuery);
+        } catch (error) {
+          if (!(error instanceof ApiUnavailableError) || attempt === MAX_READ_ATTEMPTS) {
+            throw error;
+          }
+          console.log(`${error.message}\nTrying again`);
+          await sleep(POLL_INTERVAL_MS);
+        }
+      }
+    },
+
+    /** Changes some attributes of a resource that Apple returned. */
+    async patch({type, id}, attributes) {
+      await send('PATCH', `/v1/${type}/${id}`, {type, id, attributes});
+    },
+
+    /** Creates a resource, or adds links between resources. */
+    async post(path, data) {
+      await send('POST', path, data);
+    },
+  };
 }
 
 /** Creates a token for one request, so that none expires while we wait for Apple. */
