@@ -3,14 +3,14 @@ rust = { version = "1.99.1", components = "rustfmt,clippy,rust-src,rust-analyzer
 node = "26.12.1"
 pnpm = "11.12.0"
 "cargo:sqlx-cli" = "0.9.1"
-"npm:turbo" = "2.11.10"
+"npm:turbo" = "2.11.17"
 # Runs the dev processes, see process-compose.yaml
 process-compose = "1.124.0"
 # Fetches the dev catalog's clips, see scripts/catalog.sh
 git-lfs = "3.8.1"
 # Run and check the Python in .harness
 uv = "0.13.7"
-ruff = "0.17.4"
+ruff = "0.17.8"
 # The same ffmpeg and ffprobe in development, CI and the Docker image, from conda-forge. The server
 # reads videos with ffprobe
 "conda:ffmpeg" = "9.0.2"
