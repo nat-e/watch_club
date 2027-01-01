@@ -138,7 +138,7 @@ afterEach(() => {
 });
 
 describe('giveBuildToTesters', () => {
-  it('waits for Apple to process the build, then submits it and adds it to the groups', async () => {
+  it('waits for Apple to process the build, then adds it to the groups and submits it', async () => {
     apple.processingStates = ['UNLISTED', 'PROCESSING', 'VALID'];
 
     await run();
@@ -153,18 +153,18 @@ describe('giveBuildToTesters', () => {
         {type: 'betaBuildLocalizations', id: 'en', attributes: {whatsNew: WHAT_TO_TEST}},
       ],
       [
-        SUBMISSION,
-        {
-          type: 'betaAppReviewSubmissions',
-          relationships: {build: {data: {type: 'builds', id: 'build-1'}}},
-        },
-      ],
-      [
         GROUPS,
         [
           {type: 'betaGroups', id: 'internal'},
           {type: 'betaGroups', id: 'external'},
         ],
+      ],
+      [
+        SUBMISSION,
+        {
+          type: 'betaAppReviewSubmissions',
+          relationships: {build: {data: {type: 'builds', id: 'build-1'}}},
+        },
       ],
     ]);
   });
@@ -264,7 +264,7 @@ describe('giveBuildToTesters', () => {
     });
   });
 
-  it("fails with Apple's explanation", async () => {
+  it("fails with Apple's explanation when it refuses the submission, with the build in the groups", async () => {
     apple.failures.set(
       SUBMISSION,
       Response.json(
@@ -278,6 +278,7 @@ describe('giveBuildToTesters', () => {
     );
 
     await assert.rejects(run(), /betaAppReviewSubmissions with 422.*Add a description\./s);
+    assert.equal(apple.dataOf(GROUPS).length, 2);
   });
 
   it('keeps waiting when Apple is briefly unavailable', async () => {

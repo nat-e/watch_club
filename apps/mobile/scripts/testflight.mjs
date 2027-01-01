@@ -25,7 +25,7 @@ const SUBMITTED_STATES = new Set([
 ]);
 
 /**
- * Gives a build to all of its app's tester groups, once Apple has processed it, and submits it to
+ * Adds a build to all of its app's tester groups, once Apple has processed it, and submits it to
  * TestFlight App Review. It doesn't wait for the review: external testers get the build by themselves
  * once it's approved.
  *
@@ -57,6 +57,10 @@ export async function giveBuildToTesters({build, whatToTest, apiKey}) {
   }
   await describeWhatToTest(api, {buildId, whatToTest, mainLocale: app.attributes.primaryLocale});
 
+  // Before the submission, so that neither an instant approval nor a refusal leaves a group without
+  // the build
+  await addToAllGroups(api, app.id, buildId);
+
   if (isReadyToSubmit) {
     await api.post('/v1/betaAppReviewSubmissions', {
       type: 'betaAppReviewSubmissions',
@@ -66,8 +70,6 @@ export async function giveBuildToTesters({build, whatToTest, apiKey}) {
   } else {
     console.log(`The build was already submitted to TestFlight App Review: ${state}`);
   }
-
-  await addToAllGroups(api, app.id, buildId);
 }
 
 async function findApp(api, bundleId) {
