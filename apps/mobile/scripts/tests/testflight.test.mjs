@@ -1,6 +1,8 @@
+import assert from 'node:assert/strict';
 import {generateKeyPairSync, verify} from 'node:crypto';
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import {giveBuildToTesters} from '../scripts/testflight.mjs';
+import {afterEach, beforeEach, describe, it, mock} from 'node:test';
+import {setImmediate} from 'node:timers/promises';
+import {giveBuildToTesters} from '../testflight.mjs';
 
 const {privateKey, publicKey} = generateKeyPairSync('ec', {namedCurve: 'P-256'});
 
@@ -15,7 +17,7 @@ const SUBMISSION = 'POST /v1/betaAppReviewSubmissions';
 const GROUPS = 'POST /v1/builds/build-1/relationships/betaGroups';
 const BETA_DETAIL = 'PATCH /v1/buildBetaDetails/detail-1';
 
-/** Stands in for Apple's API with one app and its build, which a test sets up as it needs. */
+/** A stand-in for Apple's API with one app and its build, which a test sets up as it needs. */
 class FakeAppStoreConnect {
   /** The states that Apple lists the build with, one per request. The last one stays. */
   processingStates = ['VALID'];
@@ -34,7 +36,7 @@ class FakeAppStoreConnect {
 
   answer(url, {method, headers, body}) {
     const {origin, pathname, searchParams} = new URL(url);
-    expect(origin).toBe('https://api.appstoreconnect.apple.com');
+    assert.equal(origin, 'https://api.appstoreconnect.apple.com');
     this.tokens.push(headers.authorization.replace('Bearer ', ''));
 
     const request = `${method} ${pathname}`;
@@ -58,9 +60,9 @@ class FakeAppStoreConnect {
           resource('apps', {id: 'app-1', bundleId: BUILD.bundleId, primaryLocale: 'en-US'}),
         ].filter(app => app.attributes.bundleId === query.get('filter[bundleId]'));
       case '/v1/builds': {
-        expect(query.get('filter[app]')).toBe('app-1');
-        expect(query.get('filter[version]')).toBe(BUILD.number);
-        expect(query.get('filter[preReleaseVersion.version]')).toBe(BUILD.version);
+        assert.equal(query.get('filter[app]'), 'app-1');
+        assert.equal(query.get('filter[version]'), BUILD.number);
+        assert.equal(query.get('filter[preReleaseVersion.version]'), BUILD.version);
         const [processingState] = this.processingStates;
         if (this.processingStates.length > 1) {
           this.processingStates.shift();
@@ -100,6 +102,7 @@ function resource(type, {id, ...attributes}) {
 
 /** Gives the build to the testers, without really waiting. */
 async function run() {
+  let isDone = false;
   const result = giveBuildToTesters({
     build: BUILD,
     whatToTest: WHAT_TO_TEST,
@@ -108,30 +111,30 @@ async function run() {
       issuerId: 'issuer-1',
       privateKey: privateKey.export({type: 'pkcs8', format: 'pem'}),
     },
-  }).then(
-    () => undefined,
-    error => error,
-  );
-  await vi.runAllTimersAsync();
-  const error = await result;
-  if (error) {
-    throw error;
+  }).finally(() => {
+    isDone = true;
+  });
+
+  // Each wait only starts once the previous one is over
+  while (!isDone) {
+    mock.timers.runAll();
+    await Promise.race([result, setImmediate()]);
   }
+  await result;
 }
 
 let apple;
 
 beforeEach(() => {
   apple = new FakeAppStoreConnect();
-  vi.useFakeTimers();
-  vi.stubGlobal('fetch', (url, options) => apple.answer(url, options));
-  vi.spyOn(console, 'log').mockImplementation(() => undefined);
+  mock.timers.enable({apis: ['setTimeout', 'Date'], now: Date.now()});
+  mock.method(globalThis, 'fetch', (url, options) => apple.answer(url, options));
+  mock.method(console, 'log', () => undefined);
 });
 
 afterEach(() => {
-  vi.useRealTimers();
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
+  mock.timers.reset();
+  mock.restoreAll();
 });
 
 describe('giveBuildToTesters', () => {
@@ -140,7 +143,7 @@ describe('giveBuildToTesters', () => {
 
     await run();
 
-    expect(apple.changes).toEqual([
+    assert.deepEqual(apple.changes, [
       [
         BETA_DETAIL,
         {type: 'buildBetaDetails', id: 'detail-1', attributes: {autoNotifyEnabled: true}},
@@ -174,47 +177,53 @@ describe('giveBuildToTesters', () => {
 
     const [header, payload, signature] = apple.tokens.at(-1).split('.');
     const decode = part => JSON.parse(Buffer.from(part, 'base64url').toString());
-    expect(decode(header)).toEqual({alg: 'ES256', kid: 'key-1', typ: 'JWT'});
+    assert.deepEqual(decode(header), {alg: 'ES256', kid: 'key-1', typ: 'JWT'});
     const {iat, exp, ...claims} = decode(payload);
-    expect(claims).toEqual({iss: 'issuer-1', aud: 'appstoreconnect-v1'});
-    expect(iat).toBeGreaterThan(startedAt + 45 * 60);
-    expect(exp - iat).toBeLessThanOrEqual(20 * 60);
-    expect(
+    assert.deepEqual(claims, {iss: 'issuer-1', aud: 'appstoreconnect-v1'});
+    assert.ok(iat > startedAt + 45 * 60);
+    assert.ok(exp - iat <= 20 * 60);
+    assert.ok(
       verify(
         'sha256',
         Buffer.from(`${header}.${payload}`),
         {key: publicKey, dsaEncoding: 'ieee-p1363'},
         Buffer.from(signature, 'base64url'),
       ),
-    ).toBe(true);
+    );
   });
 
-  it.each(['FAILED', 'INVALID'])('fails when processing ends as %s', async state => {
-    apple.processingStates = ['PROCESSING', state];
+  for (const state of ['FAILED', 'INVALID']) {
+    it(`fails when processing ends as ${state}`, async () => {
+      apple.processingStates = ['PROCESSING', state];
 
-    await expect(run()).rejects.toThrow(state);
-    expect(apple.changes).toEqual([]);
-  });
+      await assert.rejects(run(), new RegExp(state));
+      assert.deepEqual(apple.changes, []);
+    });
+  }
 
   it('stops waiting for a build that Apple never finishes processing', async () => {
     apple.processingStates = ['PROCESSING'];
 
-    await expect(run()).rejects.toThrow("hasn't processed build 202701011200 after 90 minutes");
+    await assert.rejects(run(), /hasn't processed build 202701011200 after 90 minutes/);
   });
 
-  it.each(['WAITING_FOR_BETA_REVIEW', 'IN_BETA_REVIEW', 'BETA_APPROVED', 'IN_BETA_TESTING'])(
-    "doesn't submit a build again when it's %s, but adds it to the groups it lacks",
-    async state => {
+  for (const state of [
+    'WAITING_FOR_BETA_REVIEW',
+    'IN_BETA_REVIEW',
+    'BETA_APPROVED',
+    'IN_BETA_TESTING',
+  ]) {
+    it(`doesn't submit a build again when it's ${state}, but adds it to the groups it lacks`, async () => {
       apple.externalState = state;
       apple.groupIdsWithBuild = ['internal'];
 
       await run();
 
-      expect(apple.dataOf(SUBMISSION)).toBeUndefined();
-      expect(apple.dataOf(BETA_DETAIL)?.attributes).toEqual({autoNotifyEnabled: true});
-      expect(apple.dataOf(GROUPS)).toEqual([{type: 'betaGroups', id: 'external'}]);
-    },
-  );
+      assert.equal(apple.dataOf(SUBMISSION), undefined);
+      assert.deepEqual(apple.dataOf(BETA_DETAIL)?.attributes, {autoNotifyEnabled: true});
+      assert.deepEqual(apple.dataOf(GROUPS), [{type: 'betaGroups', id: 'external'}]);
+    });
+  }
 
   it('changes nothing when testers already have the build', async () => {
     apple.externalState = 'IN_BETA_TESTING';
@@ -224,25 +233,24 @@ describe('giveBuildToTesters', () => {
 
     await run();
 
-    expect(apple.changes).toEqual([]);
+    assert.deepEqual(apple.changes, []);
   });
 
-  it.each(['MISSING_EXPORT_COMPLIANCE', 'BETA_REJECTED', 'PROCESSING_EXCEPTION'])(
-    'fails when the build is %s, which needs someone to act',
-    async state => {
+  for (const state of ['MISSING_EXPORT_COMPLIANCE', 'BETA_REJECTED', 'PROCESSING_EXCEPTION']) {
+    it(`fails when the build is ${state}, which needs someone to act`, async () => {
       apple.externalState = state;
 
-      await expect(run()).rejects.toThrow(state);
-      expect(apple.changes).toEqual([]);
-    },
-  );
+      await assert.rejects(run(), new RegExp(state));
+      assert.deepEqual(apple.changes, []);
+    });
+  }
 
   it('leaves out the internal groups that get every build by themselves', async () => {
     apple.groups = [ALL_BUILDS_GROUP, EXTERNAL_GROUP];
 
     await run();
 
-    expect(apple.dataOf(GROUPS)).toEqual([{type: 'betaGroups', id: 'external'}]);
+    assert.deepEqual(apple.dataOf(GROUPS), [{type: 'betaGroups', id: 'external'}]);
   });
 
   it("writes What to Test in the app's main language when the build has none", async () => {
@@ -250,7 +258,7 @@ describe('giveBuildToTesters', () => {
 
     await run();
 
-    expect(apple.dataOf('POST /v1/betaBuildLocalizations')?.attributes).toEqual({
+    assert.deepEqual(apple.dataOf('POST /v1/betaBuildLocalizations')?.attributes, {
       locale: 'en-US',
       whatsNew: WHAT_TO_TEST,
     });
@@ -269,7 +277,7 @@ describe('giveBuildToTesters', () => {
       ),
     );
 
-    await expect(run()).rejects.toThrow(/betaAppReviewSubmissions with 422.*Add a description\./s);
+    await assert.rejects(run(), /betaAppReviewSubmissions with 422.*Add a description\./s);
   });
 
   it('keeps waiting when Apple is briefly unavailable', async () => {
@@ -277,6 +285,6 @@ describe('giveBuildToTesters', () => {
 
     await run();
 
-    expect(apple.dataOf(GROUPS)).toHaveLength(2);
+    assert.equal(apple.dataOf(GROUPS).length, 2);
   });
 });
