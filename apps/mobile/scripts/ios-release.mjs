@@ -110,12 +110,12 @@ function exitIfSdWebImageLacksItsPrivacyManifest() {
  * access to both. In GitHub Actions, it sets the step's `build-number` output, for `distribute`.
  */
 function uploadToTestFlight() {
-  const [teamId, issuerId, key, keyId] = requiredEnvironment(
-    'APPLE_TEAM_ID',
-    'APP_STORE_CONNECT_ISSUER_ID',
-    'APP_STORE_CONNECT_KEY',
-    'APP_STORE_CONNECT_KEY_ID',
-  );
+  const {teamId, issuerId, key, keyId} = requiredEnvironment({
+    teamId: 'APPLE_TEAM_ID',
+    issuerId: 'APP_STORE_CONNECT_ISSUER_ID',
+    key: 'APP_STORE_CONNECT_KEY',
+    keyId: 'APP_STORE_CONNECT_KEY_ID',
+  });
   const buildNumber = archivedBuildNumber();
 
   const exportOptions = {
@@ -178,27 +178,32 @@ function archivedBuildNumber() {
 
 /** Gives the uploaded build to TestFlight's testers. Its number is in BUILD_NUMBER. */
 async function distributeToTesters() {
-  const [number, issuerId, privateKey, keyId] = requiredEnvironment(
-    'BUILD_NUMBER',
-    'APP_STORE_CONNECT_ISSUER_ID',
-    'APP_STORE_CONNECT_KEY',
-    'APP_STORE_CONNECT_KEY_ID',
-  );
+  const {buildNumber, issuerId, key, keyId} = requiredEnvironment({
+    buildNumber: 'BUILD_NUMBER',
+    issuerId: 'APP_STORE_CONNECT_ISSUER_ID',
+    key: 'APP_STORE_CONNECT_KEY',
+    keyId: 'APP_STORE_CONNECT_KEY_ID',
+  });
 
   await giveBuildToTesters({
-    build: {bundleId: IOS_CONFIG.bundleIdentifier, version: VERSION, number},
+    build: {bundleId: IOS_CONFIG.bundleIdentifier, version: VERSION, number: buildNumber},
     whatToTest: `See what's new in WatchClub ${VERSION}: https://github.com/nat-e/watch_club/releases/tag/v${VERSION}`,
-    apiKey: {id: keyId, issuerId, privateKey},
+    apiKey: {id: keyId, issuerId, privateKey: key},
   });
 }
 
-/** Returns the values of environment variables, and stops when one is missing. */
-function requiredEnvironment(...names) {
-  const missingNames = names.filter(name => !process.env[name]);
+/**
+ * Returns the values of environment variables, under the names that `variables` gives them, such as
+ * `{keyId: 'APP_STORE_CONNECT_KEY_ID'}`. Stops when one is missing.
+ */
+function requiredEnvironment(variables) {
+  const missingNames = Object.values(variables).filter(variable => !process.env[variable]);
   if (missingNames.length > 0) {
     exitWithError(`Set ${missingNames.join(', ')}`);
   }
-  return names.map(name => process.env[name]);
+  return Object.fromEntries(
+    Object.entries(variables).map(([name, variable]) => [name, process.env[variable]]),
+  );
 }
 
 function exitWithError(message) {
