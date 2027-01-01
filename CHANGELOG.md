@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.5](https://github.com/nat-e/watch_club/compare/v0.3.4...v0.3.5) (2027-01-01)
+
+
+### Features
+
+* **accounts:** connect the iPhone and iPad app from the web app ([#339](https://github.com/nat-e/watch_club/issues/339)) ([0181ece](https://github.com/nat-e/watch_club/commit/0181ecee14be00a177a46302df6935444a7d8d18))
+
 ## [0.3.4](https://github.com/nat-e/watch_club/compare/v0.3.3...v0.3.4) (2026-12-31)
 
 
