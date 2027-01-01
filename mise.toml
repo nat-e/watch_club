@@ -5,15 +5,15 @@ pnpm = "11.12.0"
 "cargo:sqlx-cli" = "0.9.1"
 "npm:turbo" = "2.11.10"
 # Runs the dev processes, see process-compose.yaml
-process-compose = "1.124.0"
+process-compose = "v1.130.0"
 # Fetches the dev catalog's clips, see scripts/catalog.sh
 git-lfs = "3.8.1"
 # Run and check the Python in .harness
-uv = "0.13.7"
+uv = "0.14.0"
 ruff = "0.17.4"
 # The same ffmpeg and ffprobe in development, CI and the Docker image, from conda-forge. The server
 # reads videos with ffprobe
-"conda:ffmpeg" = "9.0.2"
+"conda:ffmpeg" = "9.1.0"
 
 [settings]
 lockfile = true
