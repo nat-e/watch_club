@@ -50,7 +50,7 @@ services:
     restart: unless-stopped
 
   sportarr:
-    image: sportarr/sportarr:4.1.12.1122
+    image: sportarr/sportarr:4.1.17.1127
     profiles: [catalog]
     ports:
       - 127.0.0.1:4105:1867
@@ -60,7 +60,7 @@ services:
     restart: unless-stopped
 
   chaptarr:
-    image: chaptarr/chaptarr:0.9.1000
+    image: chaptarr/chaptarr:0.9.1002
     profiles: [catalog]
     environment:
       CHAPTARR__AUTH__METHOD: External
