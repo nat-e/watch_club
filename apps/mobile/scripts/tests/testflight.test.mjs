@@ -218,12 +218,7 @@ describe('giveBuildToTesters', () => {
     await assert.rejects(run(), /hasn't processed build 202701011200 after 90 minutes/);
   });
 
-  for (const state of [
-    'WAITING_FOR_BETA_REVIEW',
-    'IN_BETA_REVIEW',
-    'BETA_APPROVED',
-    'IN_BETA_TESTING',
-  ]) {
+  for (const state of ['WAITING_FOR_BETA_REVIEW', 'IN_BETA_REVIEW', 'IN_BETA_TESTING']) {
     it(`doesn't submit a build again when it's ${state}, but adds it to the groups it lacks`, async () => {
       apple.externalState = state;
       apple.groupIdsWithBuild = ['internal'];
@@ -235,6 +230,23 @@ describe('giveBuildToTesters', () => {
       assert.deepEqual(apple.dataOf(GROUPS), [{type: 'betaGroups', id: 'external'}]);
     });
   }
+
+  it('asks to notify testers by hand when approved without automatic notification', async () => {
+    apple.externalState = 'BETA_APPROVED';
+
+    await assert.rejects(run(), /click Notify Testers/);
+    assert.deepEqual(apple.changes, []);
+  });
+
+  it("adds an approved build to the groups it lacks when it's set to notify testers", async () => {
+    apple.externalState = 'BETA_APPROVED';
+    apple.isAutoNotifyEnabled = true;
+
+    await run();
+
+    assert.equal(apple.dataOf(SUBMISSION), undefined);
+    assert.equal(apple.dataOf(GROUPS).length, 2);
+  });
 
   it('changes nothing when testers already have the build', async () => {
     apple.externalState = 'IN_BETA_TESTING';
