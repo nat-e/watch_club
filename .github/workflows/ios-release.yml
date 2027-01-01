@@ -23,7 +23,7 @@ jobs:
     name: Build the iPhone app
     if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'release-please--')
     # Its Xcode must have the iOS SDK that Apple asks for: https://developer.apple.com/news/upcoming-requirements/
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 90
     permissions:
       contents: read
@@ -66,7 +66,7 @@ jobs:
     name: Sign the iPhone app and upload it to TestFlight
     needs: build
     if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 60
     # Holds Apple's key, which only release tags can use. This job runs none of the app's dependencies,
     # so they can't read it
