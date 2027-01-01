@@ -202,6 +202,12 @@ jobs:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
 
+      # Phones refuse an app whose key isn't registered to a verified developer, so it's not released
+      - name: Check that Google lists the app's key as ours
+        run: node apps/mobile/scripts/android-release.mjs check-registration
+        env:
+          ANDROID_DEVELOPER_ID_STATUS_API_KEY: ${{ secrets.ANDROID_DEVELOPER_ID_STATUS_API_KEY }}
+
       # Replaces the file when the job runs again
       - name: Attach the app to the release
         run: gh release upload "$TAG" "tmp/android-release/watchclub-${TAG#v}.apk" --clobber
