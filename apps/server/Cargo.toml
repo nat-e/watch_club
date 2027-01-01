@@ -47,7 +47,7 @@ bcrypt = "0.19.3"
 croner = { version = "4.0.3", default-features = false, features = ["jiff"] }
 # Jellyfin's naming rules, which read a file's title, year and IDs with lookarounds that the regex
 # crate doesn't support
-fancy-regex = "0.20.2"
+fancy-regex = "0.22.0"
 # `catch_unwind`, which turns a panicking job into a failed attempt, and the `Stream` the changes
 # of a User are read as
 futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
@@ -135,7 +135,7 @@ tempfile = "3.27.0"
 # `test-util` skips the time a test would wait for
 tokio = { version = "1.54.1", features = ["test-util"] }
 # Stands in for a TV, at the version axum uses
-tokio-tungstenite = "0.29.0"
+tokio-tungstenite = "0.30.0"
 tower = { version = "0.5.3", features = ["util"] }
 watch_club_test_macros = { path = "test-macros" }
 # Stands in for TMDB and Hardcover
