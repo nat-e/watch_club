@@ -50,6 +50,13 @@ export async function giveBuildToTesters({build, whatToTest, apiKey}) {
     );
   }
 
+  // Too late to turn it on: testers wouldn't get the build, and Apple would refuse Notify Testers
+  if (state === 'BETA_APPROVED' && !betaDetail.attributes.autoNotifyEnabled) {
+    throw new Error(
+      `Apple approved build ${build.number} without automatic notification: click Notify Testers in App Store Connect, then run this again`,
+    );
+  }
+
   // Before the review, which can be instant. Without it, an approved build waits for someone to click
   // Notify Testers
   if (!betaDetail.attributes.autoNotifyEnabled) {
@@ -106,7 +113,8 @@ async function waitUntilProcessed(api, appId, {version, number}) {
     if (processingState === 'VALID') {
       // TestFlight can take a little longer than the build itself
       const betaDetail = await api.get(`/v1/builds/${build.id}/buildBetaDetail`);
-      if (betaDetail.attributes.externalBuildState !== 'PROCESSING') {
+      const {internalBuildState, externalBuildState} = betaDetail.attributes;
+      if (internalBuildState !== 'PROCESSING' && externalBuildState !== 'PROCESSING') {
         return {buildId: build.id, betaDetail};
       }
     }

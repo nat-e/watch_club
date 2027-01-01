@@ -21,6 +21,7 @@ const BETA_DETAIL = 'PATCH /v1/buildBetaDetails/detail-1';
 class FakeAppStoreConnect {
   /** The states that Apple lists the build with, one per request. The last one stays. */
   processingStates = ['VALID'];
+  internalState = 'IN_BETA_TESTING';
   externalState = 'READY_FOR_BETA_SUBMISSION';
   isAutoNotifyEnabled = false;
   localizations = [{id: 'en', locale: 'en-US'}];
@@ -75,6 +76,7 @@ class FakeAppStoreConnect {
         return resource('buildBetaDetails', {
           id: 'detail-1',
           autoNotifyEnabled: this.isAutoNotifyEnabled,
+          internalBuildState: this.internalState,
           externalBuildState: this.externalState,
         });
       case '/v1/builds/build-1/betaBuildLocalizations':
@@ -197,6 +199,15 @@ describe('giveBuildToTesters', () => {
       apple.processingStates = ['PROCESSING', state];
 
       await assert.rejects(run(), new RegExp(state));
+      assert.deepEqual(apple.changes, []);
+    });
+  }
+
+  for (const state of ['internalState', 'externalState']) {
+    it(`waits while TestFlight still processes the build, as its ${state} says`, async () => {
+      apple[state] = 'PROCESSING';
+
+      await assert.rejects(run(), /hasn't processed build/);
       assert.deepEqual(apple.changes, []);
     });
   }
