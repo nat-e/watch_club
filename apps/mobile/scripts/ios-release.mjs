@@ -107,7 +107,8 @@ function exitIfSdWebImageLacksItsPrivacyManifest() {
 /**
  * Signs the archive with the distribution certificate that Apple keeps for the team, and uploads it to
  * TestFlight. The App Store Connect API key in APP_STORE_CONNECT_KEY, a .p8 file's content, gives
- * access to both. In GitHub Actions, it sets the step's `build-number` output, for `distribute`.
+ * access to both. It prints the build number that `distribute` needs, and sets it as the step's
+ * `build-number` output in GitHub Actions.
  */
 function uploadToTestFlight() {
   const {teamId, issuerId, key, keyId} = requiredEnvironment({
@@ -153,6 +154,7 @@ function uploadToTestFlight() {
     rmSync(exportFolder, {recursive: true, force: true});
   }
 
+  console.log(`Uploaded build ${buildNumber} of version ${VERSION}`);
   // biome-ignore lint/suspicious/noUndeclaredEnvVars: GitHub Actions sets it, and turbo doesn't run this
   const outputFile = process.env.GITHUB_OUTPUT;
   if (outputFile) {
