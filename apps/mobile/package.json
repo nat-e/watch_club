@@ -13,7 +13,7 @@
     "prebuild:tv": "EXPO_TV=1 expo prebuild --clean",
     "generate:routes": "expo customize tsconfig.json",
     "check": "tsc",
-    "test": "vitest run"
+    "test": "node --test 'scripts/tests/*.test.mjs' && vitest run"
   },
   "expo": {
     "autolinking": {
