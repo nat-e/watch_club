@@ -109,7 +109,7 @@ Android only installs an update signed with the same key as the app it replaces,
 
 ### iPhone and iPad
 
-The iPhone release workflow builds the app, signs it and uploads it to TestFlight. The server's image doesn't wait for it. The workflow then submits the build to Apple's review and adds it to all the tester groups: testers get it by themselves once Apple approves it. If the upload fails, run the whole workflow again rather than its failed job, as Apple refuses a build number it already got. If only the last job fails, which gives the build to the testers, run that job again. TestFlight's builds stop working after 90 days, so the TestFlight renewal workflow runs the latest release's own workflow again every two months. GitHub stops scheduled workflows after 60 days without activity in the repository.
+The iPhone release workflow builds the app, signs it, uploads it to TestFlight, adds it to every tester group and submits it to Apple's review, so testers get it once Apple approves it. The server's image doesn't wait for it. If the upload fails, run the whole workflow again, as Apple refuses a build number it already got. If only the last job fails, run that job again. TestFlight's builds stop working after 90 days, so the TestFlight renewal workflow runs the latest release's own workflow again every two months. GitHub stops scheduled workflows after 60 days without activity in the repository.
 
 Apple keeps the certificate that signs the app, and CI only needs a key to its account. It reads it from the `ios-release` GitHub environment, which must exist before a release, with a rule that only lets `v*` tags use it. Its secrets are:
 
